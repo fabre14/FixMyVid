@@ -98,7 +98,7 @@ docs/                          Architecture, security, roadmap and release notes
 
 ## Roadmap
 
-The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection and batch audio/subtitle language profiles. All web-originated conversions create adjacent `_fixed` files and preserve the originals. Next milestones are the web migration of SRT embedding/extraction and episode rename workflows.
+The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction. All web-originated conversions create adjacent `_fixed` files and preserve the originals. Next milestones are episode rename workflows and optional OpenSubtitles search using user-owned credentials.
 
 Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md).
 

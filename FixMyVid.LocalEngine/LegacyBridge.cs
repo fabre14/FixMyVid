@@ -57,6 +57,37 @@ public sealed class LegacyBridge
         return RunBridgeAsync(arguments, cancellationToken);
     }
 
+    public Task<JsonElement> EmbedSrtAsync(SubtitleEmbedRequest request, string srtPath, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeEmbedSrt", request.Folder, request.FilePaths, request.ProfileId);
+        arguments.Add("-BridgeSrtPath"); arguments.Add(srtPath); arguments.Add("-BridgeSubtitleLanguage"); arguments.Add(request.Language);
+        if (request.ReplaceAllSubtitles) arguments.Add("-BridgeReplaceAllSubtitles");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> MatchSrtBatchAsync(SubtitleBatchRequest request, string srtFolder, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeMatchSrtBatch", request.Folder, request.FilePaths, request.ProfileId);
+        arguments.Add("-BridgeSrtFolder"); arguments.Add(srtFolder);
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> EmbedSrtBatchAsync(SubtitleBatchRequest request, string srtFolder, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeEmbedSrtBatch", request.Folder, request.FilePaths, request.ProfileId);
+        arguments.Add("-BridgeSrtFolder"); arguments.Add(srtFolder); arguments.Add("-BridgeSubtitleLanguage"); arguments.Add(request.Language);
+        if (request.ReplaceAllSubtitles) arguments.Add("-BridgeReplaceAllSubtitles");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> ExtractSubtitlesAsync(SubtitleExtractRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeExtractSubtitles", request.Folder, request.FilePaths, request.ProfileId);
+        AddPositions(arguments, "-BridgeSubtitlePosition", request.SubtitlePositions);
+        if (request.ConvertToSrt) arguments.Add("-BridgeConvertSubtitlesToSrt");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
     public async Task<JsonElement> ConvertAsync(ConversionRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
     {
         var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-progress-{Guid.NewGuid():N}.json");

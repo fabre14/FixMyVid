@@ -8,6 +8,9 @@ public sealed record ConversionRequest(string Folder, string[] FilePaths, string
 public sealed record TrackInspectRequest(string Folder, string[] FilePaths, string? ProfileId);
 public sealed record TrackApplyRequest(string Folder, string[] FilePaths, string? ProfileId, int[] VideoPositions, int[] AudioPositions, int[] SubtitlePositions, bool ConvertAudio = false, bool ConvertVideo = false);
 public sealed record LanguageProfileRequest(string Folder, string[] FilePaths, string? ProfileId, string[] AudioLanguages, bool KeepOtherAudio, bool KeepBestAudio, bool RemoveAllSubtitles, bool KeepAllSubtitles, string[] SubtitleLanguages, bool KeepOtherSubtitles, bool ConvertAudio = false);
+public sealed record SubtitleEmbedRequest(string Folder, string[] FilePaths, string? ProfileId, string UploadId, string Language = "eng", bool ReplaceAllSubtitles = false);
+public sealed record SubtitleBatchRequest(string Folder, string[] FilePaths, string? ProfileId, string UploadId, string Language = "eng", bool ReplaceAllSubtitles = false);
+public sealed record SubtitleExtractRequest(string Folder, string[] FilePaths, string? ProfileId, int[] SubtitlePositions, bool ConvertToSrt = false);
 public sealed record ConversionProgress(int Index, int Total, string? Path, int FilePercent);
 public sealed record ProfileSummary(string Id, string Brand, string Family, string Name);
 

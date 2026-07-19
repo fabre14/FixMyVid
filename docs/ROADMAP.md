@@ -35,8 +35,8 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
 - Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
 - Add a reusable preview/export for rename plans before execution.
-- Migrate SRT embedding, episode batch matching and subtitle extraction to the paired local web workspace.
 - Migrate episode rename previews and safe apply actions to the paired local web workspace.
+- Migrate OpenSubtitles search/download to the paired local web workspace with explicit user-owned credentials.
 
 ## Future / Research
 

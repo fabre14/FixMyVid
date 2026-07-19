@@ -5221,7 +5221,7 @@ if ($BridgeEmbedSrt) {
         $profiles = @(Read-TVProfiles); $profile = @($profiles | Where-Object { $_.id -eq $TVProfileId } | Select-Object -First 1); if ($profile.Count -eq 0) { $profile = @($profiles | Select-Object -First 1) }
         $wantedPaths = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
         foreach ($filePath in $BridgeFilePath) { [void]$wantedPaths.Add((Resolve-Path -LiteralPath $filePath -ErrorAction Stop).Path) }
-        $items = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $profile[0]) | Where-Object { $wantedPaths.Contains($_.FilePath) }
+        $items = @(@(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $profile[0]) | Where-Object { $wantedPaths.Contains($_.FilePath) })
         if ($items.Count -ne $wantedPaths.Count) { throw 'One or more selected videos could not be analyzed.' }
         $completed = 0
         foreach ($item in $items) {

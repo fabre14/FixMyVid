@@ -17,6 +17,7 @@ builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton<LegacyBridge>();
 builder.Services.AddSingleton<PairingState>();
 builder.Services.AddSingleton<FolderGrantStore>();
+builder.Services.AddSingleton<SubtitleUploadStore>();
 var app = builder.Build();
 app.UseCors("FixMyVidBrowser");
 
@@ -150,6 +151,94 @@ app.MapPost("/v1/language-profile", (HttpRequest httpRequest, LanguageProfileReq
     {
         job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
         try { job.Result = await bridge.ApplyLanguageProfileAsync(request, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/subtitles/upload", async (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing, SubtitleUploadStore uploads, CancellationToken cancellationToken) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!httpRequest.HasFormContentType) return Results.BadRequest(new { error = "Upload an SRT file as multipart form data." });
+    try
+    {
+        var form = await httpRequest.ReadFormAsync(cancellationToken);
+        var file = form.Files.GetFile("subtitle") ?? form.Files.FirstOrDefault();
+        if (file is null) return Results.BadRequest(new { error = "Choose an SRT file." });
+        var saved = await uploads.SaveSingleAsync(file, cancellationToken);
+        return Results.Ok(new { uploadId = saved.Id, fileName = saved.FileName });
+    }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/subtitles/batch-upload", async (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing, SubtitleUploadStore uploads, CancellationToken cancellationToken) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!httpRequest.HasFormContentType) return Results.BadRequest(new { error = "Upload SRT files as multipart form data." });
+    try
+    {
+        var form = await httpRequest.ReadFormAsync(cancellationToken);
+        var saved = await uploads.SaveBatchAsync(form.Files, cancellationToken);
+        return Results.Ok(new { uploadId = saved.Id, count = saved.Count });
+    }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/subtitles/embed", (HttpRequest httpRequest, SubtitleEmbedRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, SubtitleUploadStore uploads, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!uploads.TryGetFile(request.UploadId, out var srtPath) || srtPath is null) return Results.BadRequest(new { error = "The selected SRT upload is no longer available. Upload it again." });
+    var job = jobs.CreateJob("embed-srt");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.EmbedSrtAsync(request, srtPath, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/subtitles/batch-preview", async (HttpRequest httpRequest, SubtitleBatchRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, SubtitleUploadStore uploads, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!uploads.TryGetFolder(request.UploadId, out var srtFolder) || srtFolder is null) return Results.BadRequest(new { error = "The selected SRT batch is no longer available. Upload it again." });
+    try { return Results.Ok(await bridge.MatchSrtBatchAsync(request, srtFolder, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/subtitles/batch-embed", (HttpRequest httpRequest, SubtitleBatchRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, SubtitleUploadStore uploads, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!uploads.TryGetFolder(request.UploadId, out var srtFolder) || srtFolder is null) return Results.BadRequest(new { error = "The selected SRT batch is no longer available. Upload it again." });
+    var job = jobs.CreateJob("embed-srt-batch");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.EmbedSrtBatchAsync(request, srtFolder, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/subtitles/extract", (HttpRequest httpRequest, SubtitleExtractRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (request.SubtitlePositions is null || request.SubtitlePositions.Length == 0) return Results.BadRequest(new { error = "Choose one or more subtitle tracks to extract." });
+    var job = jobs.CreateJob("extract-subtitles");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.ExtractSubtitlesAsync(request, job.Cancellation.Token); job.Status = "completed"; }
         catch (OperationCanceledException) { job.Status = "cancelled"; }
         catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
         finally { job.CompletedAt = DateTimeOffset.UtcNow; }
