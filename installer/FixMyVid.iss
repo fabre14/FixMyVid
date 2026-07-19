@@ -75,3 +75,39 @@ begin
     'The app will explain how to configure them if they are missing.'
   );
 end;
+
+function HasDotNetRuntime(const RuntimeName: String): Boolean;
+var
+  RuntimeListPath: String;
+  ResultCode: Integer;
+  Lines: TArrayOfString;
+  Index: Integer;
+begin
+  Result := False;
+  RuntimeListPath := ExpandConstant('{tmp}\fixmyvid-dotnet-runtimes.txt');
+  DeleteFile(RuntimeListPath);
+  if not Exec(ExpandConstant('{cmd}'), '/C dotnet --list-runtimes > "' + RuntimeListPath + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Exit;
+  if (ResultCode <> 0) or not LoadStringsFromFile(RuntimeListPath, Lines) then
+    Exit;
+  for Index := 0 to GetArrayLength(Lines) - 1 do
+    if Pos(RuntimeName + ' 8.', Lines[Index]) = 1 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not HasDotNetRuntime('Microsoft.AspNetCore.App') then
+  begin
+    Result := 'Fix My Vid Local requires the Microsoft ASP.NET Core Runtime 8.x. ' +
+      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0, then run this installer again.';
+    Exit;
+  end;
+  if WizardIsComponentSelected('desktop') and not HasDotNetRuntime('Microsoft.WindowsDesktop.App') then
+    Result := 'The optional Fix My Vid Desktop application requires the Microsoft Windows Desktop Runtime 8.x. ' +
+      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0, then run this installer again.';
+end;
