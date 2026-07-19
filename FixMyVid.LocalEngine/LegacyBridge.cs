@@ -113,6 +113,22 @@ public sealed class LegacyBridge
         return RunBridgeAsync(arguments, cancellationToken);
     }
 
+    public Task<JsonElement> SearchOpenSubtitlesAsync(OpenSubtitlesSearchRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeSearchOpenSubtitles", request.Folder, [request.FilePath], "samsung_tizen_qled");
+        arguments.Add("-BridgeSearchLanguage"); arguments.Add(request.Language);
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> DownloadOpenSubtitleAsync(OpenSubtitlesDownloadRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeDownloadOpenSubtitle", request.Folder, [request.FilePath], "samsung_tizen_qled");
+        arguments.Add("-BridgeSearchLanguage"); arguments.Add(request.Language); arguments.Add("-BridgeSubtitleFileId"); arguments.Add(request.FileId.ToString());
+        if (request.Forced) arguments.Add("-BridgeSubtitleForced");
+        if (request.HearingImpaired) arguments.Add("-BridgeSubtitleHearingImpaired");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
     public async Task<JsonElement> ConvertAsync(ConversionRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
     {
         var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-progress-{Guid.NewGuid():N}.json");

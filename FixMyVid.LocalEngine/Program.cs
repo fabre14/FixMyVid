@@ -75,6 +75,23 @@ app.MapPut("/v1/settings", async (HttpRequest httpRequest, SettingsRequest reque
     catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
 });
 
+app.MapPost("/v1/opensubtitles/search", async (HttpRequest httpRequest, OpenSubtitlesSearchRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, [request.FilePath], grants, out var error)) return Results.BadRequest(new { error });
+    try { return Results.Ok(await bridge.SearchOpenSubtitlesAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/opensubtitles/download", async (HttpRequest httpRequest, OpenSubtitlesDownloadRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, [request.FilePath], grants, out var error)) return Results.BadRequest(new { error });
+    if (request.FileId <= 0) return Results.BadRequest(new { error = "Choose an OpenSubtitles result." });
+    try { return Results.Ok(await bridge.DownloadOpenSubtitleAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
 app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
