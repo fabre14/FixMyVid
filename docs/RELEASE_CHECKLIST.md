@@ -1,5 +1,15 @@
 # Release Checklist
 
+## Alpha installer
+
+- [ ] Build the Release outputs with `Compilar_FixMyVid.ps1`.
+- [ ] Build `installer/FixMyVid.iss` through `Crear_Instalador.ps1`.
+- [ ] Test **Local Web Workspace only**: launcher starts, dashboard opens at `/app/`, pairing works, and a granted folder can be analysed.
+- [ ] Test **Complete**: optional Desktop shortcut starts and can analyse a folder.
+- [ ] Test uninstall removes shortcuts and installed files without touching media libraries or user-created `_fixed` outputs.
+- [ ] Confirm the installer clearly states that Local Engine/Launcher is mandatory for the web workspace and the Desktop app is optional.
+- [ ] Test an installation with FFmpeg absent and confirm the product shows a helpful configuration path.
+
 1. Update `$script:AppVersion` in `analizar_pelis_mejorado.ps1`.
 2. Update `README.md` current version and `docs/CHANGELOG.md`.
 3. Update `docs/ROADMAP.md` when a planned feature is delivered or reprioritized.

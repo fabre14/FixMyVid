@@ -38,6 +38,21 @@ The modern application is produced at `FixMyVid.exe`. The local companion launch
 FixMyVid.LocalLauncher\bin\Release\net8.0-windows\FixMyVid.LocalLauncher.exe
 ```
 
+### Alpha installer
+
+The Windows installer offers two deliberately separate choices:
+
+- **Local Web Workspace** — always installed. It contains the Local Launcher and loopback Engine needed to open the private browser dashboard. It is the right choice for browser-first users.
+- **Desktop application** — optional. It installs the native WPF application for users who also want a traditional Windows interface.
+
+Build it after installing Inno Setup 6:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
+```
+
+The installer is written to `installer\output`. FFmpeg and FFprobe are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
+
 ## Local web interface
 
 `fixmyvid-web` is the source for the browser-style workspace. Release builds package its static dashboard inside `FixMyVid.LocalEngine`, so the launcher opens it from `http://127.0.0.1:34873/app/`. This keeps the interface, pairing and media engine on the same local origin rather than asking a public website to reach a loopback service.
