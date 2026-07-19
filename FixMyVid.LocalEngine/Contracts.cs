@@ -11,6 +11,9 @@ public sealed record LanguageProfileRequest(string Folder, string[] FilePaths, s
 public sealed record SubtitleEmbedRequest(string Folder, string[] FilePaths, string? ProfileId, string UploadId, string Language = "eng", bool ReplaceAllSubtitles = false);
 public sealed record SubtitleBatchRequest(string Folder, string[] FilePaths, string? ProfileId, string UploadId, string Language = "eng", bool ReplaceAllSubtitles = false);
 public sealed record SubtitleExtractRequest(string Folder, string[] FilePaths, string? ProfileId, int[] SubtitlePositions, bool ConvertToSrt = false);
+public sealed record ManualRenameRequest(string Folder, string[] FilePaths, string SeriesName, string RenameFormat = "NumberAndFileTitle");
+public sealed record SeriesSearchRequest(string Provider, string SeriesName);
+public sealed record OnlineRenameRequest(string Folder, string[] FilePaths, string SeriesName, string Provider, string ProviderShowId);
 public sealed record ConversionProgress(int Index, int Total, string? Path, int FilePercent);
 public sealed record ProfileSummary(string Id, string Brand, string Family, string Name);
 

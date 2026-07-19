@@ -246,6 +246,67 @@ app.MapPost("/v1/subtitles/extract", (HttpRequest httpRequest, SubtitleExtractRe
     return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
 });
 
+app.MapPost("/v1/rename/manual-preview", async (HttpRequest httpRequest, ManualRenameRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (string.IsNullOrWhiteSpace(request.SeriesName)) return Results.BadRequest(new { error = "Enter a series name." });
+    try { return Results.Ok(await bridge.PreviewManualRenameAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/rename/manual-apply", (HttpRequest httpRequest, ManualRenameRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (string.IsNullOrWhiteSpace(request.SeriesName)) return Results.BadRequest(new { error = "Enter a series name." });
+    var job = jobs.CreateJob("rename-manual");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.ApplyManualRenameAsync(request, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/rename/series-search", async (HttpRequest httpRequest, SeriesSearchRequest request, EngineOptions engineOptions, PairingState pairing, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!string.Equals(request.Provider, "TVmaze", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest(new { error = "Only TVmaze is available in the web workspace until provider credentials are configured." });
+    if (string.IsNullOrWhiteSpace(request.SeriesName)) return Results.BadRequest(new { error = "Enter a series name." });
+    try { return Results.Ok(await bridge.SearchOnlineSeriesAsync(request with { Provider = "TVmaze" }, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/rename/online-preview", async (HttpRequest httpRequest, OnlineRenameRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!string.Equals(request.Provider, "TVmaze", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest(new { error = "Only TVmaze is available in the web workspace until provider credentials are configured." });
+    try { return Results.Ok(await bridge.PreviewOnlineRenameAsync(request with { Provider = "TVmaze" }, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/rename/online-apply", (HttpRequest httpRequest, OnlineRenameRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!string.Equals(request.Provider, "TVmaze", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest(new { error = "Only TVmaze is available in the web workspace until provider credentials are configured." });
+    var job = jobs.CreateJob("rename-online");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.ApplyOnlineRenameAsync(request with { Provider = "TVmaze" }, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
 app.MapGet("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();

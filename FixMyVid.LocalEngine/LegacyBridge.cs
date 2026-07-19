@@ -88,6 +88,18 @@ public sealed class LegacyBridge
         return RunBridgeAsync(arguments, cancellationToken);
     }
 
+    public Task<JsonElement> PreviewManualRenameAsync(ManualRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildRenameArguments("-BridgePreviewManualRename", request), cancellationToken);
+    public Task<JsonElement> ApplyManualRenameAsync(ManualRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildRenameArguments("-BridgeApplyManualRename", request), cancellationToken);
+
+    public Task<JsonElement> SearchOnlineSeriesAsync(SeriesSearchRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = new List<string> { "-BridgeSearchOnlineSeries", "-BridgeRenameProvider", request.Provider, "-BridgeSeriesName", request.SeriesName };
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> PreviewOnlineRenameAsync(OnlineRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildOnlineRenameArguments("-BridgePreviewOnlineRename", request), cancellationToken);
+    public Task<JsonElement> ApplyOnlineRenameAsync(OnlineRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildOnlineRenameArguments("-BridgeApplyOnlineRename", request), cancellationToken);
+
     public async Task<JsonElement> ConvertAsync(ConversionRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
     {
         var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-progress-{Guid.NewGuid():N}.json");
@@ -132,6 +144,20 @@ public sealed class LegacyBridge
         var nonEmpty = values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (nonEmpty.Length == 0) return;
         arguments.Add(parameter); arguments.AddRange(nonEmpty);
+    }
+
+    private static List<string> BuildRenameArguments(string mode, ManualRenameRequest request)
+    {
+        var arguments = BuildSelectionArguments(mode, request.Folder, request.FilePaths, "samsung_tizen_qled");
+        arguments.Add("-BridgeSeriesName"); arguments.Add(request.SeriesName); arguments.Add("-BridgeRenameFormat"); arguments.Add(request.RenameFormat);
+        return arguments;
+    }
+
+    private static List<string> BuildOnlineRenameArguments(string mode, OnlineRenameRequest request)
+    {
+        var arguments = BuildSelectionArguments(mode, request.Folder, request.FilePaths, "samsung_tizen_qled");
+        arguments.Add("-BridgeSeriesName"); arguments.Add(request.SeriesName); arguments.Add("-BridgeRenameProvider"); arguments.Add(request.Provider); arguments.Add("-BridgeProviderShowId"); arguments.Add(request.ProviderShowId);
+        return arguments;
     }
 
     private async Task<JsonElement> RunBridgeAsync(IReadOnlyList<string> bridgeArguments, CancellationToken cancellationToken, Action? onPolling = null, Action? onCancellation = null)
