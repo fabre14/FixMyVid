@@ -31,12 +31,12 @@ VersionInfoDescription=Fix My Vid local-first media toolkit
 VersionInfoProductName={#MyAppName}
 
 [Types]
-Name: "complete"; Description: "Complete — Local Web Workspace + Desktop app"
-Name: "web"; Description: "Local Web Workspace only — recommended for browser-first use"
+Name: "complete"; Description: "Complete — Fix My Vid Local + Desktop app"
+Name: "web"; Description: "Fix My Vid Local only — recommended for browser-first use"
 Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
-Name: "local"; Description: "Fix My Vid Local Engine and Launcher (required)"; Types: complete web custom; Flags: fixed; ExtraDiskSpaceRequired: 12582912
+Name: "local"; Description: "Fix My Vid Local (required for the browser dashboard)"; Types: complete web custom; Flags: fixed; ExtraDiskSpaceRequired: 12582912
 Name: "desktop"; Description: "Fix My Vid Desktop application (optional)"; Types: complete custom; ExtraDiskSpaceRequired: 8388608
 
 [Files]
@@ -64,8 +64,9 @@ begin
     wpWelcome,
     'Choose your Fix My Vid experience',
     'A local-first media toolkit — your videos stay on your PC.',
-    'LOCAL WEB WORKSPACE (always installed)' + #13#10 +
-    'The Local Launcher starts the private Fix My Vid Engine and opens the dashboard in your usual browser. ' +
+    'FIX MY VID LOCAL (always installed)' + #13#10 +
+    'This is one user-facing app. When you open it, it starts a short-lived private helper and opens the dashboard in your usual browser. ' +
+    'The helper is not a Windows service, does not start with Windows and stops completely when you close Fix My Vid Local. ' +
     'It is required for browser-based analysis, conversion, subtitle tools and batch actions. No video is uploaded.' + #13#10 + #13#10 +
     'DESKTOP APPLICATION (optional)' + #13#10 +
     'The native Windows application provides the same local-first workflow in a dedicated desktop window. ' +

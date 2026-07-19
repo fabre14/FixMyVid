@@ -32,6 +32,8 @@
 - Added an opt-in **Validate each output with FFprobe after conversion** setting. It is disabled by default and verifies that each completed output is readable and has streams before the batch reports success.
 - Packaged the Next.js dashboard inside the loopback local engine at `/app/`, and added an **Open local dashboard** launcher action. The dashboard now runs from the same local origin as the engine instead of depending on a hosted page reaching `127.0.0.1`.
 - Added the web workspace equivalents for safe episode rename preview/apply, local settings with encrypted user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
+- Simplified the browser-first product concept to one visible **Fix My Vid Local** helper: it opens the dashboard automatically and starts its loopback engine only for the active session. It does not install a service, start with Windows or remain running after the window closes.
+- Added an alpha installer with a mandatory Fix My Vid Local component and optional Desktop application, clear component explanations, .NET 8 runtime checks, and verified web-only/complete silent install-and-uninstall flows.
 
 ## 1.9.0
 

@@ -48,8 +48,9 @@ public partial class MainWindow : Window
                     if (health is not null)
                     {
                         StatusText.Text = health.FfprobeReady
-                            ? $"Ready on 127.0.0.1:{EnginePort}. No media is uploaded or processed remotely."
+                            ? "Dashboard opened. Your media stays on this PC; close this window to end the local session."
                             : "Local engine is running, but FFprobe was not detected. Install FFmpeg or configure FFprobe before analysing media.";
+                        OpenDashboard();
                         return;
                     }
                 }
@@ -70,9 +71,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        Process.Start(new ProcessStartInfo($"http://127.0.0.1:{EnginePort}/app/") { UseShellExecute = true });
+        OpenDashboard();
         StatusText.Text = "Opened the dashboard locally. Enter the pairing code there once to connect this browser.";
     }
+
+    private static void OpenDashboard() => Process.Start(new ProcessStartInfo($"http://127.0.0.1:{EnginePort}/app/") { UseShellExecute = true });
 
     private async void GrantFolder_Click(object sender, RoutedEventArgs e)
     {

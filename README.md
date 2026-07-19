@@ -42,7 +42,7 @@ FixMyVid.LocalLauncher\bin\Release\net8.0-windows\FixMyVid.LocalLauncher.exe
 
 The Windows installer offers two deliberately separate choices:
 
-- **Local Web Workspace** — always installed. It contains the Local Launcher and loopback Engine needed to open the private browser dashboard. It is the right choice for browser-first users.
+- **Fix My Vid Local** — always installed. It is the single visible helper for browser-first users. Opening it starts a short-lived, loopback-only helper process and opens the dashboard; closing it stops that process completely. It does not install a Windows service, run at sign-in, or upload media.
 - **Desktop application** — optional. It installs the native WPF application for users who also want a traditional Windows interface.
 
 Build it after installing Inno Setup 6:
@@ -51,11 +51,19 @@ Build it after installing Inno Setup 6:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
 ```
 
-The installer is written to `installer\output`. It checks for the required .NET 8 runtime before installation: ASP.NET Core Runtime for the Local Web Workspace, plus Windows Desktop Runtime when the optional Desktop app is selected. FFmpeg and FFprobe are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
+The installer is written to `installer\output`. It checks for the required .NET 8 runtime before installation: ASP.NET Core Runtime for Fix My Vid Local, plus Windows Desktop Runtime when the optional Desktop app is selected. FFmpeg and FFprobe are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
 
 ## Local web interface
 
 `fixmyvid-web` is the source for the browser-style workspace. Release builds package its static dashboard inside `FixMyVid.LocalEngine`, so the launcher opens it from `http://127.0.0.1:34873/app/`. This keeps the interface, pairing and media engine on the same local origin rather than asking a public website to reach a loopback service.
+
+### What actually runs
+
+Users install and open only **Fix My Vid Local**. It has three internal responsibilities, not three resident applications:
+
+- **Launcher** — the visible window that creates the pairing code, grants folders and opens the dashboard.
+- **Local Engine** — a child process created only while that window is open. It binds only to `127.0.0.1`, never starts with Windows and is terminated when the window closes.
+- **Dashboard** — static interface files served by that temporary engine; it is not a process, service or background task.
 
 It does **not** upload video files, process media on a server, or expose FFmpeg as a public web command.
 
