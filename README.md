@@ -4,7 +4,7 @@
 
 Fix My Vid is a local-first Windows media toolkit. It inspects video files with FFprobe, explains compatibility risks for TVs and direct-play setups, and prepares safe FFmpeg actions without overwriting the original media.
 
-The project combines a complete Windows desktop application with an in-progress browser interface. The browser UI is only a control surface: analysis and future conversions continue to run on the user’s own PC through a loopback-only local engine.
+The project combines a complete Windows desktop application with an in-progress browser interface. The browser UI is only a control surface: analysis and conversions continue to run on the user’s own PC through a loopback-only local engine.
 
 ## Why Fix My Vid?
 
@@ -70,7 +70,7 @@ Fix My Vid is designed around a strict local boundary:
 - Original videos are never overwritten. Conversions create adjacent `_fixed` files.
 - API keys for optional metadata and subtitle providers are per-user and must never be committed.
 
-See [SECURITY.md](SECURITY.md) for the disclosure policy and [LOCAL_ENGINE.md](LOCAL_ENGINE.md) for the local-engine contract.
+See [Security](docs/SECURITY.md) for the disclosure policy and [Local engine](docs/LOCAL_ENGINE.md) for the local-engine contract.
 
 ## Compatibility profiles
 
@@ -88,17 +88,19 @@ Profiles live in `FixMyVid.Legacy/profiles.json` and can be selected in both the
 
 ```text
 FixMyVid.csproj                Modern WPF desktop application
+src/FixMyVid.Desktop/          Modern WPF windows, views and application assets
 FixMyVid.LocalEngine/          Loopback-only local HTTP engine
 FixMyVid.LocalLauncher/        Native launcher, pairing and folder grants
 fixmyvid-web/                  Static Next.js browser interface
 FixMyVid.Legacy/               Preserved Windows Forms/PowerShell fallback
+docs/                          Architecture, security, roadmap and release notes
 ```
 
 ## Roadmap
 
-The current web workspace can pair, select a profile and run local analysis. Next milestones are safe conversion previews/execution with progress and cancellation, followed by web migration of tracks, subtitles and episode rename workflows.
+The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection and batch audio/subtitle language profiles. All web-originated conversions create adjacent `_fixed` files and preserve the originals. Next milestones are the web migration of SRT embedding/extraction and episode rename workflows.
 
-Detailed progress is tracked in [ROADMAP.md](ROADMAP.md), migration notes in [MIGRATION.md](MIGRATION.md), and release history in [CHANGELOG.md](CHANGELOG.md).
+Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md).
 
 ## Credits and licensing
 

@@ -1,8 +1,8 @@
 # Release Checklist
 
 1. Update `$script:AppVersion` in `analizar_pelis_mejorado.ps1`.
-2. Update `README.md` current version and `CHANGELOG.md`.
-3. Update `ROADMAP.md` when a planned feature is delivered or reprioritized.
+2. Update `README.md` current version and `docs/CHANGELOG.md`.
+3. Update `docs/ROADMAP.md` when a planned feature is delivered or reprioritized.
 4. Review third-party attribution/licensing notices (FFmpeg, OpenSubtitles, TVmaze, and active metadata providers).
 5. Run:
 

@@ -17,58 +17,119 @@ public sealed class LegacyBridge
             throw new InvalidOperationException("The requested analysis folder does not exist.");
         }
 
-        var scriptPath = Path.Combine(AppContext.BaseDirectory, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
-        if (!File.Exists(scriptPath))
-        {
-            throw new FileNotFoundException("The bundled Fix My Vid analysis engine was not found.", scriptPath);
-        }
-
-        var startInfo = new ProcessStartInfo("powershell.exe")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("-NoProfile");
-        startInfo.ArgumentList.Add("-ExecutionPolicy");
-        startInfo.ArgumentList.Add("Bypass");
-        startInfo.ArgumentList.Add("-File");
-        startInfo.ArgumentList.Add(scriptPath);
-        startInfo.ArgumentList.Add("-BridgeAnalyze");
-        startInfo.ArgumentList.Add("-Carpeta");
-        startInfo.ArgumentList.Add(Path.GetFullPath(request.Folder));
-        startInfo.ArgumentList.Add("-TVProfileId");
-        startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId);
-        if (!string.IsNullOrWhiteSpace(_options.FfprobePath))
-        {
-            startInfo.ArgumentList.Add("-FfprobePath");
-            startInfo.ArgumentList.Add(_options.FfprobePath);
-        }
-        if (!request.IncludeSubfolders) startInfo.ArgumentList.Add("-NoSubfolders");
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the local analysis engine.");
-        using var cancellationRegistration = cancellationToken.Register(() =>
-        {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch { /* Process may have exited between the check and kill. */ }
-        });
-        var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        var output = await outputTask;
-        var errors = await errorTask;
-        if (string.IsNullOrWhiteSpace(output))
-        {
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local analysis engine returned no response." : errors.Trim());
-        }
-
-        using var document = JsonDocument.Parse(output);
-        if (document.RootElement.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()))
-        {
-            throw new InvalidOperationException(error.GetString());
-        }
+        var arguments = new List<string> { "-BridgeAnalyze", "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId };
+        if (!request.IncludeSubfolders) arguments.Add("-NoSubfolders");
+        var result = await RunBridgeAsync(arguments, cancellationToken);
         _logger.LogInformation("Local analysis completed for {Folder}", request.Folder);
+        return result;
+    }
+
+    public Task<JsonElement> PreviewConversionsAsync(ConversionRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildConversionArguments("-BridgePreviewConvert", request);
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> InspectTracksAsync(TrackInspectRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildSelectionArguments("-BridgeInspectTracks", request.Folder, request.FilePaths, request.ProfileId), cancellationToken);
+
+    public Task<JsonElement> ApplyTracksAsync(TrackApplyRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeApplyTracks", request.Folder, request.FilePaths, request.ProfileId);
+        AddPositions(arguments, "-BridgeVideoPosition", request.VideoPositions);
+        AddPositions(arguments, "-BridgeAudioPosition", request.AudioPositions);
+        AddPositions(arguments, "-BridgeSubtitlePosition", request.SubtitlePositions);
+        if (request.ConvertAudio) arguments.Add("-BridgeConvertAudio");
+        if (request.ConvertVideo) arguments.Add("-BridgeConvertVideo");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public Task<JsonElement> ApplyLanguageProfileAsync(LanguageProfileRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = BuildSelectionArguments("-BridgeApplyLanguageProfile", request.Folder, request.FilePaths, request.ProfileId);
+        AddStrings(arguments, "-BridgeAudioLanguage", request.AudioLanguages);
+        AddStrings(arguments, "-BridgeProfileSubtitleLanguage", request.SubtitleLanguages);
+        if (request.KeepOtherAudio) arguments.Add("-BridgeKeepOtherAudio");
+        if (request.KeepBestAudio) arguments.Add("-BridgeKeepBestAudio");
+        if (request.RemoveAllSubtitles) arguments.Add("-BridgeRemoveAllSubtitles");
+        if (request.KeepAllSubtitles) arguments.Add("-BridgeKeepAllSubtitles");
+        if (request.KeepOtherSubtitles) arguments.Add("-BridgeKeepOtherSubtitles");
+        if (request.ConvertAudio) arguments.Add("-BridgeConvertAudio");
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
+    public async Task<JsonElement> ConvertAsync(ConversionRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
+    {
+        var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-progress-{Guid.NewGuid():N}.json");
+        var cancelPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-cancel-{Guid.NewGuid():N}.signal");
+        try
+        {
+            var arguments = BuildConversionArguments("-BridgeConvert", request);
+            arguments.Add("-BridgeProgressPath"); arguments.Add(progressPath);
+            arguments.Add("-BridgeCancelSignalPath"); arguments.Add(cancelPath);
+            return await RunBridgeAsync(arguments, cancellationToken, () => ReadProgress(progressPath, reportProgress), () => File.WriteAllText(cancelPath, "cancel"));
+        }
+        finally
+        {
+            TryDelete(progressPath); TryDelete(cancelPath);
+        }
+    }
+
+    private List<string> BuildConversionArguments(string mode, ConversionRequest request)
+    {
+        var arguments = new List<string> { mode, "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId, "-BridgeFilePath" };
+        arguments.AddRange(request.FilePaths.Select(Path.GetFullPath));
+        if (!string.IsNullOrWhiteSpace(request.ConversionType)) { arguments.Add("-BridgeConversionType"); arguments.Add(request.ConversionType); }
+        return arguments;
+    }
+
+    private static List<string> BuildSelectionArguments(string mode, string folder, IEnumerable<string> filePaths, string? profileId)
+    {
+        var arguments = new List<string> { mode, "-Carpeta", Path.GetFullPath(folder), "-TVProfileId", string.IsNullOrWhiteSpace(profileId) ? "samsung_tizen_qled" : profileId, "-BridgeFilePath" };
+        arguments.AddRange(filePaths.Select(Path.GetFullPath));
+        return arguments;
+    }
+
+    private static void AddPositions(List<string> arguments, string parameter, IEnumerable<int> positions)
+    {
+        var values = positions.Distinct().Where(position => position >= 0).ToArray();
+        if (values.Length == 0) return;
+        arguments.Add(parameter); arguments.AddRange(values.Select(value => value.ToString()));
+    }
+
+    private static void AddStrings(List<string> arguments, string parameter, IEnumerable<string> values)
+    {
+        var nonEmpty = values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (nonEmpty.Length == 0) return;
+        arguments.Add(parameter); arguments.AddRange(nonEmpty);
+    }
+
+    private async Task<JsonElement> RunBridgeAsync(IReadOnlyList<string> bridgeArguments, CancellationToken cancellationToken, Action? onPolling = null, Action? onCancellation = null)
+    {
+        var scriptPath = Path.Combine(AppContext.BaseDirectory, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
+        if (!File.Exists(scriptPath)) throw new FileNotFoundException("The bundled Fix My Vid analysis engine was not found.", scriptPath);
+        var startInfo = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        startInfo.ArgumentList.Add("-NoProfile"); startInfo.ArgumentList.Add("-ExecutionPolicy"); startInfo.ArgumentList.Add("Bypass"); startInfo.ArgumentList.Add("-File"); startInfo.ArgumentList.Add(scriptPath);
+        foreach (var argument in bridgeArguments) startInfo.ArgumentList.Add(argument);
+        if (!string.IsNullOrWhiteSpace(_options.FfprobePath)) { startInfo.ArgumentList.Add("-FfprobePath"); startInfo.ArgumentList.Add(_options.FfprobePath); }
+        if (!string.IsNullOrWhiteSpace(_options.FfmpegPath)) { startInfo.ArgumentList.Add("-FfmpegPath"); startInfo.ArgumentList.Add(_options.FfmpegPath); }
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the local media engine.");
+        using var cancellationRegistration = cancellationToken.Register(() => { try { onCancellation?.Invoke(); } catch { } });
+        var outputTask = process.StandardOutput.ReadToEndAsync(); var errorTask = process.StandardError.ReadToEndAsync();
+        while (!process.HasExited) { onPolling?.Invoke(); await Task.Delay(350); }
+        var output = await outputTask; var errors = await errorTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local media engine returned no response." : errors.Trim());
+        using var document = JsonDocument.Parse(output);
+        if (document.RootElement.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString())) throw new InvalidOperationException(error.GetString());
         return document.RootElement.Clone();
     }
+
+    private static void ReadProgress(string progressPath, Action<ConversionProgress> reportProgress)
+    {
+        if (!File.Exists(progressPath)) return;
+        try { using var document = JsonDocument.Parse(File.ReadAllText(progressPath)); var root = document.RootElement; reportProgress(new ConversionProgress(root.GetProperty("Index").GetInt32(), root.GetProperty("Total").GetInt32(), root.TryGetProperty("Path", out var path) ? path.GetString() : null, root.GetProperty("FilePercent").GetInt32())); }
+        catch (IOException) { } catch (JsonException) { } catch (KeyNotFoundException) { }
+    }
+
+    private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
 }

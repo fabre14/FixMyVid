@@ -27,6 +27,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Detected-season selection: select one `SxxExx` or `x`-style episode and select the visible episodes from that season for any batch operation.
 - Rename sidecars together with their episode: common subtitle, metadata and artwork sidecars with the same basename are collision-checked and moved only as part of a safe rename operation.
 - Optional post-conversion FFprobe validation, stored per Windows user and disabled by default for users who prefer maximum throughput.
+- Local web workspace: pairing, granted-folder analysis, conversion preview/execution with progress and cancellation, plus advanced stream selection and batch audio/subtitle language profiles. The browser only calls the paired loopback engine and every output remains a local `_fixed` file.
 
 ## Next
 
@@ -34,6 +35,8 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
 - Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
 - Add a reusable preview/export for rename plans before execution.
+- Migrate SRT embedding, episode batch matching and subtitle extraction to the paired local web workspace.
+- Migrate episode rename previews and safe apply actions to the paired local web workspace.
 
 ## Future / Research
 

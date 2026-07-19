@@ -36,6 +36,8 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add("--access-token"); startInfo.ArgumentList.Add(_accessToken); startInfo.ArgumentList.Add("--pairing-code"); startInfo.ArgumentList.Add(_pairingCode);
             var bundledFfprobe = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "tools", "ffprobe.exe");
             if (File.Exists(bundledFfprobe)) { startInfo.ArgumentList.Add("--ffprobe"); startInfo.ArgumentList.Add(bundledFfprobe); }
+            var bundledFfmpeg = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "tools", "ffmpeg.exe");
+            if (File.Exists(bundledFfmpeg)) { startInfo.ArgumentList.Add("--ffmpeg"); startInfo.ArgumentList.Add(bundledFfmpeg); }
             _engine = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Fix My Vid Local Engine.");
             for (var attempt = 0; attempt < 12; attempt++)
             {

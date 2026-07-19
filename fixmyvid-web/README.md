@@ -25,4 +25,4 @@ The browser token is held in browser-local storage only, never sent to a remote 
 - Poll the local job and present status filters, file-level results and compatibility details.
 - Explain the local-only privacy boundary.
 
-The next web block will add safe conversion previews and the advanced track, subtitle and rename workflows already available in the desktop application.
+The web workspace can now review safe local conversion plans, run a confirmed conversion queue, show progress and request cancellation. Conversions create adjacent `_fixed` files and never overwrite originals. The next block migrates the advanced track, subtitle and episode-rename workflows already available in the desktop application.

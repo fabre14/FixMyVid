@@ -8,8 +8,12 @@
 - `POST /v1/analyze` creates an asynchronous local analysis job.
 - `GET /v1/jobs/{id}` returns the job state and its analysis result.
 - `GET /v1/profiles` returns the local compatibility profiles available to a paired browser.
+- `POST /v1/conversion-preview` returns safe FFmpeg plans for explicitly selected files.
+- `POST /v1/conversions` starts a typed local conversion job; `DELETE /v1/jobs/{id}` requests cancellation.
+- `POST /v1/tracks/inspect` returns the stream positions from a selected reference file; `POST /v1/tracks/apply` applies a validated selection to the explicitly selected files.
+- `POST /v1/language-profile` applies a typed batch audio/subtitle language profile to the explicitly selected files.
 
-The launcher retains a private `X-FixMyVid-Engine-Token`. Browser clients first exchange the displayed one-time pairing code at `/v1/pairing/exchange` and then receive a temporary token held only in memory. The launcher alone grants a folder through the native folder picker; analysis requests outside those roots are rejected. The engine accepts typed requests only; it does not expose shell, PowerShell, or raw FFmpeg command endpoints.
+The launcher retains a private `X-FixMyVid-Engine-Token`. Browser clients first exchange the displayed one-time pairing code at `/v1/pairing/exchange` and then receive a temporary token saved only in that browser's local storage. It remains valid only while the same launcher session is open; closing the launcher invalidates it. The launcher alone grants a folder through the native folder picker; requests outside those roots are rejected. The engine accepts typed requests only; it does not expose shell, PowerShell, or raw FFmpeg command endpoints. Conversion requests are limited to existing files inside granted folders, are checked against the selected compatibility profile, and create non-destructive `_fixed` output beside the original.
 
 ## Local launcher and pairing
 
@@ -40,6 +44,6 @@ The release installer will bundle FFprobe under `tools\ffprobe.exe`. Until then,
 
 ## Next implementation stages
 
-1. Add typed conversion, tracks, subtitle and rename jobs with streamed progress and cancellation.
-2. Create the web UI as a static client.
+1. Add typed SRT embedding, batch SRT matching and subtitle extraction jobs with previews where appropriate.
+2. Add typed episode-rename preview/apply jobs.
 3. Add a browser extension/native-messaging bridge for `app.fixmyvid.com`; no public origin will be given direct unauthenticated access to the local engine.

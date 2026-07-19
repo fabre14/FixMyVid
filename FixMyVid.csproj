@@ -9,7 +9,7 @@
     <Version>2.0.0</Version>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <FileVersion>2.0.0.0</FileVersion>
-    <ApplicationIcon>FixMyVid.ico</ApplicationIcon>
+    <ApplicationIcon>src\FixMyVid.Desktop\FixMyVid.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="FixMyVid.LocalEngine\**\*.cs" />
@@ -20,9 +20,15 @@
     <None Remove="FixMyVid.LocalLauncher\**\*" />
     <ApplicationDefinition Remove="FixMyVid.LocalLauncher\App.xaml" />
     <Page Remove="FixMyVid.LocalLauncher\**\*.xaml" />
+    <ApplicationDefinition Remove="src\FixMyVid.Desktop\App.xaml" />
+    <Page Remove="src\FixMyVid.Desktop\**\*.xaml" />
+    <ApplicationDefinition Include="src\FixMyVid.Desktop\App.xaml" />
+    <Page Include="src\FixMyVid.Desktop\**\*.xaml" Exclude="src\FixMyVid.Desktop\App.xaml" />
     <None Include="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="FixMyVid.Legacy\FixMyVid.exe" Link="FixMyVid.Legacy\FixMyVid.exe" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Per-user legacy settings and the optional Windows Forms fallback executable are deliberately not tracked. -->
+    <!-- Include them in a local distribution when present, but never make a clean CI build depend on them. -->
+    <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\settings.json')" />
+    <None Include="FixMyVid.Legacy\FixMyVid.exe" Link="FixMyVid.Legacy\FixMyVid.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\FixMyVid.exe')" />
   </ItemGroup>
 </Project>

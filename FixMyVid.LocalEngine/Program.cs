@@ -30,7 +30,9 @@ app.MapGet("/health", () => Results.Ok(new
     pairing = "local one-time code required before a browser client receives a temporary token",
     ffprobeReady = !string.IsNullOrWhiteSpace(options.FfprobePath) && File.Exists(options.FfprobePath),
     ffprobe = !string.IsNullOrWhiteSpace(options.FfprobePath) && File.Exists(options.FfprobePath) ? "configured locally" : "not detected",
-    capabilities = new[] { "analyze", "profiles" }
+    ffmpegReady = !string.IsNullOrWhiteSpace(options.FfmpegPath) && File.Exists(options.FfmpegPath),
+    ffmpeg = !string.IsNullOrWhiteSpace(options.FfmpegPath) && File.Exists(options.FfmpegPath) ? "configured locally" : "not detected",
+    capabilities = new[] { "analyze", "profiles", "conversion-preview", "convert", "cancel" }
 }));
 
 app.MapGet("/v1/pairing/status", (PairingState pairing) => Results.Ok(new { pairingRequired = pairing.PairingAvailable, pairedClients = pairing.ClientCount }));
@@ -70,9 +72,10 @@ app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, Eng
         job.StartedAt = DateTimeOffset.UtcNow;
         try
         {
-            job.Result = await bridge.AnalyzeAsync(request, CancellationToken.None);
+            job.Result = await bridge.AnalyzeAsync(request, job.Cancellation.Token);
             job.Status = "completed";
         }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
         catch (Exception exception)
         {
             job.Status = "failed";
@@ -83,10 +86,87 @@ app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, Eng
     return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
 });
 
+app.MapPost("/v1/conversion-preview", async (HttpRequest httpRequest, ConversionRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessConversionRequest(request, grants, out var error)) return Results.BadRequest(new { error });
+    try { return Results.Ok(await bridge.PreviewConversionsAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/conversions", (HttpRequest httpRequest, ConversionRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessConversionRequest(request, grants, out var error)) return Results.BadRequest(new { error });
+    var job = jobs.CreateConversionJob();
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running";
+        job.StartedAt = DateTimeOffset.UtcNow;
+        try
+        {
+            job.Result = await bridge.ConvertAsync(request, progress => job.Progress = progress, job.Cancellation.Token);
+            job.Status = "completed";
+        }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/tracks/inspect", async (HttpRequest httpRequest, TrackInspectRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    try { return Results.Ok(await bridge.InspectTracksAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/v1/tracks/apply", (HttpRequest httpRequest, TrackApplyRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (request.VideoPositions is null || request.VideoPositions.Length == 0) return Results.BadRequest(new { error = "Keep at least one video track." });
+    var job = jobs.CreateJob("tracks");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.ApplyTracksAsync(request, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/language-profile", (HttpRequest httpRequest, LanguageProfileRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if ((request.AudioLanguages is null || request.AudioLanguages.Length == 0) && !request.KeepOtherAudio) return Results.BadRequest(new { error = "Choose at least one audio language." });
+    var job = jobs.CreateJob("language-profile");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.ApplyLanguageProfileAsync(request, job.Cancellation.Token); job.Status = "completed"; }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
 app.MapGet("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
     return jobs.TryGet(id, out var job) ? Results.Ok(job) : Results.NotFound(new { error = "Job not found." });
+});
+
+app.MapDelete("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    return jobs.TryCancel(id, out _) ? Results.Accepted($"/v1/jobs/{id}", new { jobId = id, status = "cancelling" }) : Results.BadRequest(new { error = "This job cannot be cancelled." });
 });
 
 Console.WriteLine($"Fix My Vid Local Engine listening on http://127.0.0.1:{options.Port}");
@@ -132,4 +212,22 @@ static IReadOnlyList<ProfileSummary> ReadProfiles()
             .ToArray();
     }
     catch (JsonException) { return []; }
+}
+
+static bool CanAccessConversionRequest(ConversionRequest request, FolderGrantStore grants, out string error)
+    => CanAccessFiles(request.Folder, request.FilePaths, grants, out error);
+
+static bool CanAccessFiles(string folder, string[] filePaths, FolderGrantStore grants, out string error)
+{
+    error = "";
+    if (string.IsNullOrWhiteSpace(folder) || !grants.IsGranted(folder)) { error = "This folder has not been granted locally."; return false; }
+    if (filePaths is null || filePaths.Length == 0) { error = "Select one or more analyzed files for this action."; return false; }
+    var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+    foreach (var filePath in filePaths)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) { error = "One or more selected media files no longer exists."; return false; }
+        var fullPath = Path.GetFullPath(filePath);
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !grants.IsGranted(fullPath)) { error = "Every selected file must remain inside a granted library folder."; return false; }
+    }
+    return true;
 }
