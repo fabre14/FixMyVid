@@ -100,6 +100,19 @@ public sealed class LegacyBridge
     public Task<JsonElement> PreviewOnlineRenameAsync(OnlineRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildOnlineRenameArguments("-BridgePreviewOnlineRename", request), cancellationToken);
     public Task<JsonElement> ApplyOnlineRenameAsync(OnlineRenameRequest request, CancellationToken cancellationToken) => RunBridgeAsync(BuildOnlineRenameArguments("-BridgeApplyOnlineRename", request), cancellationToken);
 
+    public Task<JsonElement> GetSettingsAsync(CancellationToken cancellationToken) => RunBridgeAsync(["-BridgeGetSettings"], cancellationToken);
+
+    public Task<JsonElement> SaveSettingsAsync(SettingsRequest request, CancellationToken cancellationToken)
+    {
+        var arguments = new List<string> { "-BridgeSaveSettings" };
+        if (!string.IsNullOrWhiteSpace(request.FfmpegPath)) { arguments.Add("-BridgeFfmpegPath"); arguments.Add(request.FfmpegPath); }
+        if (!string.IsNullOrWhiteSpace(request.FfprobePath)) { arguments.Add("-BridgeFfprobePath"); arguments.Add(request.FfprobePath); }
+        if (request.PostConversionValidation.HasValue) { arguments.Add("-BridgeSetPostConversionValidation"); arguments.Add("-BridgePostConversionValidation"); arguments.Add(request.PostConversionValidation.Value ? "$true" : "$false"); }
+        if (request.ClearOpenSubtitlesApiKey) arguments.Add("-BridgeClearOpenSubtitlesApiKey");
+        else if (!string.IsNullOrWhiteSpace(request.OpenSubtitlesApiKey)) { arguments.Add("-BridgeSetOpenSubtitlesApiKey"); arguments.Add("-BridgeOpenSubtitlesApiKey"); arguments.Add(request.OpenSubtitlesApiKey); }
+        return RunBridgeAsync(arguments, cancellationToken);
+    }
+
     public async Task<JsonElement> ConvertAsync(ConversionRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
     {
         var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-progress-{Guid.NewGuid():N}.json");

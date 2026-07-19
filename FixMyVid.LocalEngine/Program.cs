@@ -61,6 +61,20 @@ app.MapGet("/v1/profiles", (HttpRequest httpRequest, EngineOptions engineOptions
     return Results.Ok(new { profiles = ReadProfiles() });
 });
 
+app.MapGet("/v1/settings", async (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    try { return Results.Ok(await bridge.GetSettingsAsync(CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPut("/v1/settings", async (HttpRequest httpRequest, SettingsRequest request, EngineOptions engineOptions, PairingState pairing, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    try { return Results.Ok(await bridge.SaveSettingsAsync(request, CancellationToken.None)); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
 app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();

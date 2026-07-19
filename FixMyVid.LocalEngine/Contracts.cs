@@ -14,6 +14,7 @@ public sealed record SubtitleExtractRequest(string Folder, string[] FilePaths, s
 public sealed record ManualRenameRequest(string Folder, string[] FilePaths, string SeriesName, string RenameFormat = "NumberAndFileTitle");
 public sealed record SeriesSearchRequest(string Provider, string SeriesName);
 public sealed record OnlineRenameRequest(string Folder, string[] FilePaths, string SeriesName, string Provider, string ProviderShowId);
+public sealed record SettingsRequest(string? FfmpegPath, string? FfprobePath, bool? PostConversionValidation, string? OpenSubtitlesApiKey, bool ClearOpenSubtitlesApiKey = false);
 public sealed record ConversionProgress(int Index, int Total, string? Path, int FilePercent);
 public sealed record ProfileSummary(string Id, string Brand, string Family, string Name);
 
