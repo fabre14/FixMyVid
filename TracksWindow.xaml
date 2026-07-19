@@ -1,0 +1,24 @@
+<Window x:Class="FixMyVid.Next.TracksWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Media tracks and batch action" Width="900" Height="600" MinWidth="760" MinHeight="500"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Media tracks and batch action" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+            <TextBlock Text="Choose track positions to keep in every selected file. If a file lacks one of those positions, nothing is changed." Margin="0,6,0,16" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,10,0"><TextBlock Text="VIDEO" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" /><TextBlock Text="Check tracks to keep" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" /><ListBox x:Name="VideoList" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderBrush="#334155"><ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" /></DataTemplate></ListBox.ItemTemplate></ListBox></StackPanel>
+            <StackPanel Grid.Column="1" Margin="5,0"><TextBlock Text="AUDIO" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" /><TextBlock Text="Check tracks to keep" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" /><ListBox x:Name="AudioList" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderBrush="#334155"><ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" /></DataTemplate></ListBox.ItemTemplate></ListBox></StackPanel>
+            <StackPanel Grid.Column="2" Margin="10,0,0,0"><TextBlock Text="SUBTÍTULOS" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" /><TextBlock Text="Desmarca todas para eliminarlos" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" /><ListBox x:Name="SubtitleList" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderBrush="#334155"><ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" /></DataTemplate></ListBox.ItemTemplate></ListBox></StackPanel>
+        </Grid>
+        <Grid Grid.Row="2" Margin="0,18,0,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal"><CheckBox x:Name="ConvertAudioCheck" Content="Convertir audio conservado a AC3 640k 5.1" Foreground="{StaticResource TextPrimary}" Margin="0,0,28,0" /><CheckBox x:Name="ConvertVideoCheck" Content="Convertir vídeo conservado a H.264" Foreground="{StaticResource TextPrimary}" /></StackPanel>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0"><Button Content="Cancel" Click="Cancel_Click" /><Button Content="Apply to selection" Background="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Margin="10,0,0,8" Click="Apply_Click" /></StackPanel>
+        </Grid>
+    </Grid>
+</Window>

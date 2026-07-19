@@ -1,0 +1,11 @@
+<Window x:Class="FixMyVid.Next.ConversionOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Conversion action" Width="610" Height="330" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
+    <Grid Margin="24"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel><TextBlock Text="Batch conversion" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" /><TextBlock Text="The recommended option keeps each file's individual decision. A manual option is validated for every file before any output is created." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,6,0,18" /></StackPanel>
+        <TextBlock Grid.Row="1" Text="Action" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,6" />
+        <ComboBox Grid.Row="2" x:Name="ActionCombo" VerticalAlignment="Top" SelectedIndex="0"><ComboBoxItem Content="Use each file's recommended action" Tag="" /><ComboBoxItem Content="Convert audio to AC3 640k 5.1" Tag="AUDIO" /><ComboBoxItem Content="Remove subtitles" Tag="SUBS" /><ComboBoxItem Content="AC3 audio + remove subtitles" Tag="AUDIO_SUBS" /><ComboBoxItem Content="Re-encode video to H.264" Tag="VIDEO" /><ComboBoxItem Content="H.264 video + remove subtitles" Tag="VIDEO_NO_SUBS" /><ComboBoxItem Content="Remux container" Tag="REMUX_CONTAINER" /></ComboBox>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0"><Button Content="Cancel" Click="Cancel_Click" /><Button Content="Preview commands" Margin="10,0,0,0" Click="Preview_Click" /><Button Content="Continue" Background="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Margin="10,0,0,0" Click="Continue_Click" /></StackPanel>
+    </Grid>
+</Window>

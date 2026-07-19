@@ -1,0 +1,8 @@
+{
+  "Folder": "E:\\Pelis",
+  "IncludeSubfolders": true,
+  "FfmpegPath": "ffmpeg",
+  "FfprobePath": "ffprobe",
+  "Language": "en",
+  "TVProfileId": "samsung_tizen_qled"
+}

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FixMyVid</AssemblyName>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <ApplicationIcon>FixMyVid.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="FixMyVid.LocalEngine\**\*.cs" />
+    <EmbeddedResource Remove="FixMyVid.LocalEngine\**\*" />
+    <None Remove="FixMyVid.LocalEngine\**\*" />
+    <Compile Remove="FixMyVid.LocalLauncher\**\*.cs" />
+    <EmbeddedResource Remove="FixMyVid.LocalLauncher\**\*" />
+    <None Remove="FixMyVid.LocalLauncher\**\*" />
+    <ApplicationDefinition Remove="FixMyVid.LocalLauncher\App.xaml" />
+    <Page Remove="FixMyVid.LocalLauncher\**\*.xaml" />
+    <None Include="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="FixMyVid.Legacy\FixMyVid.exe" Link="FixMyVid.Legacy\FixMyVid.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

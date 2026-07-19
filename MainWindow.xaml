@@ -1,0 +1,89 @@
+<Window x:Class="FixMyVid.Next.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Fix My Vid" Height="840" Width="1280" MinHeight="700" MinWidth="1020"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="224" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14">
+                <StackPanel DockPanel.Dock="Top">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="FIX MY VID" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" /><TextBlock x:Name="VersionText" Margin="9,7,0,0" FontSize="10" Foreground="{StaticResource TextMuted}" /></StackPanel>
+                    <TextBlock Text="MAKE EVERY FILE PLAY." Margin="1,3,0,28" FontSize="10" Foreground="{StaticResource TextMuted}" />
+                    <Button Style="{StaticResource NavButton}" Content="⌂  Library" Click="Library_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="↻  Convert" Click="Conversion_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="♫  Media tracks" Click="Tracks_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="▦  Batch media profile" Click="BatchProfile_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="▤  Select detected season" Click="SelectSeason_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="▤  Subtitles" Click="Subtitles_Click" />
+                    <Button Style="{StaticResource NavButton}" Content="✎  Rename episodes" Click="Rename_Click" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Separator Margin="0,10,0,16" Background="#334155" />
+                    <Button Style="{StaticResource NavButton}" Content="⚙  Settings" Click="Settings_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1" Margin="32,24,32,28">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="{StaticResource Surface}" CornerRadius="10" Padding="12" Margin="0,0,0,16">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="Working folder" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0" /><TextBlock x:Name="FolderText" Text="Choose a folder to analyze." Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></StackPanel>
+                    <Button Grid.Column="1" Content="Choose folder" Width="112" Height="34" Margin="16,0,8,0" Click="ChooseFolder_Click" />
+                    <Button x:Name="AnalyzeButton" Grid.Column="2" Content="Analyze" Width="112" Height="34" Margin="0" Background="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Click="Analyze_Click" />
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Brand:" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,8,0" />
+                        <ComboBox x:Name="BrandCombo" Width="160" SelectionChanged="BrandSelectionChanged" />
+                        <TextBlock Text="Family:" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="18,0,8,0" />
+                        <ComboBox x:Name="ProfileCombo" Width="270" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" />
+                        <CheckBox x:Name="IncludeSubfoldersCheck" Content="Include subfolders" IsChecked="True" Foreground="{StaticResource TextPrimary}" Margin="22,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Border Grid.Row="1" Background="{StaticResource Surface}" CornerRadius="10" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="58" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                        <Grid Margin="14,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="170" /><ColumnDefinition Width="104" /><ColumnDefinition Width="162" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="Compatibility results" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0"><TextBlock x:Name="TotalText" Text="—" Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" /><TextBlock Text=" files  ·  " Foreground="{StaticResource TextMuted}" /><TextBlock x:Name="CompatibleText" Text="—" Foreground="#86EFAC" FontWeight="SemiBold" /><TextBlock Text=" compatible  ·  " Foreground="{StaticResource TextMuted}" /><TextBlock x:Name="AttentionText" Text="—" Foreground="#FBBF24" FontWeight="SemiBold" /><TextBlock Text=" attention" Foreground="{StaticResource TextMuted}" /></StackPanel>
+                            <ComboBox x:Name="FilterCombo" Grid.Column="2" Width="170" Height="34" VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Left" Padding="8,0" SelectedIndex="0" SelectionChanged="FilterSelectionChanged">
+                                <ComboBoxItem Content="All" /><ComboBoxItem Content="Needs attention" /><ComboBoxItem Content="Compatible" /><ComboBoxItem Content="Errors" />
+                            </ComboBox>
+                            <Button Grid.Column="3" Content="Export" Width="94" Height="34" VerticalAlignment="Center" Margin="10,0,0,0" Click="ExportReport_Click" />
+                            <Button x:Name="ConvertButton" Grid.Column="4" Content="Apply action" Width="150" Height="34" VerticalAlignment="Center" HorizontalAlignment="Right" IsEnabled="False" Margin="12,0,0,0" Click="Convert_Click" />
+                        </Grid>
+                        <DataGrid Grid.Row="1" x:Name="FilesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" SelectionMode="Extended" SelectionChanged="FilesGrid_SelectionChanged" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderThickness="0" RowBackground="{StaticResource Surface}" AlternatingRowBackground="#1B263A">
+                            <DataGrid.Resources>
+                                <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#253149" /><Setter Property="Foreground" Value="#F1F5F9" /><Setter Property="BorderBrush" Value="#334155" /><Setter Property="Padding" Value="10,8" /></Style>
+                                <Style TargetType="DataGridRow"><Setter Property="Background" Value="#141D30" /><Setter Property="Foreground" Value="#E2E8F0" /><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="OK"><Setter Property="Background" Value="#163B2B" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="REVISAR"><Setter Property="Background" Value="#413215" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="REMUX"><Setter Property="Background" Value="#172D4E" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="AUDIO"><Setter Property="Background" Value="#4A2C14" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="SUBS"><Setter Property="Background" Value="#4A2C14" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="AUDIO_SUBS"><Setter Property="Background" Value="#4A2C14" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="VIDEO"><Setter Property="Background" Value="#4A1D24" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="ERROR"><Setter Property="Background" Value="#501F2A" /></DataTrigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#1D4ED8" /><Setter Property="Foreground" Value="White" /></Trigger></Style.Triggers></Style>
+                                <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="10,7" /><Setter Property="Foreground" Value="#E2E8F0" /><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#1D4ED8" /><Setter Property="Foreground" Value="White" /></Trigger></Style.Triggers></Style>
+                            </DataGrid.Resources>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="File" Binding="{Binding RelativePath}" Width="2*" />
+                                <DataGridTextColumn Header="Video" Binding="{Binding VideoSummary}" Width="*" />
+                                <DataGridTextColumn Header="Audio" Binding="{Binding AudioCodecs}" Width="*" />
+                                <DataGridTextColumn Header="Subtitles" Binding="{Binding SubtitleCodecs}" Width="*" />
+                                <DataGridTemplateColumn Header="Status" Width="124"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border CornerRadius="10" Padding="8,3" HorizontalAlignment="Left"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#334155" /><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="OK"><Setter Property="Background" Value="#166534" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="REVISAR"><Setter Property="Background" Value="#A16207" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="REMUX"><Setter Property="Background" Value="#1D4ED8" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="AUDIO"><Setter Property="Background" Value="#C2410C" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="SUBS"><Setter Property="Background" Value="#C2410C" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="AUDIO_SUBS"><Setter Property="Background" Value="#C2410C" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="VIDEO"><Setter Property="Background" Value="#BE123C" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="ERROR"><Setter Property="Background" Value="#BE123C" /></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding DisplayStatus}" Foreground="White" FontWeight="SemiBold" FontSize="11" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Recommended action" Binding="{Binding Action}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Border>
+            </Grid>
+            <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="SELECTED FILE DETAILS" FontSize="10" Foreground="{StaticResource TextMuted}" />
+                    <TextBox x:Name="DetailsText" Text="Select a file to inspect its tracks, detected issues and planned action." IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Height="168" Margin="0,8,0,0" Padding="10" Background="#111827" Foreground="{StaticResource TextPrimary}" BorderBrush="#334155" VerticalScrollBarVisibility="Auto" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="3" Background="#111827" CornerRadius="8" Padding="12" Margin="0,16,0,0">
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel><ProgressBar x:Name="AnalysisProgress" Height="4" Visibility="Collapsed" IsIndeterminate="True" Margin="0,0,0,8" /><TextBlock x:Name="ActivityText" Text="Choose a folder and click Analyze." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" /></StackPanel><Button x:Name="OpenOutputFolderButton" Grid.Column="1" Content="Open output folder" Visibility="Collapsed" Margin="0,0,10,0" Click="OpenOutputFolder_Click" /><Button x:Name="CancelConversionButton" Grid.Column="2" Content="Cancel conversion" Visibility="Collapsed" Click="CancelConversion_Click" /></Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

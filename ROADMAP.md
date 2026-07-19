@@ -1,0 +1,54 @@
+# Fix My Vid Roadmap
+
+This document tracks the project toward a public GitHub release. It distinguishes delivered functionality from planned work so releases, issues, and pull requests have a shared reference point.
+
+## Delivered
+
+- Windows Forms video-library analyzer with TV/Plex/USB compatibility profiles.
+- Safe FFmpeg plans, preview, progress, cancellation, reports, and non-destructive `_fixed` outputs.
+- Per-file and batch stream selection: retain selected video, audio, and subtitle tracks; convert selected audio to AC-3 640k 5.1 and selected video to H.264 where chosen.
+- Subtitle tools: OpenSubtitles search, local SRT embedding, season SRT matching/embedding, and batch extraction. Text subtitles can be converted to SRT; image subtitles are preserved in `.mks` because OCR is required.
+- Multi-provider batch episode renaming with a preview, collision checks, and explicit confirmation: TVmaze without a user key; optional user-owned keys for TMDb and OMDb; and a TheTVDB v4 project key with optional subscriber PIN. Credentials are encrypted for the current Windows user.
+- Windows Forms interface refresh: dashboard header, compatibility counters, clearer primary actions, selected-file details, and collapsible activity log. It is preserved in `FixMyVid.Legacy` as a functional fallback.
+- WPF is now the root application: it runs real profile-based analysis, filters and displays results, and runs safe automatic conversion of selected files through the established engine bridge.
+- WPF media-track workflow: choose retained video/audio/subtitle positions from a reference file, validate the batch, optionally transcode the retained audio/video, and create `_fixed` outputs.
+- WPF subtitle toolbox: embed one local SRT, safely match one SRT per episode across a selected batch with a preview, and extract selected subtitle tracks with optional text-to-SRT conversion.
+- WPF selected-file detail toolbox: shows container, video/audio/subtitle streams, detected issues, status, and the exact recommended conversion before execution.
+- WPF Settings: FFmpeg/FFprobe paths and diagnostics plus encrypted per-user OpenSubtitles key storage; the key never returns to the UI after saving.
+- WPF OpenSubtitles search: candidate review, external SRT download, and optional post-download embedding.
+- WPF offline episode renaming: manual formats, SxxExx detection, collision-safe preview, and explicit batch confirmation.
+- WPF TVmaze episode renaming: public no-key series search, series selection, episode-title preview and collision-safe batch rename with the required attribution notice.
+- WPF provider settings: encrypted per-user OpenSubtitles, TMDb, TheTVDB (and optional PIN), and OMDb credential storage; stored values are not exposed after saving.
+- WPF conversion choice: per-file recommendations or a common manual audio/subtitle/video/remux action, preflight-validated across the selected batch.
+- WPF unified online renaming: TVmaze, TMDb, TheTVDB and OMDb use one provider selector, series picker, episode-title preview and collision-safe confirmation workflow.
+- WPF conversion preview and reporting: inspect the exact FFmpeg commands and destinations without execution, then export the current analysis as a portable JSON report.
+- Drag and drop: drop a folder or a file into the modern window to set the analysis folder quickly.
+- Reusable batch media profiles: choose Spanish, English, or all audio; retain the best-quality stream per language; choose whether to remove all subtitles, retain all of them, or retain only selected subtitle languages; and optionally transcode retained audio to AC-3. Profiles can be saved per Windows user and are applied per file rather than by fragile track position.
+- Detected-season selection: select one `SxxExx` or `x`-style episode and select the visible episodes from that season for any batch operation.
+- Rename sidecars together with their episode: common subtitle, metadata and artwork sidecars with the same basename are collision-checked and moved only as part of a safe rename operation.
+- Optional post-conversion FFprobe validation, stored per Windows user and disabled by default for users who prefer maximum throughput.
+
+## Next
+
+- Allow a configurable naming template, including title-only and episode-number-only variants.
+- Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
+- Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
+- Add a reusable preview/export for rename plans before execution.
+
+## Future / Research
+
+- OCR workflow for PGS, VobSub, and other bitmap subtitles, with clear confidence/review controls.
+- Additional subtitle formats and language detection from sidecar names.
+- Episode-order selection for specials and alternate orders.
+- Test suite covering ffprobe fixtures, FFmpeg plan generation, SRT matching, TVmaze matching, and rename collision handling.
+- GitHub issue templates, CI build, signed release artifacts, and automated release notes.
+- Accessibility and localization of the Windows UI, including Spanish-first labels.
+
+## Public-release Checklist
+
+- Validate FFmpeg redistribution and license notices for the selected build.
+- Keep OpenSubtitles credentials user-owned and encrypted per Windows user.
+- Preserve TVmaze attribution and CC BY-SA obligations when showing or storing its metadata.
+- Never embed a secret TMDb application token in a distributable executable; use user credentials or a server-side proxy.
+- Review current TheTVDB and OMDb API terms, project-key/PIN requirements, attribution, and rate limits before any public release.
+- Test rename previews with duplicated episode files, existing target names, specials, and interrupted operations.

@@ -1,0 +1,52 @@
+name: Build Fix My Vid
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    name: Build Windows desktop and local engine
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build desktop, engine and launcher
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Compilar_FixMyVid.ps1 -Configuration Release
+
+      - name: Upload local launcher artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FixMyVid-LocalLauncher
+          path: FixMyVid.LocalLauncher/bin/Release/net8.0-windows/
+
+  web:
+    name: Build local web interface
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fixmyvid-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: fixmyvid-web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web interface
+        run: npm run build

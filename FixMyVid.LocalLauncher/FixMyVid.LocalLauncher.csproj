@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FixMyVid.LocalLauncher</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <Target Name="BuildLocalEngine" BeforeTargets="CopyLocalEngine">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
+  </Target>
+  <Target Name="CopyLocalEngine" AfterTargets="Build">
+    <ItemGroup>
+      <LocalEngineFiles Include="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\bin\$(Configuration)\net8.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LocalEngineFiles)" DestinationFiles="@(LocalEngineFiles->'$(OutDir)LocalEngine\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+</Project>

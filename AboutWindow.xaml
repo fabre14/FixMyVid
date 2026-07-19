@@ -1,0 +1,10 @@
+<Window x:Class="FixMyVid.Next.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About Fix My Vid" Width="520" Height="400" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
+    <Grid Margin="26">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel><TextBlock Text="FIX MY VID" FontSize="27" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" /><TextBlock x:Name="VersionText" Margin="0,5,0,22" Foreground="{StaticResource TextMuted}" /><TextBlock Text="Created by Isaac" Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" /><TextBlock Text="© 2026 Isaac. All rights reserved." Margin="0,5,0,20" Foreground="{StaticResource TextMuted}" /><Separator Background="#334155" Margin="0,0,0,16" /><TextBlock Text="Fix My Vid is an independent Windows desktop tool for inspecting, organizing and converting media you are authorized to process." TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" /><TextBlock Text="FFmpeg, OpenSubtitles and metadata providers are independent services. Their licences, terms and API requirements apply separately; no third-party credentials are bundled with this application." TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource TextMuted}" /></StackPanel>
+        <Button Grid.Row="1" Content="Close" HorizontalAlignment="Right" Margin="0,18,0,0" Click="Close_Click" />
+    </Grid>
+</Window>

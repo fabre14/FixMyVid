@@ -1,0 +1,135 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+using FixMyVid.LocalEngine;
+
+var options = EngineOptions.Parse(args);
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, options.Port));
+builder.Services.AddCors(cors => cors.AddPolicy("FixMyVidBrowser", policy => policy
+    .SetIsOriginAllowed(IsTrustedBrowserOrigin)
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+builder.Services.AddSingleton(options);
+builder.Services.AddSingleton<JobStore>();
+builder.Services.AddSingleton<LegacyBridge>();
+builder.Services.AddSingleton<PairingState>();
+builder.Services.AddSingleton<FolderGrantStore>();
+var app = builder.Build();
+app.UseCors("FixMyVidBrowser");
+
+app.MapGet("/health", () => Results.Ok(new
+{
+    product = "Fix My Vid Local Engine",
+    version = "0.1.0",
+    loopbackOnly = true,
+    mediaLeavesThisComputer = false,
+    authentication = "required for media operations",
+    pairing = "local one-time code required before a browser client receives a temporary token",
+    ffprobeReady = !string.IsNullOrWhiteSpace(options.FfprobePath) && File.Exists(options.FfprobePath),
+    ffprobe = !string.IsNullOrWhiteSpace(options.FfprobePath) && File.Exists(options.FfprobePath) ? "configured locally" : "not detected",
+    capabilities = new[] { "analyze", "profiles" }
+}));
+
+app.MapGet("/v1/pairing/status", (PairingState pairing) => Results.Ok(new { pairingRequired = pairing.PairingAvailable, pairedClients = pairing.ClientCount }));
+
+app.MapPost("/v1/pairing/exchange", (PairingRequest request, PairingState pairing) =>
+{
+    return pairing.TryExchange(request, out var response) ? Results.Ok(response) : Results.StatusCode(StatusCodes.Status403Forbidden);
+});
+
+app.MapPost("/v1/folder-grants", (HttpRequest httpRequest, FolderGrantRequest request, EngineOptions engineOptions, FolderGrantStore grants) =>
+{
+    if (!HasLauncherToken(httpRequest, engineOptions.AccessToken)) return Results.Unauthorized();
+    return grants.TryGrant(request.Folder, out var grantedFolder) ? Results.Ok(new { folder = grantedFolder }) : Results.BadRequest(new { error = "Choose an existing local folder." });
+});
+
+app.MapGet("/v1/folder-grants", (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    return Results.Ok(new { folders = grants.Roots });
+});
+
+app.MapGet("/v1/profiles", (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    return Results.Ok(new { profiles = ReadProfiles() });
+});
+
+app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!grants.IsGranted(request.Folder)) return Results.BadRequest(new { error = "This folder has not been granted locally." });
+
+    var job = jobs.CreateAnalysisJob();
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running";
+        job.StartedAt = DateTimeOffset.UtcNow;
+        try
+        {
+            job.Result = await bridge.AnalyzeAsync(request, CancellationToken.None);
+            job.Status = "completed";
+        }
+        catch (Exception exception)
+        {
+            job.Status = "failed";
+            job.Error = exception.Message;
+        }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapGet("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    return jobs.TryGet(id, out var job) ? Results.Ok(job) : Results.NotFound(new { error = "Job not found." });
+});
+
+Console.WriteLine($"Fix My Vid Local Engine listening on http://127.0.0.1:{options.Port}");
+Console.WriteLine("Loopback-only mode is active. Browser clients must exchange a local pairing code before accessing media operations.");
+await app.RunAsync();
+
+static bool HasLauncherToken(HttpRequest request, string expectedToken)
+{
+    if (!request.Headers.TryGetValue("X-FixMyVid-Engine-Token", out var suppliedToken)) return false;
+    var supplied = Encoding.UTF8.GetBytes(suppliedToken.ToString());
+    var expected = Encoding.UTF8.GetBytes(expectedToken);
+    return supplied.Length == expected.Length && CryptographicOperations.FixedTimeEquals(supplied, expected);
+}
+
+static bool HasAuthorizedToken(HttpRequest request, string launcherToken, PairingState pairing)
+{
+    if (!request.Headers.TryGetValue("X-FixMyVid-Engine-Token", out var suppliedToken)) return false;
+    return HasLauncherToken(request, launcherToken) || pairing.IsClientToken(suppliedToken.ToString());
+}
+
+static bool IsTrustedBrowserOrigin(string origin)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+    if (uri.Scheme == Uri.UriSchemeHttps && uri.Host.Equals("app.fixmyvid.com", StringComparison.OrdinalIgnoreCase)) return true;
+    return uri.Scheme == Uri.UriSchemeHttp && (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase));
+}
+
+static IReadOnlyList<ProfileSummary> ReadProfiles()
+{
+    var profilePath = Path.Combine(AppContext.BaseDirectory, "FixMyVid.Legacy", "profiles.json");
+    if (!File.Exists(profilePath)) return [];
+    try
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(profilePath));
+        if (!document.RootElement.TryGetProperty("profiles", out var profiles) || profiles.ValueKind != JsonValueKind.Array) return [];
+        return profiles.EnumerateArray()
+            .Select(profile => new ProfileSummary(
+                profile.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
+                profile.TryGetProperty("brand", out var brand) ? brand.GetString() ?? "" : "",
+                profile.TryGetProperty("family", out var family) ? family.GetString() ?? "" : "",
+                profile.TryGetProperty("name", out var name) ? name.GetString() ?? "" : ""))
+            .Where(profile => !string.IsNullOrWhiteSpace(profile.Id))
+            .ToArray();
+    }
+    catch (JsonException) { return []; }
+}

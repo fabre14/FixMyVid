@@ -1,0 +1,10 @@
+<Window x:Class="FixMyVid.Next.RenamePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vista previa de renombrado" Width="940" Height="570" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
+    <Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel><TextBlock Text="Vista previa de renombrado" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" /><TextBlock x:Name="SummaryText" Foreground="{StaticResource TextMuted}" Margin="0,6,0,16" /></StackPanel>
+        <DataGrid Grid.Row="1" x:Name="PreviewGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" RowBackground="{StaticResource Surface}" AlternatingRowBackground="#1B263A"><DataGrid.Columns><DataGridTextColumn Header="Current name" Binding="{Binding SourceName}" Width="*" /><DataGridTextColumn Header="New name" Binding="{Binding TargetName}" Width="*" /><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="220" /></DataGrid.Columns></DataGrid>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"><Button Content="Cancel" Click="Cancel_Click" /><Button Content="Rename ready files" Background="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Margin="10,0,0,0" Click="Apply_Click" /></StackPanel>
+    </Grid>
+</Window>
