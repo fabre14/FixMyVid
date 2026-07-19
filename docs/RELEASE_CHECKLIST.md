@@ -8,7 +8,7 @@
 - [ ] Test **Complete**: optional Desktop shortcut starts and can analyse a folder.
 - [ ] Test uninstall removes shortcuts and installed files without touching media libraries or user-created `_fixed` outputs.
 - [ ] Confirm the installer clearly states that Local Engine/Launcher is mandatory for the web workspace and the Desktop app is optional.
-- [ ] Test missing-runtime guidance: web-only requires ASP.NET Core Runtime 8.x; Desktop additionally requires Windows Desktop Runtime 8.x.
+- [ ] Test on a Windows account without a global .NET installation: both installed app options must start from their self-contained runtime.
 - [ ] Test an installation with FFmpeg absent and confirm the product shows a helpful configuration path.
 
 1. Update `$script:AppVersion` in `analizar_pelis_mejorado.ps1`.

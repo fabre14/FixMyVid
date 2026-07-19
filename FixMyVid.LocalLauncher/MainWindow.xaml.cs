@@ -27,12 +27,12 @@ public partial class MainWindow : Window
 
     private async Task StartEngineAsync()
     {
-        var engineDll = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "FixMyVid.LocalEngine.dll");
-        if (!File.Exists(engineDll)) { StatusText.Text = "Local engine files are missing. Rebuild or reinstall Fix My Vid Local."; return; }
+        var engineExecutable = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "FixMyVid.LocalEngine.exe");
+        if (!File.Exists(engineExecutable)) { StatusText.Text = "Local engine files are missing. Rebuild or reinstall Fix My Vid Local."; return; }
         try
         {
-            var startInfo = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true };
-            startInfo.ArgumentList.Add(engineDll); startInfo.ArgumentList.Add("--port"); startInfo.ArgumentList.Add(EnginePort.ToString());
+            var startInfo = new ProcessStartInfo(engineExecutable) { UseShellExecute = false, CreateNoWindow = true };
+            startInfo.ArgumentList.Add("--port"); startInfo.ArgumentList.Add(EnginePort.ToString());
             startInfo.ArgumentList.Add("--access-token"); startInfo.ArgumentList.Add(_accessToken); startInfo.ArgumentList.Add("--pairing-code"); startInfo.ArgumentList.Add(_pairingCode);
             var bundledFfprobe = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "tools", "ffprobe.exe");
             if (File.Exists(bundledFfprobe)) { startInfo.ArgumentList.Add("--ffprobe"); startInfo.ArgumentList.Add(bundledFfprobe); }

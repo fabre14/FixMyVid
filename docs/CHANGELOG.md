@@ -34,6 +34,7 @@
 - Added the web workspace equivalents for safe episode rename preview/apply, local settings with encrypted user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
 - Simplified the browser-first product concept to one visible **Fix My Vid Local** helper: it opens the dashboard automatically and starts its loopback engine only for the active session. It does not install a service, start with Windows or remain running after the window closes.
 - Added an alpha installer with a mandatory Fix My Vid Local component and optional Desktop application, clear component explanations, .NET 8 runtime checks, and verified web-only/complete silent install-and-uninstall flows.
+- Converted Alpha 1 packaging to self-contained .NET runtime deployments. The installer no longer requires or installs a system-wide .NET runtime, includes the corresponding notices, and has been verified with direct self-contained Engine startup plus web-only and complete install/uninstall flows.
 
 ## 1.9.0
 

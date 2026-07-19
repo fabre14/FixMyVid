@@ -14,8 +14,8 @@ if (-not (Test-Path -LiteralPath $installerScript -PathType Leaf)) {
 }
 
 if (-not $SkipBuild) {
-    & (Join-Path $baseDir 'Compilar_FixMyVid.ps1') -Configuration $Configuration
-    if ($LASTEXITCODE -ne 0) { throw "Fix My Vid build failed with exit code $LASTEXITCODE." }
+    & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration
+    if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained publish failed with exit code $LASTEXITCODE." }
 }
 
 $isccCandidates = @(

@@ -51,7 +51,7 @@ Build it after installing Inno Setup 6:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
 ```
 
-The installer is written to `installer\output`. It checks for the required .NET 8 runtime before installation: ASP.NET Core Runtime for Fix My Vid Local, plus Windows Desktop Runtime when the optional Desktop app is selected. FFmpeg and FFprobe are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
+The installer is written to `installer\output`. It is self-contained: Fix My Vid Local and the optional Desktop app carry their required .NET runtime privately, without installing .NET system-wide. FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed. The package includes the applicable .NET license and third-party notices under `LICENSES`.
 
 ## Local web interface
 

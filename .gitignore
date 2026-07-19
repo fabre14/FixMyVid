@@ -16,6 +16,7 @@ fixmyvid-web/node_modules/
 fixmyvid-web/.next/
 fixmyvid-web/out/
 installer/output/
+installer/staging/
 fixmyvid-web/.env
 fixmyvid-web/.env.*
 !fixmyvid-web/.env.example

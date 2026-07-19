@@ -40,8 +40,9 @@ Name: "local"; Description: "Fix My Vid Local (required for the browser dashboar
 Name: "desktop"; Description: "Fix My Vid Desktop application (optional)"; Types: complete custom; ExtraDiskSpaceRequired: 8388608
 
 [Files]
-Source: "..\FixMyVid.LocalLauncher\bin\Release\net8.0-windows\*"; DestDir: "{app}\Local"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\bin\Release\net8.0-windows\*"; DestDir: "{app}\Desktop"; Components: desktop; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "staging\Local\*"; DestDir: "{app}\Local"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "staging\Desktop\*"; DestDir: "{app}\Desktop"; Components: desktop; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "staging\LICENSES\*"; DestDir: "{app}\LICENSES"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Fix My Vid Local"; Filename: "{app}\Local\{#MyLocalLauncherExeName}"; Components: local; Comment: "Launch the private local web dashboard"
@@ -71,44 +72,8 @@ begin
     'DESKTOP APPLICATION (optional)' + #13#10 +
     'The native Windows application provides the same local-first workflow in a dedicated desktop window. ' +
     'Choose it if you prefer a traditional app or want both ways of working.' + #13#10 + #13#10 +
-    'DEPENDENCIES' + #13#10 +
-    'Fix My Vid needs the .NET 8 runtime. FFmpeg and FFprobe are detected from your computer; they are not bundled in this alpha installer. ' +
-    'The app will explain how to configure them if they are missing.'
+    'DEPENDENCIES AND TRANSPARENCY' + #13#10 +
+    'Fix My Vid Local carries its own .NET runtime and does not install a system-wide runtime. FFmpeg and FFprobe are needed for media work but are not bundled or installed by this alpha installer. ' +
+    'You can use an existing installation or download them from ffmpeg.org; the app will explain how to configure them if they are missing.'
   );
-end;
-
-function HasDotNetRuntime(const RuntimeName: String): Boolean;
-var
-  RuntimeListPath: String;
-  ResultCode: Integer;
-  Lines: TArrayOfString;
-  Index: Integer;
-begin
-  Result := False;
-  RuntimeListPath := ExpandConstant('{tmp}\fixmyvid-dotnet-runtimes.txt');
-  DeleteFile(RuntimeListPath);
-  if not Exec(ExpandConstant('{cmd}'), '/C dotnet --list-runtimes > "' + RuntimeListPath + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Exit;
-  if (ResultCode <> 0) or not LoadStringsFromFile(RuntimeListPath, Lines) then
-    Exit;
-  for Index := 0 to GetArrayLength(Lines) - 1 do
-    if Pos(RuntimeName + ' 8.', Lines[Index]) = 1 then
-    begin
-      Result := True;
-      Exit;
-    end;
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-  if not HasDotNetRuntime('Microsoft.AspNetCore.App') then
-  begin
-    Result := 'Fix My Vid Local requires the Microsoft ASP.NET Core Runtime 8.x. ' +
-      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0, then run this installer again.';
-    Exit;
-  end;
-  if WizardIsComponentSelected('desktop') and not HasDotNetRuntime('Microsoft.WindowsDesktop.App') then
-    Result := 'The optional Fix My Vid Desktop application requires the Microsoft Windows Desktop Runtime 8.x. ' +
-      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0, then run this installer again.';
 end;
