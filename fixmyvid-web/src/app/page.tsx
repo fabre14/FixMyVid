@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
-const ENGINE_URL = "http://127.0.0.1:34873";
+const ENGINE_URL = typeof window !== "undefined" && window.location.pathname.startsWith("/app")
+  ? window.location.origin
+  : "http://127.0.0.1:34873";
 const TOKEN_KEY = "fixmyvid.local-engine-token";
 
 type EngineHealth = { product: string; version: string; loopbackOnly: boolean; mediaLeavesThisComputer: boolean; ffprobeReady: boolean; ffmpegReady: boolean };

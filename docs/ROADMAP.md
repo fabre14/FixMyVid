@@ -28,6 +28,8 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Rename sidecars together with their episode: common subtitle, metadata and artwork sidecars with the same basename are collision-checked and moved only as part of a safe rename operation.
 - Optional post-conversion FFprobe validation, stored per Windows user and disabled by default for users who prefer maximum throughput.
 - Local web workspace: pairing, granted-folder analysis, conversion preview/execution with progress and cancellation, plus advanced stream selection and batch audio/subtitle language profiles. The browser only calls the paired loopback engine and every output remains a local `_fixed` file.
+- Local dashboard packaging: the release build statically exports the Next.js workspace and bundles it with the loopback engine at `/app/`; the launcher opens this local UI directly. This avoids relying on a hosted site reaching local HTTP.
+- Local web workspace now also includes safe manual/TVmaze rename workflows, settings with user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
 
 ## Next
 
@@ -35,8 +37,9 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
 - Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
 - Add a reusable preview/export for rename plans before execution.
-- Migrate episode rename previews and safe apply actions to the paired local web workspace.
-- Migrate OpenSubtitles search/download to the paired local web workspace with explicit user-owned credentials.
+- Create a closed-alpha Windows installer that packages Desktop, Local Launcher, Local Engine and the dashboard.
+- Build a separate hosted landing/download experience that never processes media and does not call the local engine directly.
+- Complete browser acceptance tests for pairing, granted folders and each advanced action from the packaged dashboard.
 
 ## Future / Research
 

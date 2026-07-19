@@ -30,6 +30,8 @@
 - Added season-aware selection from an `SxxExx` or `x` filename pattern, so one episode can select the visible season for a subsequent batch workflow.
 - Renames now include matching subtitle, metadata and artwork sidecars (`.srt`, `.ass`, `.nfo`, artwork and related formats), with the same collision-safe preflight as the media rename.
 - Added an opt-in **Validate each output with FFprobe after conversion** setting. It is disabled by default and verifies that each completed output is readable and has streams before the batch reports success.
+- Packaged the Next.js dashboard inside the loopback local engine at `/app/`, and added an **Open local dashboard** launcher action. The dashboard now runs from the same local origin as the engine instead of depending on a hosted page reaching `127.0.0.1`.
+- Added the web workspace equivalents for safe episode rename preview/apply, local settings with encrypted user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
 
 ## 1.9.0
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.FileProviders;
 
 using FixMyVid.LocalEngine;
 
@@ -19,6 +20,25 @@ builder.Services.AddSingleton<PairingState>();
 builder.Services.AddSingleton<FolderGrantStore>();
 builder.Services.AddSingleton<SubtitleUploadStore>();
 var app = builder.Build();
+// Use the executable directory rather than the current working directory:
+// the launcher can be opened from anywhere, while the bundled dashboard
+// always lives beside the local engine binaries.
+var localDashboardDirectory = Path.Combine(AppContext.BaseDirectory, "wwwroot", "app");
+if (Directory.Exists(localDashboardDirectory))
+{
+    var dashboardFiles = new PhysicalFileProvider(localDashboardDirectory);
+    app.UseDefaultFiles(new DefaultFilesOptions
+    {
+        FileProvider = dashboardFiles,
+        RequestPath = "/app"
+    });
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = dashboardFiles,
+        RequestPath = "/app"
+    });
+    app.MapGet("/", () => Results.Redirect("/app/"));
+}
 app.UseCors("FixMyVidBrowser");
 
 app.MapGet("/health", () => Results.Ok(new

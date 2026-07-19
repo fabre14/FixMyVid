@@ -40,14 +40,21 @@ FixMyVid.LocalLauncher\bin\Release\net8.0-windows\FixMyVid.LocalLauncher.exe
 
 ## Local web interface
 
-`fixmyvid-web` is the first browser-facing workspace for Fix My Vid. It pairs with `FixMyVid.LocalLauncher`, shows only folders explicitly granted through the native folder picker, lets the user choose a playback profile, and presents compatibility analysis in a modern dashboard.
+`fixmyvid-web` is the source for the browser-style workspace. Release builds package its static dashboard inside `FixMyVid.LocalEngine`, so the launcher opens it from `http://127.0.0.1:34873/app/`. This keeps the interface, pairing and media engine on the same local origin rather than asking a public website to reach a loopback service.
 
 It does **not** upload video files, process media on a server, or expose FFmpeg as a public web command.
 
-### Run the web workspace locally
+### Run the packaged local dashboard
 
-1. Start `FixMyVid.LocalLauncher.exe` and grant a library folder.
-2. In a second terminal:
+1. Build the project with `Compilar_FixMyVid.ps1`.
+2. Start `FixMyVid.LocalLauncher.exe`, grant a library folder, and choose **Open local dashboard**.
+3. Enter the one-time pairing code displayed by the launcher.
+
+The browser stores a local token for the lifetime of the launcher session. Closing the launcher stops the engine and invalidates all tokens and folder grants.
+
+### Develop the dashboard
+
+For UI development without packaging, run:
 
    ```powershell
    cd .\fixmyvid-web
@@ -55,9 +62,7 @@ It does **not** upload video files, process media on a server, or expose FFmpeg 
    npm.cmd run dev
    ```
 
-3. Open `http://localhost:3000` and enter the one-time pairing code shown by the launcher.
-
-The browser stores a local token for the lifetime of the launcher session. Closing the launcher stops the engine and invalidates all tokens and folder grants.
+Then open `http://localhost:3000` and enter the launcher pairing code. `npm.cmd run build:local` is the Windows packaging build; it is invoked automatically by the release build and copied into the engine output.
 
 ## Privacy and safety
 
@@ -91,14 +96,14 @@ FixMyVid.csproj                Modern WPF desktop application
 src/FixMyVid.Desktop/          Modern WPF windows, views and application assets
 FixMyVid.LocalEngine/          Loopback-only local HTTP engine
 FixMyVid.LocalLauncher/        Native launcher, pairing and folder grants
-fixmyvid-web/                  Static Next.js browser interface
+fixmyvid-web/                  Next.js source for local dashboard and future public site
 FixMyVid.Legacy/               Preserved Windows Forms/PowerShell fallback
 docs/                          Architecture, security, roadmap and release notes
 ```
 
 ## Roadmap
 
-The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction. All web-originated conversions create adjacent `_fixed` files and preserve the originals. Next milestones are episode rename workflows and optional OpenSubtitles search using user-owned credentials.
+The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings and OpenSubtitles search using user-owned credentials. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The next milestone is a closed alpha installer plus a separate public landing/download site.
 
 Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md).
 

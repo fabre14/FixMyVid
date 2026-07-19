@@ -62,6 +62,18 @@ public partial class MainWindow : Window
 
     private void CopyCode_Click(object sender, RoutedEventArgs e) => Clipboard.SetText(_pairingCode);
 
+    private void OpenDashboard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine is null || _engine.HasExited)
+        {
+            StatusText.Text = "Start the local engine before opening the dashboard.";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo($"http://127.0.0.1:{EnginePort}/app/") { UseShellExecute = true });
+        StatusText.Text = "Opened the dashboard locally. Enter the pairing code there once to connect this browser.";
+    }
+
     private async void GrantFolder_Click(object sender, RoutedEventArgs e)
     {
         if (_engine is null || _engine.HasExited) { StatusText.Text = "Start the local engine before granting a folder."; return; }

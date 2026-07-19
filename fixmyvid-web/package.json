@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:local": "set FIXMYVID_LOCAL_DASHBOARD=1&& next build",
     "start": "next start",
     "lint": "eslint"
   },

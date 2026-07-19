@@ -12,4 +12,13 @@
     <None Include="..\FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="BuildLocalDashboard" BeforeTargets="Build" Condition="'$(SkipLocalDashboardBuild)' != 'true'">
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)..\fixmyvid-web" Command="npm.cmd run build:local" />
+  </Target>
+  <Target Name="CopyLocalDashboard" AfterTargets="Build" DependsOnTargets="BuildLocalDashboard">
+    <ItemGroup>
+      <LocalDashboardFiles Include="$(MSBuildThisFileDirectory)..\fixmyvid-web\out\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LocalDashboardFiles)" DestinationFiles="@(LocalDashboardFiles->'$(OutDir)wwwroot\app\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

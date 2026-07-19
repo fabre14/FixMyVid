@@ -9,7 +9,7 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
   <Target Name="BuildLocalEngine" BeforeTargets="CopyLocalEngine">
-    <MSBuild Projects="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj" Targets="Build" Properties="Configuration=$(Configuration);SkipLocalDashboardBuild=true" />
   </Target>
   <Target Name="CopyLocalEngine" AfterTargets="Build">
     <ItemGroup>
