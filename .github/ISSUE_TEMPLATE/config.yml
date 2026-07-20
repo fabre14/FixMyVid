@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/fabre14/FixMyVid/blob/master/docs/SECURITY.md
+    about: Do not disclose potential security issues in a public issue.
+  - name: Alpha release notes
+    url: https://github.com/fabre14/FixMyVid/blob/master/docs/ALPHA_RELEASE.md
+    about: Check known alpha limitations and installation choices.

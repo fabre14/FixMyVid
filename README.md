@@ -121,14 +121,15 @@ FixMyVid.csproj                Modern WPF desktop application
 src/FixMyVid.Desktop/          Modern WPF windows, views and application assets
 FixMyVid.LocalEngine/          Loopback-only local HTTP engine
 FixMyVid.LocalLauncher/        Native launcher, pairing and folder grants
-fixmyvid-web/                  Next.js source for local dashboard and future public site
+fixmyvid-web/                  Next.js source for the paired local dashboard
+site/                          Static public landing page; never controls local media
 FixMyVid.Legacy/               Preserved Windows Forms/PowerShell fallback
 docs/                          Architecture, security, roadmap and release notes
 ```
 
 ## Roadmap
 
-The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings and OpenSubtitles search using user-owned credentials. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The next milestone is a closed alpha installer plus a separate public landing/download site.
+The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings and OpenSubtitles search using user-owned credentials. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The repository also includes a separate static landing/download site in `site`, which never controls the local engine or accesses user media.
 
 Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md).
 

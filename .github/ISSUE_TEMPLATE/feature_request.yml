@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest a practical improvement to Fix My Vid.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fix My Vid is local-first: proposed flows should keep media on the user's computer unless there is a clear, opt-in reason otherwise.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed experience
+      description: Describe what the user would select, review, and confirm.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Product area
+      options:
+        - Analysis and compatibility
+        - Conversion and media tracks
+        - Subtitle workflows
+        - Episode rename and metadata
+        - Local dashboard
+        - Desktop application
+        - Installer and first-run setup
+        - Documentation
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: local
+    attributes:
+      label: Local-first check
+      options:
+        - label: This proposal does not require uploading the user's media to Fix My Vid servers.
+          required: true
