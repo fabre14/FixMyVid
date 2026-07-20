@@ -11,6 +11,7 @@
 - [ ] Confirm the installer clearly states that Local Engine/Launcher is mandatory for the web workspace and the Desktop app is optional.
 - [ ] Test on a Windows account without a global .NET installation: both installed app options must start from their private runtime.
 - [ ] Test an installation with FFmpeg absent and confirm the product shows a helpful configuration path.
+- [ ] For a stable public release, follow [Windows code-signing guidance](CODE_SIGNING.md): sign and timestamp the final installer, then verify its Authenticode signature before upload.
 
 1. Update `$script:AppVersion` in `analizar_pelis_mejorado.ps1`.
 2. Update `README.md` current version and `docs/CHANGELOG.md`.
