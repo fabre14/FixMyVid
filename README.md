@@ -48,10 +48,12 @@ The Windows installer offers two deliberately separate choices:
 Build it after installing Inno Setup 6:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -FrameworkDependent
 ```
 
-The installer is written to `installer\output`. It is self-contained: Fix My Vid Local and the optional Desktop app carry their required .NET runtime privately, without installing .NET system-wide. FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed. The package includes the applicable .NET license and third-party notices under `LICENSES`.
+The recommended Alpha installer is written to `installer\output\framework-dependent`. It is a lightweight framework-dependent package (about 2.5 MB rather than about 123 MB). It requires the x64 **.NET 8 Windows Desktop Runtime** for the launcher and the x64 **.NET 8 ASP.NET Core Runtime** for the private local engine. The installer detects both requirements, does not install them automatically, and opens only the official Microsoft download pages if they are missing. A self-contained package remains available for offline or managed environments by omitting `-FrameworkDependent`.
+
+FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
 
 ## Local web interface
 

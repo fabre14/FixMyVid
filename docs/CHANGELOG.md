@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a lightweight framework-dependent Alpha installer option. It is approximately 2.5 MB rather than approximately 123 MB, validates the required x64 .NET 8 Windows Desktop and ASP.NET Core runtimes before installation, and opens only the official Microsoft download pages when either runtime is missing.
+
 ## 2.0.0 migration build
 
 - Made the root project the modern WPF application (`FixMyVid.csproj`) and moved the complete prior application into `FixMyVid.Legacy` as a functional fallback.

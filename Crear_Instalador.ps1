@@ -2,20 +2,30 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$FrameworkDependent
 )
 
 $baseDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $installerScript = Join-Path $baseDir 'installer\FixMyVid.iss'
-$outputDir = Join-Path $baseDir 'installer\output'
+$outputDir = if ($FrameworkDependent) {
+    Join-Path $baseDir 'installer\output\framework-dependent'
+} else {
+    Join-Path $baseDir 'installer\output'
+}
 
 if (-not (Test-Path -LiteralPath $installerScript -PathType Leaf)) {
     throw "Installer definition is missing: $installerScript"
 }
 
 if (-not $SkipBuild) {
-    & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration
-    if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained publish failed with exit code $LASTEXITCODE." }
+    if ($FrameworkDependent) {
+        & (Join-Path $baseDir 'Compilar_FixMyVid.ps1') -Configuration $Configuration
+        if ($LASTEXITCODE -ne 0) { throw "Fix My Vid framework-dependent build failed with exit code $LASTEXITCODE." }
+    } else {
+        & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration
+        if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained publish failed with exit code $LASTEXITCODE." }
+    }
 }
 
 $isccCandidates = @(
@@ -31,7 +41,12 @@ if (-not $iscc) {
 }
 
 New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
-& $iscc "/O$outputDir" $installerScript
+$isccArguments = @("/O$outputDir")
+if ($FrameworkDependent) {
+    $isccArguments += '/DFrameworkDependent'
+}
+$isccArguments += $installerScript
+& $iscc @isccArguments
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
 
 $installer = Get-ChildItem -LiteralPath $outputDir -Filter 'FixMyVid-Setup-*.exe' -File |
