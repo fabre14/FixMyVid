@@ -2,8 +2,22 @@ using System.Security.Cryptography;
 
 namespace FixMyVid.LocalEngine;
 
-public sealed record EngineOptions(int Port, string AccessToken, string PairingCode, string? FfprobePath, string? FfmpegPath)
+public sealed class EngineOptions
 {
+    public int Port { get; }
+    public string AccessToken { get; }
+    public string PairingCode { get; }
+    public string? FfprobePath { get; private set; }
+    public string? FfmpegPath { get; private set; }
+
+    private EngineOptions(int port, string accessToken, string pairingCode, string? ffprobePath, string? ffmpegPath)
+    {
+        Port = port;
+        AccessToken = accessToken;
+        PairingCode = pairingCode;
+        FfprobePath = ffprobePath;
+        FfmpegPath = ffmpegPath;
+    }
     public static EngineOptions Parse(string[] args)
     {
         var port = 34873;
@@ -43,6 +57,12 @@ public sealed record EngineOptions(int Port, string AccessToken, string PairingC
         if (string.IsNullOrWhiteSpace(ffmpegPath)) ffmpegPath = FindBundledTool("ffmpeg.exe") ?? FindWingetTool("ffmpeg.exe");
         pairingCode = string.IsNullOrWhiteSpace(pairingCode) ? RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6") : pairingCode.Trim();
         return new EngineOptions(port, string.IsNullOrWhiteSpace(token) ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : token, pairingCode, ffprobePath, ffmpegPath);
+    }
+
+    public void UpdateToolPaths(string? ffprobePath, string? ffmpegPath)
+    {
+        if (!string.IsNullOrWhiteSpace(ffprobePath)) FfprobePath = ffprobePath.Trim();
+        if (!string.IsNullOrWhiteSpace(ffmpegPath)) FfmpegPath = ffmpegPath.Trim();
     }
 
     private static string? FindBundledTool(string executable)

@@ -14,7 +14,7 @@
 
 ## Known alpha limitations
 
-- FFmpeg and FFprobe are required for analysis and conversion but are not bundled or installed. Configure an existing copy or obtain one from the [official FFmpeg download page](https://ffmpeg.org/download.html).
+- FFmpeg and FFprobe are required for analysis and conversion but are not bundled or installed. On first use, the local dashboard explains the requirement, links to the [official FFmpeg download page](https://ffmpeg.org/download.html), and lets the user save the full paths to both executables for their Windows account.
 - This installer is not code-signed yet. Windows SmartScreen may show a reputation warning for an alpha build.
 - There is no automatic updater yet; update by installing a newer release over this one.
 - The local dashboard is available only while Fix My Vid Local is open. Closing it intentionally ends the local session and all pairing tokens.

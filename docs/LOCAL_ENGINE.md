@@ -45,7 +45,7 @@ Use the health endpoint to confirm that the service is local:
 Invoke-RestMethod http://127.0.0.1:34873/health
 ```
 
-The release installer will bundle FFprobe under `tools\ffprobe.exe`. Until then, the engine also detects common WinGet FFmpeg installations and can use `ffprobe` from PATH. The explicit `--ffprobe` parameter and `FIXMYVID_FFPROBE_PATH` environment variable remain available for development and custom installations.
+The current release installer intentionally does not bundle FFmpeg or FFprobe. It detects common WinGet FFmpeg installations and preserves a user-provided executable path through Local Settings. When paths are saved, the running local session adopts them immediately. The explicit `--ffprobe` parameter and `FIXMYVID_FFPROBE_PATH` environment variable remain available for development and custom installations.
 
 ## Next implementation stages
 

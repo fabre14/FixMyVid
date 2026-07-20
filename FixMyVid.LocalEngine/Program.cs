@@ -91,7 +91,14 @@ app.MapGet("/v1/settings", async (HttpRequest httpRequest, EngineOptions engineO
 app.MapPut("/v1/settings", async (HttpRequest httpRequest, SettingsRequest request, EngineOptions engineOptions, PairingState pairing, LegacyBridge bridge) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
-    try { return Results.Ok(await bridge.SaveSettingsAsync(request, CancellationToken.None)); }
+    try
+    {
+        var saved = await bridge.SaveSettingsAsync(request, CancellationToken.None);
+        var ffprobePath = saved.TryGetProperty("FfprobePath", out var ffprobe) ? ffprobe.GetString() : null;
+        var ffmpegPath = saved.TryGetProperty("FfmpegPath", out var ffmpeg) ? ffmpeg.GetString() : null;
+        engineOptions.UpdateToolPaths(ffprobePath, ffmpegPath);
+        return Results.Ok(saved);
+    }
     catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
 });
 
