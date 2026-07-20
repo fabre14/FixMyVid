@@ -37,7 +37,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
 - Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
 - Add a reusable preview/export for rename plans before execution.
-- Closed-alpha installer prepared: packages lightweight framework-dependent Fix My Vid Local (Launcher, Engine and dashboard) plus optional Desktop application, with explicit .NET 8 prerequisite checks. The next release step is publishing Alpha 1 with its known limitations.
+- Closed-alpha packaging: the recommended self-contained Local installer hosts Launcher and Engine in one process and carries a single private runtime; the Complete installer retains the optional native desktop app as a separate package choice.
 - Build a separate hosted landing/download experience that never processes media and does not call the local engine directly.
 - Complete browser acceptance tests for pairing, granted folders and each advanced action from the packaged dashboard.
 

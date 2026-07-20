@@ -370,6 +370,13 @@ app.MapDelete("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOption
     return jobs.TryCancel(id, out _) ? Results.Accepted($"/v1/jobs/{id}", new { jobId = id, status = "cancelling" }) : Results.BadRequest(new { error = "This job cannot be cancelled." });
 });
 
+app.MapPost("/v1/internal/shutdown", (HttpRequest httpRequest, EngineOptions engineOptions, IHostApplicationLifetime lifetime) =>
+{
+    if (!HasLauncherToken(httpRequest, engineOptions.AccessToken)) return Results.Unauthorized();
+    lifetime.StopApplication();
+    return Results.Accepted();
+});
+
 Console.WriteLine($"Fix My Vid Local Engine listening on http://127.0.0.1:{options.Port}");
 Console.WriteLine("Loopback-only mode is active. Browser clients must exchange a local pairing code before accessing media operations.");
 await app.RunAsync();

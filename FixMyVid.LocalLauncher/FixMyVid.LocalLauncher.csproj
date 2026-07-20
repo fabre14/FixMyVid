@@ -8,13 +8,21 @@
     <AssemblyName>FixMyVid.LocalLauncher</AssemblyName>
     <Version>0.1.0</Version>
   </PropertyGroup>
-  <Target Name="BuildLocalEngine" BeforeTargets="CopyLocalEngine">
-    <MSBuild Projects="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj" Targets="Build" Properties="Configuration=$(Configuration);SkipLocalDashboardBuild=true" />
-  </Target>
-  <Target Name="CopyLocalEngine" AfterTargets="Build">
+  <ItemGroup>
+    <ProjectReference Include="..\FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj" />
+    <None Include="..\FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyLocalDashboardToBuild" AfterTargets="Build">
     <ItemGroup>
-      <LocalEngineFiles Include="$(MSBuildThisFileDirectory)..\FixMyVid.LocalEngine\bin\$(Configuration)\net8.0\**\*" />
+      <LocalDashboardFiles Include="$(MSBuildThisFileDirectory)..\fixmyvid-web\out\**\*" />
     </ItemGroup>
-    <Copy SourceFiles="@(LocalEngineFiles)" DestinationFiles="@(LocalEngineFiles->'$(OutDir)LocalEngine\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(LocalDashboardFiles)" DestinationFiles="@(LocalDashboardFiles->'$(OutDir)wwwroot\app\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyLocalDashboardToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <LocalDashboardFiles Include="$(MSBuildThisFileDirectory)..\fixmyvid-web\out\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LocalDashboardFiles)" DestinationFiles="@(LocalDashboardFiles->'$(PublishDir)wwwroot\app\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

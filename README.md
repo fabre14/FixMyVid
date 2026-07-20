@@ -40,24 +40,24 @@ FixMyVid.LocalLauncher\bin\Release\net8.0-windows\FixMyVid.LocalLauncher.exe
 
 ### Alpha installer
 
-The Windows installer offers two deliberately separate choices:
+The Windows releases offer two deliberately separate packages:
 
-- **Fix My Vid Local** — always installed. It is the single visible helper for browser-first users. Opening it starts a short-lived, loopback-only helper process and opens the dashboard; closing it stops that process completely. It does not install a Windows service, run at sign-in, or upload media.
-- **Desktop application** — optional. It installs the native WPF application for users who also want a traditional Windows interface.
+- **Fix My Vid Local** — the recommended 53 MB browser-first installer. It is the single visible helper for dashboard users. Opening it starts a short-lived, loopback-only helper process and opens the dashboard; closing it stops that process completely. It does not install a Windows service, run at sign-in, or upload media.
+- **Fix My Vid Complete** — a 97 MB installer for users who also want the native WPF desktop application alongside Fix My Vid Local.
 
 Build it after installing Inno Setup 6:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -FrameworkDependent
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -LocalOnly
 ```
 
-The recommended Alpha installer is written to `installer\output\framework-dependent`. It is a lightweight framework-dependent package (about 2.5 MB rather than about 123 MB). It requires the x64 **.NET 8 Windows Desktop Runtime** for the launcher and the x64 **.NET 8 ASP.NET Core Runtime** for the private local engine. The installer detects both requirements, does not install them automatically, and opens only the official Microsoft download pages if they are missing. A self-contained package remains available for offline or managed environments by omitting `-FrameworkDependent`.
+The recommended Local installer is written to `installer\output\local`; the Complete installer is written to `installer\output`. Both are self-contained and do not require a system-wide .NET installation. The Local package combines the Launcher and local Engine in one process, so it carries one private .NET runtime instead of duplicating it.
 
 FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
 
 ## Local web interface
 
-`fixmyvid-web` is the source for the browser-style workspace. Release builds package its static dashboard inside `FixMyVid.LocalEngine`, so the launcher opens it from `http://127.0.0.1:34873/app/`. This keeps the interface, pairing and media engine on the same local origin rather than asking a public website to reach a loopback service.
+`fixmyvid-web` is the source for the browser-style workspace. Release builds package its static dashboard with `FixMyVid.LocalLauncher`, which hosts the local Engine in-process and opens `http://127.0.0.1:34873/app/`. This keeps the interface, pairing and media engine on the same local origin rather than asking a public website to reach a loopback service.
 
 ### What actually runs
 

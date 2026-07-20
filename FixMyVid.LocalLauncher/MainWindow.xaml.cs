@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows;
+using FixMyVid.LocalEngine;
 using Microsoft.Win32;
 
 namespace FixMyVid.LocalLauncher;
@@ -16,7 +17,7 @@ public partial class MainWindow : Window
     private readonly string _accessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly string _pairingCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
     private readonly HttpClient _http = new() { BaseAddress = new Uri($"http://127.0.0.1:{EnginePort}") };
-    private Process? _engine;
+    private Task? _engineTask;
 
     public MainWindow()
     {
@@ -27,18 +28,14 @@ public partial class MainWindow : Window
 
     private async Task StartEngineAsync()
     {
-        var engineExecutable = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "FixMyVid.LocalEngine.exe");
-        if (!File.Exists(engineExecutable)) { StatusText.Text = "Local engine files are missing. Rebuild or reinstall Fix My Vid Local."; return; }
         try
         {
-            var startInfo = new ProcessStartInfo(engineExecutable) { UseShellExecute = false, CreateNoWindow = true };
-            startInfo.ArgumentList.Add("--port"); startInfo.ArgumentList.Add(EnginePort.ToString());
-            startInfo.ArgumentList.Add("--access-token"); startInfo.ArgumentList.Add(_accessToken); startInfo.ArgumentList.Add("--pairing-code"); startInfo.ArgumentList.Add(_pairingCode);
-            var bundledFfprobe = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "tools", "ffprobe.exe");
-            if (File.Exists(bundledFfprobe)) { startInfo.ArgumentList.Add("--ffprobe"); startInfo.ArgumentList.Add(bundledFfprobe); }
-            var bundledFfmpeg = Path.Combine(AppContext.BaseDirectory, "LocalEngine", "tools", "ffmpeg.exe");
-            if (File.Exists(bundledFfmpeg)) { startInfo.ArgumentList.Add("--ffmpeg"); startInfo.ArgumentList.Add(bundledFfmpeg); }
-            _engine = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Fix My Vid Local Engine.");
+            var engineArguments = new List<string> { "--port", EnginePort.ToString(), "--access-token", _accessToken, "--pairing-code", _pairingCode };
+            var bundledFfprobe = Path.Combine(AppContext.BaseDirectory, "tools", "ffprobe.exe");
+            if (File.Exists(bundledFfprobe)) { engineArguments.Add("--ffprobe"); engineArguments.Add(bundledFfprobe); }
+            var bundledFfmpeg = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
+            if (File.Exists(bundledFfmpeg)) { engineArguments.Add("--ffmpeg"); engineArguments.Add(bundledFfmpeg); }
+            _engineTask = StartEngineInProcess(engineArguments.ToArray());
             for (var attempt = 0; attempt < 12; attempt++)
             {
                 await Task.Delay(350);
@@ -56,16 +53,28 @@ public partial class MainWindow : Window
                 }
                 catch { }
             }
-            StatusText.Text = "The local engine did not become ready. Confirm that the port is available and the .NET runtime is installed.";
+            StatusText.Text = _engineTask.IsFaulted
+                ? $"The local engine could not start: {_engineTask.Exception?.GetBaseException().Message}"
+                : "The local engine did not become ready. Confirm that the port is available.";
         }
         catch (Exception exception) { StatusText.Text = $"Could not start local engine: {exception.Message}"; }
+    }
+
+    private static Task StartEngineInProcess(string[] arguments)
+    {
+        var entryPoint = typeof(EngineOptions).Assembly.EntryPoint
+            ?? throw new InvalidOperationException("The bundled local engine entry point is missing.");
+        var invocation = entryPoint.GetParameters().Length == 0
+            ? entryPoint.Invoke(null, null)
+            : entryPoint.Invoke(null, [arguments]);
+        return invocation as Task ?? Task.CompletedTask;
     }
 
     private void CopyCode_Click(object sender, RoutedEventArgs e) => Clipboard.SetText(_pairingCode);
 
     private void OpenDashboard_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine is null || _engine.HasExited)
+        if (_engineTask is null || _engineTask.IsCompleted)
         {
             StatusText.Text = "Start the local engine before opening the dashboard.";
             return;
@@ -79,7 +88,7 @@ public partial class MainWindow : Window
 
     private async void GrantFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine is null || _engine.HasExited) { StatusText.Text = "Start the local engine before granting a folder."; return; }
+        if (_engineTask is null || _engineTask.IsCompleted) { StatusText.Text = "Start the local engine before granting a folder."; return; }
         var picker = new OpenFolderDialog { Title = "Grant a media library folder to Fix My Vid Local" };
         if (picker.ShowDialog() != true) return;
         try
@@ -97,9 +106,14 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
     private void Window_Closed(object? sender, EventArgs e)
     {
-        _http.Dispose();
-        try { if (_engine is { HasExited: false }) _engine.Kill(entireProcessTree: true); }
+        try
+        {
+            using var shutdown = new HttpRequestMessage(HttpMethod.Post, "/v1/internal/shutdown");
+            shutdown.Headers.Add("X-FixMyVid-Engine-Token", _accessToken);
+            _http.Send(shutdown);
+        }
         catch { }
+        _http.Dispose();
     }
 
     private sealed class EngineHealth

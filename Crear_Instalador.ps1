@@ -3,12 +3,15 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [switch]$SkipBuild,
-    [switch]$FrameworkDependent
+    [switch]$FrameworkDependent,
+    [switch]$LocalOnly
 )
 
 $baseDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $installerScript = Join-Path $baseDir 'installer\FixMyVid.iss'
-$outputDir = if ($FrameworkDependent) {
+$outputDir = if ($LocalOnly) {
+    Join-Path $baseDir 'installer\output\local'
+} elseif ($FrameworkDependent) {
     Join-Path $baseDir 'installer\output\framework-dependent'
 } else {
     Join-Path $baseDir 'installer\output'
@@ -23,7 +26,7 @@ if (-not $SkipBuild) {
         & (Join-Path $baseDir 'Compilar_FixMyVid.ps1') -Configuration $Configuration
         if ($LASTEXITCODE -ne 0) { throw "Fix My Vid framework-dependent build failed with exit code $LASTEXITCODE." }
     } else {
-        & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration
+        & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration -LocalOnly:$LocalOnly
         if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained publish failed with exit code $LASTEXITCODE." }
     }
 }
@@ -44,6 +47,9 @@ New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
 $isccArguments = @("/O$outputDir")
 if ($FrameworkDependent) {
     $isccArguments += '/DFrameworkDependent'
+}
+if ($LocalOnly) {
+    $isccArguments += '/DLocalOnly'
 }
 $isccArguments += $installerScript
 & $iscc @isccArguments

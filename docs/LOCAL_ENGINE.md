@@ -2,7 +2,7 @@
 
 `FixMyVid.LocalEngine` is the local-first foundation for the browser-facing version of Fix My Vid. It runs only on `127.0.0.1`, starts the existing local FFprobe analysis bridge, and never uploads media or exposes FFmpeg command execution as an HTTP endpoint.
 
-Release builds include a static dashboard at `GET /app/`. The dashboard is built from `fixmyvid-web` and copied next to the engine executable. The launcher opens this local address directly, so the production media UI does not rely on a hosted HTTPS page making privileged requests to loopback HTTP.
+Release builds include a static dashboard at `GET /app/`. The dashboard is built from `fixmyvid-web` and copied into the Fix My Vid Local output. The launcher hosts this Engine code in-process and opens the local address directly, so the production media UI does not rely on a hosted HTTPS page making privileged requests to loopback HTTP.
 
 ## Current API
 
@@ -22,14 +22,14 @@ The launcher retains a private `X-FixMyVid-Engine-Token`. Browser clients first 
 
 ## Local launcher and pairing
 
-`FixMyVid.LocalLauncher` is the single native executable presented to browser-first users as **Fix My Vid Local**. It starts the engine on loopback, creates a fresh six-digit pairing code and a private launcher token for each launch, opens the local dashboard automatically, and stops the engine when it closes. The engine is its short-lived child process, not a Windows service or a background startup task.
+`FixMyVid.LocalLauncher` is the single native executable presented to browser-first users as **Fix My Vid Local**. It hosts the engine on loopback inside the same process, creates a fresh six-digit pairing code and a private launcher token for each launch, opens the local dashboard automatically, and stops the engine when it closes. It is not a Windows service or a background startup task.
 
 1. Open `FixMyVid.LocalLauncher.exe`.
 2. Grant one or more local media-library folders through its native folder picker.
 3. Choose **Open local dashboard** and enter the displayed one-time pairing code.
 4. The paired browser receives an in-memory token and can only request work inside the explicitly granted folders.
 
-The pairing code can be exchanged once. The paired browser can retain its local token across tab or browser restarts while the launcher remains open. Closing the launcher terminates the engine and invalidates all browser tokens and folder grants. No credential, media path, or analysis result is sent to a remote service by this component.
+The pairing code can be exchanged once. The paired browser can retain its local token across tab or browser restarts while the launcher remains open. Closing the launcher stops the in-process engine and invalidates all browser tokens and folder grants. No credential, media path, or analysis result is sent to a remote service by this component.
 
 The engine's browser CORS policy is restricted to local development origins (`localhost` / `127.0.0.1`) and the planned public-site origin. The packaged dashboard uses its same local origin. The engine is not a public network service.
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a lightweight framework-dependent Alpha installer option. It is approximately 2.5 MB rather than approximately 123 MB, validates the required x64 .NET 8 Windows Desktop and ASP.NET Core runtimes before installation, and opens only the official Microsoft download pages when either runtime is missing.
+- Restored the public Alpha to a self-contained deployment after validating that a framework-dependent first-run path creates unnecessary user friction. The recommended 53 MB Local installer now hosts the Launcher and Engine in one process, eliminating one duplicated runtime; the optional 97 MB Complete installer retains the native desktop application. Publishing includes English runtime resources only, matching the English-first product UI.
 
 ## 2.0.0 migration build
 

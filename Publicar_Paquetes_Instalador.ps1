@@ -1,47 +1,35 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [switch]$LocalOnly
 )
 
 $baseDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $stagingRoot = Join-Path $baseDir 'installer\staging'
 $desktopOutput = Join-Path $stagingRoot 'Desktop'
 $launcherOutput = Join-Path $stagingRoot 'Local'
-$engineOutput = Join-Path $stagingRoot 'Engine'
 $licensesOutput = Join-Path $stagingRoot 'LICENSES'
 
 if (Test-Path -LiteralPath $stagingRoot) {
     Remove-Item -LiteralPath $stagingRoot -Recurse -Force
 }
-New-Item -ItemType Directory -Path $desktopOutput,$launcherOutput,$engineOutput,$licensesOutput -Force | Out-Null
+$stagingDirectories = @($launcherOutput, $licensesOutput)
+if (-not $LocalOnly) { $stagingDirectories += $desktopOutput }
+New-Item -ItemType Directory -Path $stagingDirectories -Force | Out-Null
 
 function Publish-FixMyVidProject {
     param([string]$Project, [string]$Destination)
 
     & dotnet publish $Project --configuration $Configuration --runtime win-x64 --self-contained true --output $Destination `
-        -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false
+        -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -p:SatelliteResourceLanguages=en
     if ($LASTEXITCODE -ne 0) { throw "Publish failed for $Project with exit code $LASTEXITCODE." }
 }
 
-Publish-FixMyVidProject (Join-Path $baseDir 'FixMyVid.csproj') $desktopOutput
-Publish-FixMyVidProject (Join-Path $baseDir 'FixMyVid.LocalEngine\FixMyVid.LocalEngine.csproj') $engineOutput
+if (-not $LocalOnly) {
+    Publish-FixMyVidProject (Join-Path $baseDir 'FixMyVid.csproj') $desktopOutput
+}
 Publish-FixMyVidProject (Join-Path $baseDir 'FixMyVid.LocalLauncher\FixMyVid.LocalLauncher.csproj') $launcherOutput
-
-$launcherEngineOutput = Join-Path $launcherOutput 'LocalEngine'
-if (Test-Path -LiteralPath $launcherEngineOutput) {
-    Remove-Item -LiteralPath $launcherEngineOutput -Recurse -Force
-}
-New-Item -ItemType Directory -Path $launcherEngineOutput -Force | Out-Null
-Copy-Item -Path (Join-Path $engineOutput '*') -Destination $launcherEngineOutput -Recurse -Force
-
-$dashboardOutput = Join-Path $baseDir 'fixmyvid-web\out'
-if (-not (Test-Path -LiteralPath $dashboardOutput -PathType Container)) {
-    throw "The local dashboard export is missing: $dashboardOutput"
-}
-$publishedDashboard = Join-Path $launcherEngineOutput 'wwwroot\app'
-New-Item -ItemType Directory -Path $publishedDashboard -Force | Out-Null
-Copy-Item -Path (Join-Path $dashboardOutput '*') -Destination $publishedDashboard -Recurse -Force
 
 $dotnetRoot = Join-Path ${env:ProgramFiles} 'dotnet'
 foreach ($licenseFile in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {

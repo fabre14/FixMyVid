@@ -2,7 +2,7 @@
 
 ## Microsoft .NET
 
-The lightweight Fix My Vid Alpha installer does not redistribute Microsoft .NET. It checks for the required Microsoft .NET 8 runtimes and directs users only to the official Microsoft download pages when they are missing. Microsoft .NET is not a product of Fix My Vid, and Microsoft does not endorse this application.
+Fix My Vid distributes self-contained Microsoft .NET runtime components as part of its Windows applications. The accompanying `DOTNET-LICENSE.txt` and `DOTNET-ThirdPartyNotices.txt` files are included with each installation. Microsoft .NET is not a product of Fix My Vid, and Microsoft does not endorse this application.
 
 ## FFmpeg
 

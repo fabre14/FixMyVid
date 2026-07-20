@@ -5,7 +5,9 @@
 #define MyAppExeName "FixMyVid.exe"
 #define MyLocalLauncherExeName "FixMyVid.LocalLauncher.exe"
 
-#ifdef FrameworkDependent
+#ifdef LocalOnly
+  #define MyOutputSuffix "-local"
+#elif defined FrameworkDependent
   #define MyOutputSuffix "-framework-dependent"
 #else
   #define MyOutputSuffix ""
@@ -37,13 +39,21 @@ VersionInfoDescription=Fix My Vid local-first media toolkit
 VersionInfoProductName={#MyAppName}
 
 [Types]
+#ifdef LocalOnly
+Name: "local"; Description: "Fix My Vid Local — browser-first workspace (recommended)"
+#else
 Name: "complete"; Description: "Complete — Fix My Vid Local + Desktop app"
 Name: "web"; Description: "Fix My Vid Local only — recommended for browser-first use"
 Name: "custom"; Description: "Custom installation"; Flags: iscustom
+#endif
 
 [Components]
+#ifdef LocalOnly
+Name: "local"; Description: "Fix My Vid Local"; Types: local; Flags: fixed; ExtraDiskSpaceRequired: 12582912
+#else
 Name: "local"; Description: "Fix My Vid Local (required for the browser dashboard)"; Types: complete web custom; Flags: fixed; ExtraDiskSpaceRequired: 12582912
 Name: "desktop"; Description: "Fix My Vid Desktop application (optional)"; Types: complete custom; ExtraDiskSpaceRequired: 8388608
+#endif
 
 [Files]
 #ifdef FrameworkDependent
@@ -52,13 +62,17 @@ Source: "..\bin\Release\net8.0-windows\*"; DestDir: "{app}\Desktop"; Components:
 Source: "..\docs\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\LICENSES"; Components: local; Flags: ignoreversion
 #else
 Source: "staging\Local\*"; DestDir: "{app}\Local"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef LocalOnly
 Source: "staging\Desktop\*"; DestDir: "{app}\Desktop"; Components: desktop; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "staging\LICENSES\*"; DestDir: "{app}\LICENSES"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 
 [Icons]
 Name: "{group}\Fix My Vid Local"; Filename: "{app}\Local\{#MyLocalLauncherExeName}"; Components: local; Comment: "Launch the private local web dashboard"
+#ifndef LocalOnly
 Name: "{group}\Fix My Vid Desktop"; Filename: "{app}\Desktop\{#MyAppExeName}"; Components: desktop; Comment: "Launch the optional Windows desktop application"
+#endif
 Name: "{autodesktop}\Fix My Vid Local"; Filename: "{app}\Local\{#MyLocalLauncherExeName}"; Components: local; Tasks: desktopicon
 
 [Tasks]
@@ -81,13 +95,13 @@ var
   FindRec: TFindRec;
 begin
   Result := False;
-  RuntimeDirectory := ExpandConstant('{autopf}\dotnet\shared\') + FrameworkName + '\\8.*';
+  RuntimeDirectory := ExpandConstant('{commonpf64}\dotnet\shared\') + FrameworkName;
 
-  if FindFirst(RuntimeDirectory, FindRec) then
+  if FindFirst(RuntimeDirectory + '\*', FindRec) then
   try
     repeat
       if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
-         (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+         (Pos('8.', FindRec.Name) = 1) then
       begin
         Result := True;
       end;
@@ -151,9 +165,15 @@ begin
     'This is one user-facing app. When you open it, it starts a short-lived private helper and opens the dashboard in your usual browser. ' +
     'The helper is not a Windows service, does not start with Windows and stops completely when you close Fix My Vid Local. ' +
     'It is required for browser-based analysis, conversion, subtitle tools and batch actions. No video is uploaded.' + #13#10 + #13#10 +
+#ifdef LocalOnly
+    'BROWSER-FIRST ALPHA PACKAGE' + #13#10 +
+    'This package contains Fix My Vid Local only. It is the recommended choice when you want the dashboard in your usual browser. ' +
+    'The separate Complete package also includes the native Windows desktop interface.' + #13#10 + #13#10 +
+#else
     'DESKTOP APPLICATION (optional)' + #13#10 +
     'The native Windows application provides the same local-first workflow in a dedicated desktop window. ' +
     'Choose it if you prefer a traditional app or want both ways of working.' + #13#10 + #13#10 +
+#endif
     'DEPENDENCIES AND TRANSPARENCY' + #13#10 +
 #ifdef FrameworkDependent
     'This lightweight installer requires Microsoft .NET 8: Windows Desktop Runtime for Fix My Vid Local and ASP.NET Core Runtime for its local engine. ' +
