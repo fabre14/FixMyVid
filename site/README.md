@@ -12,4 +12,4 @@ Open `index.html` in a browser, or serve this directory with any static host.
 
 Publish the contents of this folder to a static host (for example GitHub Pages, Cloudflare Pages, Netlify or Vercel static hosting). Before publishing, update the download links if the release version changes and configure a custom domain only after it is available.
 
-For GitHub Pages, this repository includes a manual **Deploy public landing page** workflow. In repository **Settings → Pages**, choose **GitHub Actions** as the source. Then run that workflow from the Actions tab; it deploys only this `site` folder and does not start or expose the local engine.
+GitHub Pages is an optional deployment target when the repository plan supports it. A static host such as Cloudflare Pages, Netlify or Vercel can publish this folder without changing the local-engine architecture.
