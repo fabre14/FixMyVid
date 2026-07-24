@@ -13,19 +13,29 @@
 - [ ] Test an installation with FFmpeg absent and confirm the product shows a helpful configuration path.
 - [ ] For a stable public release, follow [Windows code-signing guidance](CODE_SIGNING.md): sign and timestamp the final installer, then verify its Authenticode signature before upload.
 
-1. Update `$script:AppVersion` in `analizar_pelis_mejorado.ps1`.
-2. Update `README.md` current version and `docs/CHANGELOG.md`.
-3. Update `docs/ROADMAP.md` when a planned feature is delivered or reprioritized.
-4. Review third-party attribution/licensing notices (FFmpeg, OpenSubtitles, TVmaze, and active metadata providers).
-5. Run:
+## Public alpha/beta release
+
+- [ ] Update the version in `installer/FixMyVid.iss`, the public landing (`site/index.html`) and the release notes.
+- [ ] Update `README.md`, `docs/CHANGELOG.md` and `docs/ROADMAP.md` when a feature or plan has changed.
+- [ ] Review third-party notices and licensing: FFmpeg, OpenSubtitles and the active metadata providers.
+- [ ] Build the Local installer:
 
 ```powershell
-.\Compilar_VideoFixer.ps1
-.\Package_CompatibilityFixer.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -LocalOnly
 ```
 
-6. Test `dist\CompatibilityFixer-<version>\CompatibilityFixer.exe`.
-7. Upload the zip from `dist\` to GitHub Releases.
+- [ ] Build the Complete installer:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
+```
+
+- [ ] Run the clean-install test for Local and Complete. Record the Windows version, SmartScreen result and FFmpeg source.
+- [ ] Upload the installers to a GitHub pre-release with clear names, exact sizes and hashes.
+- [ ] Update the two download URLs, exact sizes and alpha/beta version in `site/index.html`.
+- [ ] Confirm both public download links return the intended release assets.
+- [ ] Verify `https://fixmyvid.pages.dev` shows the updated version. If deployment secrets are configured, GitHub Actions publishes the landing from `master`; otherwise publish it through authenticated Wrangler.
+- [ ] For a stable public release, sign and timestamp installers and verify the Authenticode signature as described in [code-signing guidance](CODE_SIGNING.md).
 
 ## Release Notes Template
 

@@ -12,6 +12,16 @@
 - **FixMyVid-Setup-0.1.0-alpha-local.exe** is the recommended browser-first installation.
 - **FixMyVid-Setup-0.1.0-alpha.exe** includes Fix My Vid Local plus the optional Desktop application.
 
+## First use
+
+1. Run **Fix My Vid Local** from the Start menu or desktop shortcut.
+2. The launcher opens the local dashboard and displays a six-digit pairing code. Enter that code in the browser once.
+3. Grant only the media folder you intend to analyse. The launcher is the only component that can grant folders.
+4. If FFmpeg/FFprobe are not detected, configure an installation you already trust from the dashboard settings. They are not downloaded or installed by Fix My Vid.
+5. Review each plan before running it. New output files use `_fixed`; the source is preserved.
+
+The public download page is [fixmyvid.pages.dev](https://fixmyvid.pages.dev). It is a static information and download site only; the browser dashboard, pairing and media processing remain local to the PC.
+
 ## Known alpha limitations
 
 - FFmpeg and FFprobe are required for analysis and conversion but are not bundled or installed. On first use, the local dashboard explains the requirement, links to the [official FFmpeg download page](https://ffmpeg.org/download.html), and lets the user save the full paths to both executables for their Windows account.
