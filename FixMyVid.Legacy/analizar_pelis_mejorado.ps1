@@ -55,6 +55,7 @@ param(
     [string]$BridgeSeriesName,
     [string]$BridgeRenameFormat = 'NumberAndFileTitle',
     [string]$BridgeConversionType,
+    [ValidateSet('low', 'balanced', 'fast')][string]$BridgeResourceMode = 'balanced',
     [string]$BridgeCancelSignalPath,
     [string]$BridgeProgressPath,
     [int]$BridgeTvmazeShowId,
@@ -2478,21 +2479,34 @@ function Invoke-FfmpegPlan {
         [Parameter(Mandatory = $true)]$Plan,
         [Parameter(Mandatory = $true)]$Item,
         [scriptblock]$OnFileProgress,
+        [int]$ThreadLimit = 0,
         [scriptblock]$OnShouldCancel
     )
 
     $progressArgs = @("-progress", "pipe:1", "-nostats") + @($Plan.Arguments)
+    # Put encoder threads immediately before the output path so FFmpeg applies
+    # the cap to the output codec rather than merely the input decoder.
+    if ($ThreadLimit -gt 0 -and $progressArgs.Count -gt 0) {
+        $last = $progressArgs.Count - 1
+        $progressArgs = @($progressArgs[0..($last - 1)]) + @('-threads', "$ThreadLimit", $progressArgs[$last])
+    }
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $FfmpegExe
     $startInfo.Arguments = (($progressArgs | ForEach-Object { ConvertTo-ProcessArgument ($_ -as [string]) }) -join " ")
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $false
+    # FFmpeg writes diagnostics to stderr. Capturing it prevents invisible
+    # failures in the web engine and lets the user see the actionable reason.
+    $startInfo.RedirectStandardError = $true
     $startInfo.CreateNoWindow = $true
 
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
     [void]$process.Start()
+    # Encoding is intentionally kept below normal priority so the launcher and
+    # browser remain responsive while FFmpeg uses CPU for a long H.264 job.
+    try { $process.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
+    $stderrTask = $process.StandardError.ReadToEndAsync()
 
     $duration = 0.0
     if ($null -ne $Item.DurationSeconds) {
@@ -2535,11 +2549,12 @@ function Invoke-FfmpegPlan {
     }
 
     $process.WaitForExit()
+    $stderr = $stderrTask.GetAwaiter().GetResult()
     if ($null -ne $OnFileProgress) { & $OnFileProgress 100 }
 
     return [pscustomobject]@{
         ExitCode = $process.ExitCode
-        ErrorText = ""
+        ErrorText = $stderr.Trim()
         Cancelled = $false
     }
 }
@@ -2552,6 +2567,7 @@ function Invoke-ConversionPlans {
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
         [string]$FfprobeExe,
         [bool]$ValidateOutput = $false,
+        [int]$ThreadLimit = 0,
         [scriptblock]$OnProgress,
         [scriptblock]$OnLog,
         [scriptblock]$OnShouldCancel
@@ -2591,12 +2607,19 @@ function Invoke-ConversionPlans {
         if ($null -ne $OnLog) { & $OnLog $plan.Command }
 
         New-Item -ItemType Directory -Path (Split-Path -Path $plan.OutputPath -Parent) -Force | Out-Null
-        $ffmpegResult = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan $plan -Item $item -OnFileProgress {
+        $finalOutputPath = $plan.OutputPath
+        $extension = [IO.Path]::GetExtension($finalOutputPath)
+        $temporaryOutputPath = Join-Path (Split-Path -Path $finalOutputPath -Parent) ("{0}.fixmyvid-part-{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($finalOutputPath), [Guid]::NewGuid().ToString('N'), $extension)
+        $temporaryArguments = @($plan.Arguments)
+        $temporaryArguments[$temporaryArguments.Count - 1] = $temporaryOutputPath
+        $temporaryPlan = [pscustomobject]@{ Label = $plan.Label; OutputPath = $temporaryOutputPath; Arguments = $temporaryArguments; Command = (New-CommandLine -ExePath $FfmpegExe -Arguments $temporaryArguments) }
+        try {
+        $ffmpegResult = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan $temporaryPlan -Item $item -OnFileProgress {
             param($FilePercent)
             if ($null -ne $OnProgress) {
                 & $OnProgress $index $total $item.FilePath $FilePercent
             }
-        } -OnShouldCancel $OnShouldCancel
+        } -ThreadLimit $ThreadLimit -OnShouldCancel $OnShouldCancel
         if ($ffmpegResult.Cancelled) {
             throw "Conversion cancelled by user."
         }
@@ -2604,15 +2627,24 @@ function Invoke-ConversionPlans {
             $details = if ([string]::IsNullOrWhiteSpace($ffmpegResult.ErrorText)) { "" } else { [Environment]::NewLine + $ffmpegResult.ErrorText }
             throw "ffmpeg failed with code $($ffmpegResult.ExitCode) in $($item.RelativePath)$details"
         }
+        # A successful exit code is not enough: interrupted encodes can leave a
+        # zero-byte target. Never report that as a successful Fix My Vid output.
+        if (-not (Test-Path -LiteralPath $temporaryOutputPath -PathType Leaf) -or (Get-Item -LiteralPath $temporaryOutputPath).Length -le 0) {
+            try { if (Test-Path -LiteralPath $temporaryOutputPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryOutputPath -Force -ErrorAction Stop } } catch { }
+            throw "Conversion failed: ffmpeg did not create a usable output for $($item.RelativePath)."
+        }
         if ($ValidateOutput) {
             if ([string]::IsNullOrWhiteSpace($FfprobeExe)) { throw 'Post-conversion validation needs FFprobe.' }
-            if (-not (Test-Path -LiteralPath $plan.OutputPath -PathType Leaf) -or (Get-Item -LiteralPath $plan.OutputPath).Length -le 0) {
-                throw "Validation failed: ffmpeg did not create a usable output for $($item.RelativePath)."
-            }
-            $probe = Invoke-FfprobeJson -FilePath $plan.OutputPath -FfprobeExe $FfprobeExe
+            $probe = Invoke-FfprobeJson -FilePath $temporaryOutputPath -FfprobeExe $FfprobeExe
             $outputStreams = @(Get-PropertyValue -InputObject $probe -Name 'streams' -Default @())
             if ($outputStreams.Count -eq 0) { throw "Validation failed: the output has no readable streams for $($item.RelativePath)." }
-            if ($null -ne $OnLog) { & $OnLog ("Validated output: {0}" -f ([IO.Path]::GetFileName($plan.OutputPath))) }
+            if ($null -ne $OnLog) { & $OnLog ("Validated output: {0}" -f ([IO.Path]::GetFileName($finalOutputPath))) }
+        }
+        Move-Item -LiteralPath $temporaryOutputPath -Destination $finalOutputPath -ErrorAction Stop
+        }
+        catch {
+            try { if (Test-Path -LiteralPath $temporaryOutputPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryOutputPath -Force -ErrorAction Stop } } catch { }
+            throw
         }
     }
 
@@ -5010,7 +5042,12 @@ if ($BridgeAnalyze) {
         $bridgeProfiles = @(Read-TVProfiles)
         $bridgeProfile = @($bridgeProfiles | Where-Object { $_.id -eq $TVProfileId } | Select-Object -First 1)
         if ($bridgeProfile.Count -eq 0) { $bridgeProfile = @($bridgeProfiles | Select-Object -First 1) }
-        $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0])
+        $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
+            param($Index, $Total, $Path)
+            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) {
+                [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8
+            }
+        } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         $safeItems = foreach ($item in $bridgeItems) {
             [pscustomobject]@{
                 FilePath = $item.FilePath
@@ -5021,6 +5058,10 @@ if ($BridgeAnalyze) {
                 Container = $item.Container
                 DurationSeconds = $item.DurationSeconds
                 VideoCodec = $item.VideoCodec
+                VideoProfile = $item.VideoProfile
+                PixelFormat = $item.PixelFormat
+                Hdr10 = [bool]$item.Flags.Hdr10
+                DolbyVision = [bool]$item.Flags.DolbyVision
                 Resolution = $item.Resolution
                 AudioCodecs = $item.AudioCodecs
                 SubtitleCodecs = $item.SubtitleCodecs
@@ -5073,13 +5114,20 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         }
         else { $selectedItems = @($selectedItems | Where-Object { $_.SelectedConversionType -notin @('', 'NONE') }) }
         if ($selectedItems.Count -eq 0) { throw 'The selected files do not have a safe automatic conversion.' }
+        # Track-only stream edits are safe for HDR sources because the video is copied.
+        # Block only operations that would actually re-encode HDR/Dolby Vision video to H.264.
+        $hdrUnsafeItems = @($selectedItems | Where-Object { (($_.SelectedConversionType -in @('VIDEO', 'VIDEO_NO_SUBS')) -or ($_.SelectedConversionType -eq 'STREAMS' -and $_.CustomConvertVideo)) -and ($_.Flags.Hdr10 -or $_.Flags.DolbyVision) })
+        if ($hdrUnsafeItems.Count -gt 0) {
+            throw "HDR10 or Dolby Vision was detected in $($hdrUnsafeItems[0].RelativePath). Automatic H.264 conversion is blocked because HDR-to-SDR tone mapping must be chosen explicitly; preserve the source or use a dedicated HDR workflow."
+        }
         if ($BridgePreviewConvert) {
             $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg; [pscustomobject]@{ RelativePath = $item.RelativePath; OutputPath = $plan.OutputPath; Command = $plan.Command } })
             [pscustomobject]@{ Plans = $plans } | ConvertTo-Json -Depth 5 -Compress
             return
         }
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -OnProgress { param($Index, $Total, $Path, $FilePercent) if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 } } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
+        $threadLimit = switch ($BridgeResourceMode) { 'low' { 1 } 'fast' { [Math]::Min(8, [Math]::Max(2, [Environment]::ProcessorCount - 1)) } default { [Math]::Min(4, [Math]::Max(2, [Environment]::ProcessorCount - 2)) } }
+        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 } } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount; Items = @($selectedItems | ForEach-Object { $_.RelativePath }) } | ConvertTo-Json -Depth 4 -Compress
     }
     catch {

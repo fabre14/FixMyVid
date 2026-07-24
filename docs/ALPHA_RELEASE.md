@@ -2,15 +2,15 @@
 
 ## What this alpha includes
 
-- **Fix My Vid Local**: the recommended 53 MB, self-contained browser-first installer. One visible, on-demand Windows launcher opens the local browser dashboard and starts a private loopback engine only for that session.
-- **Fix My Vid Complete**: the 97 MB installer for users who also want the native Windows desktop interface.
-- Self-contained .NET runtime packaging: no system-wide .NET runtime installation is required.
+- **Fix My Vid Local**: the recommended lightweight browser-first installer. One visible, on-demand Windows launcher opens the local browser dashboard and starts a private loopback engine only for that session.
+- **Fix My Vid Complete**: the lightweight installer for users who also want the native Windows desktop interface.
+- This test release is framework-dependent and requires the Windows .NET 8 Desktop Runtime, which the installer checks before continuing.
 - Local analysis, conversion, media-track selection, subtitle workflows, batch language profiles, episode rename tools and OpenSubtitles search using the user's own credential.
 
 ## Install choices
 
-- **FixMyVid-Setup-0.1.2-alpha-local.exe** is the recommended browser-first installation.
-- **FixMyVid-Setup-0.1.2-alpha.exe** includes Fix My Vid Local plus the optional Desktop application.
+- **FixMyVid-Setup-0.1.4-alpha-framework-dependent-local.exe** is the recommended browser-first installation.
+- **FixMyVid-Setup-0.1.4-alpha-framework-dependent.exe** includes Fix My Vid Local plus the optional Desktop application.
 
 ## First use
 

@@ -44,7 +44,7 @@ app.UseCors("FixMyVidBrowser");
 app.MapGet("/health", () => Results.Ok(new
 {
     product = "Fix My Vid Local Engine",
-    version = "0.1.0",
+    version = "0.1.4-alpha",
     loopbackOnly = true,
     mediaLeavesThisComputer = false,
     authentication = "required for media operations",
@@ -131,7 +131,7 @@ app.MapPost("/v1/analyze", (HttpRequest httpRequest, AnalyzeRequest request, Eng
         job.StartedAt = DateTimeOffset.UtcNow;
         try
         {
-            job.Result = await bridge.AnalyzeAsync(request, job.Cancellation.Token);
+            job.Result = await bridge.AnalyzeAsync(request, progress => job.Progress = progress, job.Cancellation.Token);
             job.Status = "completed";
         }
         catch (OperationCanceledException) { job.Status = "cancelled"; }
@@ -157,6 +157,7 @@ app.MapPost("/v1/conversions", (HttpRequest httpRequest, ConversionRequest reque
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
     if (!CanAccessConversionRequest(request, grants, out var error)) return Results.BadRequest(new { error });
+    if (!TryValidateConversionPreflight(request, engineOptions, out var preflightError)) return Results.BadRequest(new { error = preflightError });
     var job = jobs.CreateConversionJob();
     _ = Task.Run(async () =>
     {
@@ -371,10 +372,24 @@ app.MapGet("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions e
     return jobs.TryGet(id, out var job) ? Results.Ok(job) : Results.NotFound(new { error = "Job not found." });
 });
 
+app.MapGet("/v1/jobs", (HttpRequest httpRequest, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    return Results.Ok(new { jobs = jobs.GetRecent() });
+});
+
 app.MapDelete("/v1/jobs/{id}", (HttpRequest httpRequest, string id, EngineOptions engineOptions, PairingState pairing, JobStore jobs) =>
 {
     if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
     return jobs.TryCancel(id, out _) ? Results.Accepted($"/v1/jobs/{id}", new { jobId = id, status = "cancelling" }) : Results.BadRequest(new { error = "This job cannot be cancelled." });
+});
+
+app.MapPost("/v1/open-folder", (HttpRequest httpRequest, FolderGrantRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!grants.IsGranted(request.Folder) || !Directory.Exists(request.Folder)) return Results.BadRequest(new { error = "Only a granted existing folder can be opened." });
+    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", request.Folder) { UseShellExecute = true }); return Results.Ok(new { opened = request.Folder }); }
+    catch (Exception exception) { return Results.BadRequest(new { error = exception.Message }); }
 });
 
 app.MapPost("/v1/internal/shutdown", (HttpRequest httpRequest, EngineOptions engineOptions, IHostApplicationLifetime lifetime) =>
@@ -431,6 +446,29 @@ static IReadOnlyList<ProfileSummary> ReadProfiles()
 
 static bool CanAccessConversionRequest(ConversionRequest request, FolderGrantStore grants, out string error)
     => CanAccessFiles(request.Folder, request.FilePaths, grants, out error);
+
+static bool TryValidateConversionPreflight(ConversionRequest request, EngineOptions options, out string error)
+{
+    if (string.IsNullOrWhiteSpace(options.FfmpegPath) || !File.Exists(options.FfmpegPath)) { error = "FFmpeg must be configured before conversion can start."; return false; }
+    try
+    {
+        var inputBytes = request.FilePaths.Sum(path => new FileInfo(path).Length);
+        var root = Path.GetPathRoot(Path.GetFullPath(request.Folder));
+        if (string.IsNullOrWhiteSpace(root)) { error = "The conversion output drive could not be identified."; return false; }
+        var available = new DriveInfo(root).AvailableFreeSpace;
+        var minimum = Math.Max(1L * 1024 * 1024 * 1024, (long)(inputBytes * 1.10));
+        if (available < minimum)
+        {
+            error = $"Not enough free space for a safe conversion. At least {FormatBytes(minimum)} is required on the output drive; {FormatBytes(available)} is available.";
+            return false;
+        }
+        error = string.Empty;
+        return true;
+    }
+    catch (Exception exception) { error = $"Conversion preflight could not read the selected files: {exception.Message}"; return false; }
+}
+
+static string FormatBytes(long bytes) => bytes >= 1024L * 1024 * 1024 ? $"{bytes / 1024d / 1024d / 1024d:0.0} GB" : $"{bytes / 1024d / 1024d:0} MB";
 
 static bool CanAccessFiles(string folder, string[] filePaths, FolderGrantStore grants, out string error)
 {

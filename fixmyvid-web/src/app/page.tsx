@@ -1,24 +1,28 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 
 const ENGINE_URL = typeof window !== "undefined" && window.location.pathname.startsWith("/app")
   ? window.location.origin
   : "http://127.0.0.1:34873";
 const TOKEN_KEY = "fixmyvid.local-engine-token";
+const PREFERENCE_KEY = "fixmyvid.workspace-preferences";
 
 type EngineHealth = { product: string; version: string; loopbackOnly: boolean; mediaLeavesThisComputer: boolean; ffprobeReady: boolean; ffmpegReady: boolean };
 type PairingResponse = { clientToken: string; clientName: string };
 type FolderResponse = { folders: string[] };
 type Profile = { id: string; brand: string; family: string; name: string };
 type ProfileResponse = { profiles: Profile[] };
-type MediaItem = { filePath: string; relativePath: string; fileName: string; sizeGB: number; extension: string; container: string; durationSeconds: number | null; videoCodec: string; resolution: string; audioCodecs: string; subtitleCodecs: string; status: string; reasons: string[] | string; action: string; process: string; selectedConversionType: string };
+type MediaItem = { filePath: string; relativePath: string; fileName: string; sizeGB: number; extension: string; container: string; durationSeconds: number | null; videoCodec: string; videoProfile?: string; pixelFormat?: string; hdr10?: boolean; dolbyVision?: boolean; resolution: string; audioCodecs: string; subtitleCodecs: string; status: string; reasons: string[] | string; action: string; process: string; selectedConversionType: string };
 type AnalysisResult = { profileId: string; profileName: string; items: MediaItem[] | MediaItem };
 type ConversionPlan = { relativePath: string; outputPath: string; command: string };
 type ConversionPreview = { plans: ConversionPlan[] | ConversionPlan };
 type ConversionProgress = { index: number; total: number; path?: string; filePercent: number };
 type ConversionResult = { converted: number; items: string[] | string };
-type EngineJob = { id: string; operation: string; status: string; error?: string; result?: AnalysisResult | ConversionResult; progress?: ConversionProgress };
+type EngineJob = { id: string; operation: string; status: string; startedAt?: string; completedAt?: string; error?: string; result?: AnalysisResult | ConversionResult; progress?: ConversionProgress };
+type JobListResponse = { jobs: EngineJob[] | EngineJob };
+type TaskNotice = { kind: "success" | "error" | "cancelled"; title: string; body: string };
+type ResourceMode = "low" | "balanced" | "fast";
 type TrackOption = { type: "video" | "audio" | "subtitle"; position: number; label: string };
 type TrackInspectResponse = { items: TrackOption[] | TrackOption };
 type LanguageProfileSettings = { audioLanguages: string[]; keepOtherAudio: boolean; keepBestAudio: boolean; removeAllSubtitles: boolean; keepAllSubtitles: boolean; subtitleLanguages: string[]; keepOtherSubtitles: boolean; convertAudio: boolean };
@@ -47,6 +51,7 @@ async function engineFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const wait = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+const readPreferences = (): Record<string, unknown> => { try { return JSON.parse(window.localStorage.getItem(PREFERENCE_KEY) || "{}"); } catch { return {}; } };
 const asArray = <T,>(value: T | T[] | undefined): T[] => value === undefined ? [] : Array.isArray(value) ? value : [value];
 const reasonsFor = (item: MediaItem) => asArray(item.reasons);
 const categoryFor = (item: MediaItem) => item.status === "OK" ? "compatible" : item.status === "ERROR" ? "error" : "attention";
@@ -56,6 +61,27 @@ const durationLabel = (seconds: number | null) => {
   const total = Math.round(seconds); const hours = Math.floor(total / 3600); const minutes = Math.floor((total % 3600) / 60);
   return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
 };
+const elapsedLabel = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.round(seconds))} sec` : `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
+const progressFraction = (job: EngineJob | null) => {
+  const progress = job?.progress;
+  if (!progress || progress.total <= 0) return null;
+  return Math.min(.999, Math.max(0, ((progress.index - 1) + progress.filePercent / 100) / progress.total));
+};
+const taskTiming = (job: EngineJob | null) => {
+  if (!job?.startedAt) return { elapsed: 0, eta: null as number | null };
+  const elapsed = Math.max(0, (Date.now() - new Date(job.startedAt).getTime()) / 1000);
+  const fraction = progressFraction(job);
+  return { elapsed, eta: fraction && fraction > .015 ? Math.max(0, elapsed * (1 - fraction) / fraction) : null };
+};
+function playCompletionTone() {
+  try {
+    const Audio = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Audio) return;
+    const context = new Audio(); const oscillator = context.createOscillator(); const gain = context.createGain();
+    oscillator.frequency.value = 660; gain.gain.setValueAtTime(.025, context.currentTime); gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + .22);
+    oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime + .22);
+  } catch { /* Browser audio is optional and must never interrupt a local job. */ }
+}
 
 export default function Home() {
   const [health, setHealth] = useState<EngineHealth | null>(null);
@@ -63,9 +89,10 @@ export default function Home() {
   const [token, setToken] = useState<string | null>(() => typeof window === "undefined" ? null : window.localStorage.getItem(TOKEN_KEY));
   const [folders, setFolders] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [selectedFolder, setSelectedFolder] = useState("");
-  const [selectedProfile, setSelectedProfile] = useState("samsung_tizen_qled");
-  const [includeSubfolders, setIncludeSubfolders] = useState(true);
+  const [selectedFolder, setSelectedFolder] = useState<string>(() => typeof window === "undefined" ? "" : String(readPreferences().folder || ""));
+  const [selectedProfile, setSelectedProfile] = useState<string>(() => typeof window === "undefined" ? "samsung_tizen_qled" : String(readPreferences().profile || "samsung_tizen_qled"));
+  const [includeSubfolders, setIncludeSubfolders] = useState<boolean>(() => typeof window === "undefined" ? true : readPreferences().includeSubfolders !== false);
+  const [resourceMode, setResourceMode] = useState<ResourceMode>(() => { const value = typeof window === "undefined" ? "balanced" : readPreferences().resourceMode; return value === "low" || value === "fast" ? value : "balanced"; });
   const [items, setItems] = useState<MediaItem[]>([]);
   const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
   const [filter, setFilter] = useState<"all" | "compatible" | "attention" | "error">("all");
@@ -88,6 +115,37 @@ export default function Home() {
   const [settingsMessage, setSettingsMessage] = useState("");
   const [openSubtitleResults, setOpenSubtitleResults] = useState<OpenSubtitle[]>([]);
   const [openSubtitleMessage, setOpenSubtitleMessage] = useState("");
+  const [activeJob, setActiveJob] = useState<EngineJob | null>(null);
+  const [activeTask, setActiveTask] = useState("");
+  const [taskNotice, setTaskNotice] = useState<TaskNotice | null>(null);
+  const [recentJobs, setRecentJobs] = useState<EngineJob[]>([]);
+  const [lastOutputFolder, setLastOutputFolder] = useState("");
+  const [, startTransition] = useTransition();
+
+  const publishTaskNotice = useCallback((kind: TaskNotice["kind"], title: string, body: string) => {
+    setTaskNotice({ kind, title, body });
+    const browserAllowed = window.localStorage.getItem("fixmyvid.browser-notifications") === "true";
+    const soundAllowed = window.localStorage.getItem("fixmyvid.completion-sound") === "true";
+    if (browserAllowed && "Notification" in window && Notification.permission === "granted") new Notification(title, { body });
+    if (soundAllowed) playCompletionTone();
+  }, []);
+
+  const updateActiveJob = useCallback((job: EngineJob, task: string) => {
+    startTransition(() => { setActiveJob(job); setActiveTask(task); });
+  }, [startTransition]);
+
+  useEffect(() => { window.localStorage.setItem(PREFERENCE_KEY, JSON.stringify({ folder: selectedFolder, profile: selectedProfile, includeSubfolders, resourceMode })); }, [selectedFolder, selectedProfile, includeSubfolders, resourceMode]);
+
+  const refreshRecentJobs = useCallback(async (clientToken: string) => {
+    try { const response = await engineFetch<JobListResponse>("/v1/jobs", { headers: { "X-FixMyVid-Engine-Token": clientToken } }); setRecentJobs(asArray(response.jobs)); } catch { /* The activity strip remains available if the engine is stopping. */ }
+  }, []);
+
+  useEffect(() => {
+    if (!token) { setRecentJobs([]); return; }
+    void refreshRecentJobs(token);
+    const timer = window.setInterval(() => void refreshRecentJobs(token), 3000);
+    return () => window.clearInterval(timer);
+  }, [token, refreshRecentJobs]);
 
   const loadSettings = useCallback(async (clientToken: string) => {
     try { const result = await engineFetch<LocalSettings>("/v1/settings", { headers: { "X-FixMyVid-Engine-Token": clientToken } }); setSettings(result); }
@@ -102,7 +160,7 @@ export default function Home() {
         engineFetch<ProfileResponse>("/v1/profiles", { headers }),
       ]);
       setFolders(folderData.folders); setProfiles(profileData.profiles);
-      setSelectedFolder((current) => current || folderData.folders[0] || "");
+      setSelectedFolder((current) => folderData.folders.includes(current) ? current : folderData.folders[0] || "");
       setSelectedProfile((current) => profileData.profiles.some((profile) => profile.id === current) ? current : profileData.profiles[0]?.id || "");
       void loadSettings(clientToken);
     } catch {
@@ -160,13 +218,14 @@ export default function Home() {
 
   async function runAnalysis() {
     if (!token || !selectedFolder || !selectedProfile) return;
-    setIsBusy(true); setJobState("running"); setMessage("Scanning your selected library locally with FFprobe…"); setItems([]); setSelectedItem(null);
+    setIsBusy(true); setJobState("running"); setMessage("Scanning your selected library locally with FFprobe…"); setItems([]); setSelectedItem(null); setActiveTask("Analysing library"); setActiveJob({ id: "", operation: "analysis", status: "running", startedAt: new Date().toISOString() });
     try {
       const headers = { "X-FixMyVid-Engine-Token": token };
       const accepted = await engineFetch<{ jobId: string }>("/v1/analyze", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, profileId: selectedProfile, includeSubfolders }) });
       for (let attempt = 0; attempt < 900; attempt++) {
-        await wait(700);
+        await wait(1000);
         const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers });
+        updateActiveJob(job, "Analysing library");
         if (job.status === "completed") {
           const result = job.result as AnalysisResult | undefined;
           const analyzedItems = asArray(result?.items);
@@ -174,12 +233,13 @@ export default function Home() {
           setMessage(analyzedItems.length
             ? `Analysis complete. ${analyzedItems.length} media file${analyzedItems.length === 1 ? "" : "s"} inspected locally.`
             : `No supported video files were found in ${selectedFolder}. Check that this is the folder containing your videos and that Include subfolders is enabled.`);
-          return;
+          publishTaskNotice("success", "Library analysis complete", `${analyzedItems.length} media file${analyzedItems.length === 1 ? "" : "s"} inspected locally.`); return;
         }
+        if (job.status === "cancelled") { setJobState("idle"); setMessage("Library analysis cancelled. Existing results were kept unchanged."); publishTaskNotice("cancelled", "Library analysis cancelled", "No files were changed."); return; }
         if (job.status === "failed") throw new Error(job.error || "Local analysis failed.");
       }
       throw new Error("The analysis is taking longer than expected. The local engine is still safe to keep open.");
-    } catch (error) { setJobState("failed"); setMessage(error instanceof Error ? error.message : "Analysis failed."); }
+    } catch (error) { const detail = error instanceof Error ? error.message : "Analysis failed."; setJobState("failed"); setMessage(detail); publishTaskNotice("error", "Library analysis failed", detail); }
     finally { setIsBusy(false); }
   }
 
@@ -192,7 +252,7 @@ export default function Home() {
     if (!token || !selectedFolder || !selectedProfile || conversionQueue.length === 0) return;
     setIsBusy(true); setConversionMessage("Building a local conversion preview…");
     try {
-      const response = await engineFetch<ConversionPreview>("/v1/conversion-preview", { method: "POST", headers: { "X-FixMyVid-Engine-Token": token }, body: JSON.stringify({ folder: selectedFolder, filePaths: conversionQueue.map((item) => item.filePath), profileId: selectedProfile }) });
+      const response = await engineFetch<ConversionPreview>("/v1/conversion-preview", { method: "POST", headers: { "X-FixMyVid-Engine-Token": token }, body: JSON.stringify({ folder: selectedFolder, filePaths: conversionQueue.map((item) => item.filePath), profileId: selectedProfile, resourceMode }) });
       const plans = asArray(response.plans); setConversionPreview(plans); setConversionMessage(`${plans.length} safe conversion plan${plans.length === 1 ? "" : "s"} ready for review.`);
     } catch (error) { setConversionMessage(error instanceof Error ? error.message : "Could not build the conversion preview."); }
     finally { setIsBusy(false); }
@@ -201,20 +261,20 @@ export default function Home() {
   async function startConversions() {
     if (!token || !selectedFolder || !selectedProfile || conversionQueue.length === 0) return;
     if (!window.confirm(`Convert ${conversionQueue.length} file${conversionQueue.length === 1 ? "" : "s"} locally? Original files will remain unchanged and new _fixed outputs will be created.`)) return;
-    setIsBusy(true); setConversionPreview(null); setConversionMessage("Starting the local conversion queue…");
+    setIsBusy(true); setConversionPreview(null); setConversionMessage("Starting the local conversion queue…"); setActiveTask("Converting locally"); setActiveJob({ id: "", operation: "conversion", status: "running", startedAt: new Date().toISOString() });
     try {
       const headers = { "X-FixMyVid-Engine-Token": token };
-      const accepted = await engineFetch<{ jobId: string }>("/v1/conversions", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: conversionQueue.map((item) => item.filePath), profileId: selectedProfile }) });
+      const accepted = await engineFetch<{ jobId: string }>("/v1/conversions", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: conversionQueue.map((item) => item.filePath), profileId: selectedProfile, resourceMode }) });
       for (let attempt = 0; attempt < 7200; attempt++) {
-        await wait(700);
+        await wait(1000);
         const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers });
-        setConversionJob(job);
-        if (job.status === "completed") { const result = job.result as ConversionResult | undefined; const count = result?.converted ?? conversionQueue.length; setConversionQueue([]); setConversionMessage(`Conversion complete. ${count} new _fixed file${count === 1 ? "" : "s"} created; originals were not changed.`); return; }
-        if (job.status === "cancelled") { setConversionMessage("Conversion cancelled. Completed _fixed files were kept; originals remain unchanged."); return; }
+        startTransition(() => { setConversionJob(job); setActiveJob(job); setActiveTask("Converting locally"); });
+        if (job.status === "completed") { const result = job.result as ConversionResult | undefined; const count = result?.converted ?? conversionQueue.length; setConversionQueue([]); setLastOutputFolder(selectedFolder); const detail = `Conversion complete. ${count} new _fixed file${count === 1 ? "" : "s"} created; originals were not changed.`; setConversionMessage(detail); publishTaskNotice("success", "Conversion complete", detail); return; }
+        if (job.status === "cancelled") { const detail = "Conversion cancelled. Completed _fixed files were kept; originals remain unchanged."; setConversionMessage(detail); publishTaskNotice("cancelled", "Conversion cancelled", detail); return; }
         if (job.status === "failed") throw new Error(job.error || "Local conversion failed.");
       }
       throw new Error("The conversion is still running locally. Keep the launcher open and check back shortly.");
-    } catch (error) { setConversionMessage(error instanceof Error ? error.message : "Conversion failed."); }
+    } catch (error) { const detail = error instanceof Error ? error.message : "Conversion failed."; setConversionMessage(detail); publishTaskNotice("error", "Conversion failed", detail); }
     finally { setIsBusy(false); }
   }
 
@@ -222,6 +282,18 @@ export default function Home() {
     if (!token || !conversionJob?.id) return;
     try { await engineFetch(`/v1/jobs/${conversionJob.id}`, { method: "DELETE", headers: { "X-FixMyVid-Engine-Token": token } }); setConversionMessage("Cancellation requested. The engine will safely stop the queue."); }
     catch (error) { setConversionMessage(error instanceof Error ? error.message : "Could not request cancellation."); }
+  }
+
+  async function cancelJob(job: EngineJob) {
+    if (!token || !job.id) return;
+    try { await engineFetch(`/v1/jobs/${job.id}`, { method: "DELETE", headers: { "X-FixMyVid-Engine-Token": token } }); publishTaskNotice("cancelled", "Cancellation requested", "The local engine will stop this task safely at the next safe point."); void refreshRecentJobs(token); }
+    catch (error) { publishTaskNotice("error", "Could not cancel task", error instanceof Error ? error.message : "The local engine did not accept the cancellation request."); }
+  }
+
+  async function openOutputFolder() {
+    if (!token || !lastOutputFolder) return;
+    try { await engineFetch("/v1/open-folder", { method: "POST", headers: { "X-FixMyVid-Engine-Token": token }, body: JSON.stringify({ folder: lastOutputFolder }) }); }
+    catch (error) { publishTaskNotice("error", "Could not open output folder", error instanceof Error ? error.message : "Explorer could not be started."); }
   }
 
   function addToAdvancedQueue(item: MediaItem) {
@@ -240,19 +312,20 @@ export default function Home() {
 
   async function runAdvancedJob(path: string, payload: object, confirmation: string) {
     if (!token || !window.confirm(confirmation)) return;
-    setIsBusy(true); setAdvancedMessage("Starting the local advanced action…");
+    setIsBusy(true); setAdvancedMessage("Starting the local advanced action…"); setActiveTask("Running media action"); setActiveJob({ id: "", operation: "advanced", status: "running", startedAt: new Date().toISOString() });
     try {
       const headers = { "X-FixMyVid-Engine-Token": token };
       const accepted = await engineFetch<{ jobId: string }>(path, { method: "POST", headers, body: JSON.stringify(payload) });
       for (let attempt = 0; attempt < 7200; attempt++) {
-        await wait(700);
+        await wait(1000);
         const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers });
-        if (job.status === "completed") { const result = job.result as ConversionResult | undefined; const completed = result?.converted ?? (job.result as { completed?: number } | undefined)?.completed ?? advancedQueue.length; setAdvancedMessage(`Advanced action complete. ${completed} new _fixed output${completed === 1 ? "" : "s"} created; originals remain unchanged.`); return; }
-        if (job.status === "cancelled") { setAdvancedMessage("The local action was cancelled. Original files remain unchanged."); return; }
+        updateActiveJob(job, "Running media action");
+        if (job.status === "completed") { const result = job.result as ConversionResult | undefined; const completed = result?.converted ?? (job.result as { completed?: number } | undefined)?.completed ?? advancedQueue.length; const detail = `Advanced action complete. ${completed} new _fixed output${completed === 1 ? "" : "s"} created; originals remain unchanged.`; setAdvancedMessage(detail); publishTaskNotice("success", "Media action complete", detail); return; }
+        if (job.status === "cancelled") { const detail = "The local action was cancelled. Original files remain unchanged."; setAdvancedMessage(detail); publishTaskNotice("cancelled", "Media action cancelled", detail); return; }
         if (job.status === "failed") throw new Error(job.error || "The local advanced action failed.");
       }
       throw new Error("The local action is still running. Keep Fix My Vid Local open and check back shortly.");
-    } catch (error) { setAdvancedMessage(error instanceof Error ? error.message : "The local advanced action failed."); }
+    } catch (error) { const detail = error instanceof Error ? error.message : "The local advanced action failed."; setAdvancedMessage(detail); publishTaskNotice("error", "Media action failed", detail); }
     finally { setIsBusy(false); }
   }
 
@@ -312,9 +385,9 @@ export default function Home() {
 
   async function applyManualRename(seriesName: string, renameFormat: string) {
     if (!token || !selectedFolder || !window.confirm("Apply the reviewed local rename plan? Matching subtitle and metadata sidecars will be renamed safely too.")) return;
-    setIsBusy(true); setRenameMessage("Applying the local rename plan…");
-    try { const headers = { "X-FixMyVid-Engine-Token": token }; const accepted = await engineFetch<{ jobId: string }>("/v1/rename/manual-apply", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: advancedQueue.map((item) => item.filePath), seriesName, renameFormat }) }); for (let i = 0; i < 7200; i++) { await wait(700); const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers }); if (job.status === "completed") { setRenameMessage("Rename complete. Refresh the library to see the new names."); setRenamePreview(null); return; } if (job.status === "failed") throw new Error(job.error || "Rename failed."); } throw new Error("Rename is still running locally."); }
-    catch (error) { setRenameMessage(error instanceof Error ? error.message : "Rename failed."); }
+    setIsBusy(true); setRenameMessage("Applying the local rename plan…"); setActiveTask("Renaming episodes"); setActiveJob({ id: "", operation: "rename", status: "running", startedAt: new Date().toISOString() });
+    try { const headers = { "X-FixMyVid-Engine-Token": token }; const accepted = await engineFetch<{ jobId: string }>("/v1/rename/manual-apply", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: advancedQueue.map((item) => item.filePath), seriesName, renameFormat }) }); for (let i = 0; i < 7200; i++) { await wait(1000); const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers }); updateActiveJob(job, "Renaming episodes"); if (job.status === "completed") { const detail = "Rename complete. Refresh the library to see the new names."; setRenameMessage(detail); setRenamePreview(null); publishTaskNotice("success", "Rename complete", detail); return; } if (job.status === "cancelled") { const detail = "Rename cancelled. No further files were changed."; setRenameMessage(detail); publishTaskNotice("cancelled", "Rename cancelled", detail); return; } if (job.status === "failed") throw new Error(job.error || "Rename failed."); } throw new Error("Rename is still running locally."); }
+    catch (error) { const detail = error instanceof Error ? error.message : "Rename failed."; setRenameMessage(detail); publishTaskNotice("error", "Rename failed", detail); }
     finally { setIsBusy(false); }
   }
 
@@ -334,9 +407,9 @@ export default function Home() {
 
   async function applyTvmazeRename() {
     if (!token || !selectedFolder || !selectedTvmazeShow || !window.confirm("Apply the reviewed TVmaze rename plan? Matching subtitle and metadata sidecars will be renamed safely too.")) return;
-    setIsBusy(true); setRenameMessage("Applying the TVmaze rename plan locally…");
-    try { const headers = { "X-FixMyVid-Engine-Token": token }; const accepted = await engineFetch<{ jobId: string }>("/v1/rename/online-apply", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: advancedQueue.map((item) => item.filePath), seriesName: selectedTvmazeShow.name, provider: "TVmaze", providerShowId: selectedTvmazeShow.id }) }); for (let i = 0; i < 7200; i++) { await wait(700); const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers }); if (job.status === "completed") { setRenameMessage("TVmaze rename complete. Refresh the library to see the new names."); setRenamePreview(null); return; } if (job.status === "failed") throw new Error(job.error || "TVmaze rename failed."); } throw new Error("TVmaze rename is still running locally."); }
-    catch (error) { setRenameMessage(error instanceof Error ? error.message : "TVmaze rename failed."); }
+    setIsBusy(true); setRenameMessage("Applying the TVmaze rename plan locally…"); setActiveTask("Renaming episodes"); setActiveJob({ id: "", operation: "rename", status: "running", startedAt: new Date().toISOString() });
+    try { const headers = { "X-FixMyVid-Engine-Token": token }; const accepted = await engineFetch<{ jobId: string }>("/v1/rename/online-apply", { method: "POST", headers, body: JSON.stringify({ folder: selectedFolder, filePaths: advancedQueue.map((item) => item.filePath), seriesName: selectedTvmazeShow.name, provider: "TVmaze", providerShowId: selectedTvmazeShow.id }) }); for (let i = 0; i < 7200; i++) { await wait(1000); const job = await engineFetch<EngineJob>(`/v1/jobs/${accepted.jobId}`, { headers }); updateActiveJob(job, "Renaming episodes"); if (job.status === "completed") { const detail = "TVmaze rename complete. Refresh the library to see the new names."; setRenameMessage(detail); setRenamePreview(null); publishTaskNotice("success", "Rename complete", detail); return; } if (job.status === "cancelled") { const detail = "Rename cancelled. No further files were changed."; setRenameMessage(detail); publishTaskNotice("cancelled", "Rename cancelled", detail); return; } if (job.status === "failed") throw new Error(job.error || "TVmaze rename failed."); } throw new Error("TVmaze rename is still running locally."); }
+    catch (error) { const detail = error instanceof Error ? error.message : "TVmaze rename failed."; setRenameMessage(detail); publishTaskNotice("error", "Rename failed", detail); }
     finally { setIsBusy(false); }
   }
 
@@ -345,9 +418,11 @@ export default function Home() {
   const isPaired = Boolean(token); const engineAvailable = Boolean(health);
 
   return <main className="shell">
-    <nav className="topbar"><div className="brand"><span className="brand-mark">▶</span><span>FIX MY VID</span><small>LOCAL WEB</small></div><div className={`status-pill ${engineAvailable ? "online" : "offline"}`}><i />{engineAvailable ? "Local engine online" : "Engine unavailable"}</div></nav>
+    <nav className="topbar"><div className="brand"><span className="brand-mark">▶</span><span>FIX MY VID</span><small>LOCAL WEB · v0.1.4</small></div><div className={`status-pill ${engineAvailable ? "online" : "offline"}`}><i />{engineAvailable ? "Local engine online" : "Engine unavailable"}</div></nav>
+    {isPaired && <TaskActivity job={activeJob} task={activeTask} notice={taskNotice} onDismiss={() => setTaskNotice(null)} />}
+    {isPaired && <JobCentre jobs={recentJobs} onCancel={cancelJob} />}
     {!isPaired ? <PairingView engineAvailable={engineAvailable} code={code} isBusy={isBusy} message={message} onCode={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} onPair={pair} onCheck={() => void connect(token)} /> :
-      <Workspace health={health} folders={folders} profiles={profiles} selectedFolder={selectedFolder} selectedProfile={selectedProfile} includeSubfolders={includeSubfolders} items={visibleItems} selectedItem={selectedItem} filter={filter} stats={stats} message={message} jobState={jobState} isBusy={isBusy} conversionQueue={conversionQueue} conversionJob={conversionJob} conversionMessage={conversionMessage} advancedQueue={advancedQueue} trackOptions={trackOptions} advancedMessage={advancedMessage} subtitleBatch={subtitleBatch} renamePreview={renamePreview} renameMessage={renameMessage} seriesResults={seriesResults} hasTvmazePreview={Boolean(selectedTvmazeShow)} settings={settings} settingsMessage={settingsMessage} openSubtitleResults={openSubtitleResults} openSubtitleMessage={openSubtitleMessage} onSearchOpenSubtitles={searchOpenSubtitles} onDownloadOpenSubtitle={downloadOpenSubtitle} onSaveSettings={saveSettings} onFolder={setSelectedFolder} onProfile={setSelectedProfile} onIncludeSubfolders={setIncludeSubfolders} onFilter={setFilter} onAnalyze={() => void runAnalysis()} onSelect={setSelectedItem} onQueue={addToConversionQueue} onRemoveFromQueue={(filePath) => setConversionQueue((queue) => queue.filter((item) => item.filePath !== filePath))} onPreview={() => void previewConversions()} onCancelConversion={() => void cancelConversion()} onAddAdvanced={addToAdvancedQueue} onRemoveAdvanced={(filePath) => setAdvancedQueue((queue) => queue.filter((item) => item.filePath !== filePath))} onInspectTracks={() => void inspectTracks()} onApplyTracks={applyTracks} onApplyLanguageProfile={applyLanguageProfile} onEmbedSingleSrt={embedSingleSrt} onPreviewBatchSrt={previewBatchSrt} onEmbedBatchSrt={embedBatchSrt} onExtractSubtitles={extractSubtitles} onPreviewManualRename={previewManualRename} onApplyManualRename={applyManualRename} onSearchTvmaze={searchTvmaze} onPreviewTvmazeRename={previewTvmazeRename} onApplyTvmazeRename={applyTvmazeRename} onRefresh={() => { if (token) void loadWorkspace(token); }} />}
+      <Workspace health={health} folders={folders} profiles={profiles} selectedFolder={selectedFolder} selectedProfile={selectedProfile} includeSubfolders={includeSubfolders} resourceMode={resourceMode} lastOutputFolder={lastOutputFolder} items={visibleItems} selectedItem={selectedItem} filter={filter} stats={stats} message={message} jobState={jobState} isBusy={isBusy} conversionQueue={conversionQueue} conversionJob={conversionJob} conversionMessage={conversionMessage} advancedQueue={advancedQueue} trackOptions={trackOptions} advancedMessage={advancedMessage} subtitleBatch={subtitleBatch} renamePreview={renamePreview} renameMessage={renameMessage} seriesResults={seriesResults} hasTvmazePreview={Boolean(selectedTvmazeShow)} settings={settings} settingsMessage={settingsMessage} openSubtitleResults={openSubtitleResults} openSubtitleMessage={openSubtitleMessage} onSearchOpenSubtitles={searchOpenSubtitles} onDownloadOpenSubtitle={downloadOpenSubtitle} onSaveSettings={saveSettings} onFolder={setSelectedFolder} onProfile={setSelectedProfile} onIncludeSubfolders={setIncludeSubfolders} onResourceMode={setResourceMode} onOpenOutputFolder={() => void openOutputFolder()} onFilter={setFilter} onAnalyze={() => void runAnalysis()} onSelect={setSelectedItem} onQueue={addToConversionQueue} onRemoveFromQueue={(filePath) => setConversionQueue((queue) => queue.filter((item) => item.filePath !== filePath))} onPreview={() => void previewConversions()} onCancelConversion={() => void cancelConversion()} onAddAdvanced={addToAdvancedQueue} onRemoveAdvanced={(filePath) => setAdvancedQueue((queue) => queue.filter((item) => item.filePath !== filePath))} onInspectTracks={() => void inspectTracks()} onApplyTracks={applyTracks} onApplyLanguageProfile={applyLanguageProfile} onEmbedSingleSrt={embedSingleSrt} onPreviewBatchSrt={previewBatchSrt} onEmbedBatchSrt={embedBatchSrt} onExtractSubtitles={extractSubtitles} onPreviewManualRename={previewManualRename} onApplyManualRename={applyManualRename} onSearchTvmaze={searchTvmaze} onPreviewTvmazeRename={previewTvmazeRename} onApplyTvmazeRename={applyTvmazeRename} onRefresh={() => { if (token) void loadWorkspace(token); }} />}
     {conversionPreview && <ConversionPreviewDialog plans={conversionPreview} onClose={() => setConversionPreview(null)} onStart={() => void startConversions()} />}
   </main>;
 }
@@ -356,7 +431,25 @@ function PairingView({ engineAvailable, code, isBusy, message, onCode, onPair, o
   return <><section className="hero"><div className="eyebrow">LOCAL-FIRST MEDIA TOOLS</div><h1>Your videos stay exactly where they are.</h1><p>Connect this browser to Fix My Vid Local to inspect and prepare your media library without uploading a single video.</p></section><section className="flow" aria-label="Local engine pairing"><article className={`step ${engineAvailable ? "complete" : "active"}`}><div className="step-number">{engineAvailable ? "✓" : "1"}</div><div><span className="step-label">STEP 01</span><h2>Open Fix My Vid Local</h2><p>{message}</p></div><button className="subtle-button" onClick={onCheck} disabled={isBusy}>Check connection</button></article><article className={`step ${engineAvailable ? "active" : "disabled"}`}><div className="step-number">2</div><div className="step-content"><span className="step-label">STEP 02</span><h2>Pair this browser</h2><p>Enter the one-time code shown by the local launcher. You will not need it again while that launcher stays open.</p><form className="pair-form" onSubmit={onPair}><input aria-label="Six digit pairing code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} disabled={!engineAvailable || isBusy} onChange={(event) => onCode(event.target.value)} /><button className="primary-button" type="submit" disabled={!engineAvailable || code.length !== 6 || isBusy}>{isBusy ? "Pairing…" : "Pair browser"}</button></form></div></article></section><PrivacyCard /></>;
 }
 
-function Workspace(props: { health: EngineHealth | null; folders: string[]; profiles: Profile[]; selectedFolder: string; selectedProfile: string; includeSubfolders: boolean; items: MediaItem[]; selectedItem: MediaItem | null; filter: "all" | "compatible" | "attention" | "error"; stats: Record<"all" | "compatible" | "attention" | "error", number>; message: string; jobState: "idle" | "running" | "failed"; isBusy: boolean; conversionQueue: MediaItem[]; conversionJob: EngineJob | null; conversionMessage: string; advancedQueue: MediaItem[]; trackOptions: TrackOption[] | null; advancedMessage: string; subtitleBatch: { uploadId: string; matches: SubtitleMatch[] } | null; renamePreview: RenameEntry[] | null; renameMessage: string; seriesResults: SeriesResult[]; hasTvmazePreview: boolean; settings: LocalSettings | null; settingsMessage: string; openSubtitleResults: OpenSubtitle[]; openSubtitleMessage: string; onSearchOpenSubtitles: (item: MediaItem, language: string) => void; onDownloadOpenSubtitle: (item: MediaItem, subtitle: OpenSubtitle) => void; onSaveSettings: (settings: { ffmpegPath: string; ffprobePath: string; postConversionValidation: boolean; openSubtitlesApiKey: string; clearOpenSubtitlesApiKey: boolean }) => void; onApplyTvmazeRename: () => void; onPreviewManualRename: (seriesName: string, renameFormat: string) => void; onApplyManualRename: (seriesName: string, renameFormat: string) => void; onSearchTvmaze: (seriesName: string) => void; onPreviewTvmazeRename: (seriesName: string, showId: string) => void; onFolder: (value: string) => void; onProfile: (value: string) => void; onIncludeSubfolders: (value: boolean) => void; onFilter: (value: "all" | "compatible" | "attention" | "error") => void; onAnalyze: () => void; onSelect: (item: MediaItem) => void; onQueue: (item: MediaItem) => void; onRemoveFromQueue: (filePath: string) => void; onPreview: () => void; onCancelConversion: () => void; onAddAdvanced: (item: MediaItem) => void; onRemoveAdvanced: (filePath: string) => void; onInspectTracks: () => void; onApplyTracks: (video: number[], audio: number[], subtitles: number[], convertAudio: boolean, convertVideo: boolean) => void; onApplyLanguageProfile: (settings: LanguageProfileSettings) => void; onEmbedSingleSrt: (file: File, language: string, replace: boolean) => void; onPreviewBatchSrt: (files: File[]) => void; onEmbedBatchSrt: (language: string, replace: boolean) => void; onExtractSubtitles: (positions: number[], convertToSrt: boolean) => void; onRefresh: () => void }) {
+function TaskActivity({ job, task, notice, onDismiss }: { job: EngineJob | null; task: string; notice: TaskNotice | null; onDismiss: () => void }) {
+  const running = job?.status === "running";
+  const progress = progressFraction(job);
+  const timing = taskTiming(job);
+  return <>{(running || notice) && <section className={`task-activity ${running ? "running" : ""}`} aria-live="polite">
+    {running && <><div className="task-activity-copy"><span className="step-label">LOCAL TASK</span><strong>{task || "Working locally"}</strong><span>{job?.progress?.path ? job.progress.path.split(/[\\/]/).pop() : "Preparing the local engine…"}</span></div><div className="task-activity-meta">{progress !== null ? <><b>{Math.floor(progress * 100)}%</b><span>{job?.progress?.index}/{job?.progress?.total} files</span></> : <span>Working…</span>}<span>Elapsed {elapsedLabel(timing.elapsed)}</span>{timing.eta !== null && <span>ETA {elapsedLabel(timing.eta)}</span>}</div><div className="task-progress"><i className={progress === null ? "indeterminate" : ""} style={progress === null ? undefined : { width: `${Math.max(3, progress * 100)}%` }} /></div></>}
+    {notice && <div className={`task-notice ${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}><div><strong>{notice.title}</strong><span>{notice.body}</span></div><button className="close-button" aria-label="Dismiss notification" onClick={onDismiss}>×</button></div>}
+  </section>}</>;
+}
+
+function JobCentre({ jobs, onCancel }: { jobs: EngineJob[]; onCancel: (job: EngineJob) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const active = jobs.filter((job) => job.status === "queued" || job.status === "running");
+  const copyError = async (job: EngineJob) => { if (job.error) await navigator.clipboard?.writeText(job.error); };
+  if (!jobs.length) return null;
+  return <section className="job-centre"><button className="job-centre-header" onClick={() => setExpanded((value) => !value)}><span><b>Job centre</b><small>{active.length ? `${active.length} active` : "Recent local tasks"}</small></span><span>{expanded ? "Hide" : "Show"}</span></button>{expanded && <div className="job-list">{jobs.slice(0, 8).map((job) => <article key={job.id}><div><strong>{job.operation === "convert" ? "Conversion" : job.operation === "analyze" ? "Analysis" : job.operation === "rename" ? "Episode rename" : "Media action"}</strong><span className={`job-status ${job.status}`}>{job.status}</span>{job.error && <small>{job.error}</small>}</div><div className="job-actions">{(job.status === "queued" || job.status === "running") && <button className="subtle-button" onClick={() => onCancel(job)}>Cancel</button>}{job.error && <button className="subtle-button" onClick={() => void copyError(job)}>Copy error</button>}</div></article>)}</div>}</section>;
+}
+
+function Workspace(props: Record<string, any> & { health: EngineHealth | null; folders: string[]; profiles: Profile[]; items: MediaItem[]; conversionQueue: MediaItem[]; advancedQueue: MediaItem[]; selectedItem: MediaItem | null; trackOptions: TrackOption[] | null; seriesResults: SeriesResult[]; onRemoveFromQueue: (filePath: string) => void; onRemoveAdvanced: (filePath: string) => void; onResourceMode: (mode: ResourceMode) => void }) {
   const ready = Boolean(props.selectedFolder && props.selectedProfile && props.health?.ffprobeReady);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("library");
   const navigation: Array<{ id: WorkspaceView; label: string; count?: number }> = [
@@ -368,15 +461,17 @@ function Workspace(props: { health: EngineHealth | null; folders: string[]; prof
     { id: "settings", label: "Settings" },
   ];
   return <>
-    <section className="workspace-heading"><div><div className="eyebrow">LOCAL ANALYSIS WORKSPACE</div><h1>Understand your library at a glance.</h1><p>{props.message}</p></div><button className="subtle-button" onClick={props.onRefresh} disabled={props.isBusy}>Refresh libraries</button></section>
+    <section className="workspace-heading"><div><div className="eyebrow">LOCAL MEDIA WORKSPACE</div><h1>Analyse and prepare your library.</h1><p>{props.message}</p></div><button className="subtle-button" onClick={props.onRefresh} disabled={props.isBusy}>Refresh libraries</button></section>
     <nav className="workspace-nav" aria-label="Workspace sections">{navigation.map((item) => <button key={item.id} className={workspaceView === item.id ? "active" : ""} onClick={() => setWorkspaceView(item.id)}>{item.label}{item.count ? <span>{item.count}</span> : null}</button>)}</nav>
     <div className={`workspace-body view-${workspaceView}`}>
     {(!props.health?.ffprobeReady || !props.health?.ffmpegReady) && <ToolSetupPanel key={`${props.settings?.ffmpegPath ?? ""}|${props.settings?.ffprobePath ?? ""}`} settings={props.settings} busy={props.isBusy} onSave={props.onSaveSettings} />}
     <section className="control-panel"><label>Granted library<select value={props.selectedFolder} onChange={(event) => props.onFolder(event.target.value)} disabled={!props.folders.length}><option value="">{props.folders.length ? "Choose a library" : "No granted folders"}</option>{props.folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label><label>Playback profile<select value={props.selectedProfile} onChange={(event) => props.onProfile(event.target.value)} disabled={!props.profiles.length}>{props.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label><label className="check-label"><input type="checkbox" checked={props.includeSubfolders} onChange={(event) => props.onIncludeSubfolders(event.target.checked)} />Include subfolders</label><button className="primary-button analyze-button" onClick={props.onAnalyze} disabled={!ready || props.isBusy}>{props.jobState === "running" ? "Analysing locally…" : "Analyse library"}</button>{!props.health?.ffprobeReady && <div className="inline-warning">FFprobe is required before analysis can start.</div>}</section>
-    <ConversionQueue queue={props.conversionQueue} job={props.conversionJob} message={props.conversionMessage} busy={props.isBusy} ffmpegReady={Boolean(props.health?.ffmpegReady)} onRemove={props.onRemoveFromQueue} onPreview={props.onPreview} onCancel={props.onCancelConversion} />
+    <ConversionQueue queue={props.conversionQueue} job={props.conversionJob} message={props.conversionMessage} busy={props.isBusy} ffmpegReady={Boolean(props.health?.ffmpegReady)} resourceMode={props.resourceMode} lastOutputFolder={props.lastOutputFolder} onResourceMode={props.onResourceMode} onOpenOutputFolder={props.onOpenOutputFolder} onRemove={props.onRemoveFromQueue} onPreview={props.onPreview} onCancel={props.onCancelConversion} />
     <AdvancedActions key={props.trackOptions?.map((track) => `${track.type}-${track.position}`).join("|") ?? "no-tracks"} queue={props.advancedQueue} trackOptions={props.trackOptions} message={props.advancedMessage} busy={props.isBusy} ffmpegReady={Boolean(props.health?.ffmpegReady)} onRemove={props.onRemoveAdvanced} onInspectTracks={props.onInspectTracks} onApplyTracks={props.onApplyTracks} onApplyLanguageProfile={props.onApplyLanguageProfile} />
     <SubtitleActions key={props.trackOptions?.filter((track) => track.type === "subtitle").map((track) => track.position).join("|") ?? "no-subtitles"} queue={props.advancedQueue} trackOptions={props.trackOptions} batch={props.subtitleBatch} busy={props.isBusy} ffmpegReady={Boolean(props.health?.ffmpegReady)} onEmbedSingle={props.onEmbedSingleSrt} onPreviewBatch={props.onPreviewBatchSrt} onEmbedBatch={props.onEmbedBatchSrt} onExtract={props.onExtractSubtitles} />
-    <SettingsPanel key={String(props.settings?.postConversionValidation ?? false)} settings={props.settings} message={props.settingsMessage} busy={props.isBusy} onSave={props.onSaveSettings} />\n    <OpenSubtitlesPanel item={props.selectedItem} results={props.openSubtitleResults} message={props.openSubtitleMessage} busy={props.isBusy} hasApiKey={Boolean(props.settings?.hasOpenSubtitlesApiKey)} onSearch={props.onSearchOpenSubtitles} onDownload={props.onDownloadOpenSubtitle} />\n    <RenameActions queue={props.advancedQueue} preview={props.renamePreview} message={props.renameMessage} seriesResults={props.seriesResults} busy={props.isBusy} onPreviewManual={props.onPreviewManualRename} onApplyManual={props.onApplyManualRename} onSearchTvmaze={props.onSearchTvmaze} onPreviewTvmaze={props.onPreviewTvmazeRename} hasTvmazePreview={props.hasTvmazePreview} onApplyTvmaze={props.onApplyTvmazeRename} />
+    <SettingsPanel key={String(props.settings?.postConversionValidation ?? false)} settings={props.settings} message={props.settingsMessage} busy={props.isBusy} onSave={props.onSaveSettings} />
+    <OpenSubtitlesPanel item={props.selectedItem} results={props.openSubtitleResults} message={props.openSubtitleMessage} busy={props.isBusy} hasApiKey={Boolean(props.settings?.hasOpenSubtitlesApiKey)} onSearch={props.onSearchOpenSubtitles} onDownload={props.onDownloadOpenSubtitle} />
+    <RenameActions queue={props.advancedQueue} preview={props.renamePreview} message={props.renameMessage} seriesResults={props.seriesResults} busy={props.isBusy} onPreviewManual={props.onPreviewManualRename} onApplyManual={props.onApplyManualRename} onSearchTvmaze={props.onSearchTvmaze} onPreviewTvmaze={props.onPreviewTvmazeRename} hasTvmazePreview={props.hasTvmazePreview} onApplyTvmaze={props.onApplyTvmazeRename} />
     <section className="stat-grid">{(["all", "compatible", "attention", "error"] as const).map((key) => <button key={key} className={`stat ${key} ${props.filter === key ? "selected" : ""}`} onClick={() => props.onFilter(key)}><span>{key === "all" ? "FILES" : key === "attention" ? "NEEDS ATTENTION" : key.toUpperCase()}</span><strong>{props.stats[key]}</strong></button>)}</section>
     <section className="results-layout"><div className="results-card"><div className="section-title"><div><span className="step-label">COMPATIBILITY RESULTS</span><h2>{props.items.length ? `${props.items.length} visible file${props.items.length === 1 ? "" : "s"}` : "No analysis results yet"}</h2></div>{props.jobState === "running" && <div className="scan-indicator"><i />Scanning</div>}</div>{props.items.length ? <div className="result-table" role="table"><div className="result-row header" role="row"><span>File</span><span>Video</span><span>Audio / subtitles</span><span>Status</span></div>{props.items.map((item) => <button key={item.filePath} className={`result-row ${props.selectedItem?.filePath === item.filePath ? "active" : ""}`} onClick={() => props.onSelect(item)}><span className="file-cell"><strong>{item.relativePath || item.fileName}</strong><small>{item.resolution || "Unknown resolution"} · {durationLabel(item.durationSeconds)} · {item.sizeGB ? `${item.sizeGB} GB` : "—"}</small></span><span>{item.videoCodec || "Unknown"}</span><span>{[item.audioCodecs, item.subtitleCodecs].filter(Boolean).join(" · ") || "—"}</span><span><b className={`status-tag ${categoryFor(item)}`}>{statusLabel(item)}</b></span></button>)}</div> : <div className="empty-results">{props.jobState === "running" ? "The local engine is reading your media metadata. This may take a moment for large libraries." : "Choose a granted library and run an analysis. Nothing is uploaded or modified."}</div>}</div><DetailPanel item={props.selectedItem} queued={props.conversionQueue.some((queued) => queued.filePath === props.selectedItem?.filePath)} advancedQueued={props.advancedQueue.some((queued) => queued.filePath === props.selectedItem?.filePath)} onQueue={props.onQueue} onAddAdvanced={props.onAddAdvanced} /></section>
     <PrivacyCard />
@@ -384,7 +479,7 @@ function Workspace(props: { health: EngineHealth | null; folders: string[]; prof
   </>;
 }
 
-function DetailPanel({ item, queued, advancedQueued, onQueue, onAddAdvanced }: { item: MediaItem | null; queued: boolean; advancedQueued: boolean; onQueue: (item: MediaItem) => void; onAddAdvanced: (item: MediaItem) => void }) { if (!item) return <aside className="detail-card empty-detail"><span className="step-label">SELECTED FILE</span><h2>Pick a result</h2><p>Select any row to inspect codecs, compatibility notes and the recommended action.</p></aside>; const reasons = reasonsFor(item); const canConvert = Boolean(item.selectedConversionType && item.selectedConversionType !== "NONE"); return <aside className="detail-card"><span className="step-label">SELECTED FILE</span><h2>{item.fileName}</h2><div className="detail-status"><b className={`status-tag ${categoryFor(item)}`}>{statusLabel(item)}</b><span>{item.status}</span></div><dl><div><dt>Container</dt><dd>{item.container || item.extension || "—"}</dd></div><div><dt>Video</dt><dd>{item.videoCodec || "—"} {item.resolution ? `· ${item.resolution}` : ""}</dd></div><div><dt>Audio</dt><dd>{item.audioCodecs || "—"}</dd></div><div><dt>Subtitles</dt><dd>{item.subtitleCodecs || "None"}</dd></div></dl><h3>Recommended action</h3><p className="action-copy">{item.action || "No action recommended."}</p>{canConvert && <button className="queue-button" onClick={() => onQueue(item)} disabled={queued}>{queued ? "Added to conversion queue" : "Add to conversion preview"}</button>}<button className="queue-button secondary-queue" onClick={() => onAddAdvanced(item)} disabled={advancedQueued}>{advancedQueued ? "Added to advanced selection" : "Add to advanced actions"}</button>{reasons.length > 0 && <><h3>Review notes</h3><ul className="reason-list">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></>}</aside>; }
+function DetailPanel({ item, queued, advancedQueued, onQueue, onAddAdvanced }: { item: MediaItem | null; queued: boolean; advancedQueued: boolean; onQueue: (item: MediaItem) => void; onAddAdvanced: (item: MediaItem) => void }) { if (!item) return <aside className="detail-card empty-detail"><span className="step-label">SELECTED FILE</span><h2>Pick a result</h2><p>Select any row to inspect codecs, compatibility notes and the recommended action.</p></aside>; const reasons = reasonsFor(item); const canConvert = Boolean(item.selectedConversionType && item.selectedConversionType !== "NONE"); const videoDetails = [item.videoProfile, item.pixelFormat, item.hdr10 ? "HDR10" : "", item.dolbyVision ? "Dolby Vision" : ""].filter(Boolean).join(" · "); return <aside className="detail-card"><span className="step-label">SELECTED FILE</span><h2>{item.fileName}</h2><div className="detail-status"><b className={`status-tag ${categoryFor(item)}`}>{statusLabel(item)}</b><span>{item.status}</span></div><dl><div><dt>Container</dt><dd>{item.container || item.extension || "—"}</dd></div><div><dt>Video</dt><dd>{item.videoCodec || "—"} {item.resolution ? `· ${item.resolution}` : ""}{videoDetails ? <><br /><small>{videoDetails}</small></> : null}</dd></div><div><dt>Audio</dt><dd>{item.audioCodecs || "—"}</dd></div><div><dt>Subtitles</dt><dd>{item.subtitleCodecs || "None"}</dd></div></dl><h3>Recommended action</h3><p className="action-copy">{item.action || "No action recommended."}</p>{canConvert && <button className="queue-button" onClick={() => onQueue(item)} disabled={queued}>{queued ? "Added to conversion queue" : "Add to conversion preview"}</button>}<button className="queue-button secondary-queue" onClick={() => onAddAdvanced(item)} disabled={advancedQueued}>{advancedQueued ? "Added to advanced selection" : "Add to advanced actions"}</button>{reasons.length > 0 && <><h3>Review notes</h3><ul className="reason-list">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></>}</aside>; }
 
 function OpenSubtitlesPanel({ item, results, message, busy, hasApiKey, onSearch, onDownload }: { item: MediaItem | null; results: OpenSubtitle[]; message: string; busy: boolean; hasApiKey: boolean; onSearch: (item: MediaItem, language: string) => void; onDownload: (item: MediaItem, subtitle: OpenSubtitle) => void }) { const [language, setLanguage] = useState("eng"); return <section className="opensubs-panel"><div><span className="step-label">OPENSUBTITLES</span><h2>Find an SRT for the selected file</h2><p>{message || (hasApiKey ? "Search uses your personal key through the local engine." : "Add your personal OpenSubtitles API key in Local Settings first.")}</p></div><div className="opensubs-controls"><select value={language} onChange={(event) => setLanguage(event.target.value)}><option value="eng">English</option><option value="spa">Spanish</option></select><button className="subtle-button" disabled={!item || !hasApiKey || busy} onClick={() => item && onSearch(item, language)}>Search selected file</button></div>{results.length > 0 && <div className="opensubs-results">{results.map((subtitle) => <article key={subtitle.fileId}><strong>{subtitle.release || subtitle.fileName}</strong><span>{subtitle.hashMatch ? "Hash match" : subtitle.matchMode} · {subtitle.downloads} downloads · {subtitle.rating}</span><button className="primary-button" disabled={!item || busy} onClick={() => item && onDownload(item, subtitle)}>Download SRT locally</button></article>)}</div>}</section>; }
 
@@ -394,7 +489,20 @@ function ToolSetupPanel({ settings, busy, onSave }: { settings: LocalSettings | 
   return <section className="tool-setup"><div><span className="step-label">ONE-TIME LOCAL SETUP</span><h2>Enable local media tools</h2><p>Fix My Vid needs the free FFmpeg tools on this computer: FFprobe reads media details and FFmpeg creates safe new outputs. Nothing is uploaded or installed automatically.</p></div><ol><li><a href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">Download FFmpeg from its official site</a> or use the installation method you trust.</li><li>Paste the full paths to <code>ffmpeg.exe</code> and <code>ffprobe.exe</code> below. They usually live in the same <code>bin</code> folder.</li><li>Save once. The paired local engine checks the paths immediately.</li></ol><div className="tool-paths"><label>FFmpeg executable<input value={ffmpegPath} onChange={(event) => setFfmpegPath(event.target.value)} placeholder="C:\\Tools\\ffmpeg\\bin\\ffmpeg.exe" /></label><label>FFprobe executable<input value={ffprobePath} onChange={(event) => setFfprobePath(event.target.value)} placeholder="C:\\Tools\\ffmpeg\\bin\\ffprobe.exe" /></label><button className="primary-button" disabled={busy || !ffmpegPath.trim() || !ffprobePath.trim()} onClick={save}>{busy ? "Checking…" : "Save and check tools"}</button></div><p className="tool-note">If you installed FFmpeg with WinGet, Fix My Vid normally detects it automatically. These paths are saved only for your Windows user.</p></section>;
 }
 
-function SettingsPanel({ settings, message, busy, onSave }: { settings: LocalSettings | null; message: string; busy: boolean; onSave: (settings: { ffmpegPath: string; ffprobePath: string; postConversionValidation: boolean; openSubtitlesApiKey: string; clearOpenSubtitlesApiKey: boolean }) => void }) { const [key, setKey] = useState(""); const [validation, setValidation] = useState(settings?.postConversionValidation ?? false); const payload = (clear = false) => ({ ffmpegPath: settings?.ffmpegPath ?? "", ffprobePath: settings?.ffprobePath ?? "", postConversionValidation: validation, openSubtitlesApiKey: clear ? "" : key, clearOpenSubtitlesApiKey: clear }); return <section className="settings-panel"><div><span className="step-label">LOCAL SETTINGS</span><h2>Diagnostics & credentials</h2><p>{message || "Settings are stored locally by the paired engine. API keys never return to the browser."}</p></div><div className="settings-grid"><div><strong>FFmpeg</strong><span>{settings?.ffmpegDetected || "Checking local engine…"}</span></div><div><strong>FFprobe</strong><span>{settings?.ffprobeDetected || "Checking local engine…"}</span></div><label><input type="checkbox" checked={validation} onChange={(event) => setValidation(event.target.checked)} />Validate outputs with FFprobe after conversion</label><label>OpenSubtitles API key<input type="password" placeholder={settings?.hasOpenSubtitlesApiKey ? "A key is stored locally" : "Paste your personal key"} value={key} onChange={(event) => setKey(event.target.value)} /></label><div className="settings-buttons"><button className="primary-button" disabled={busy} onClick={() => onSave(payload())}>Save local settings</button><button className="subtle-button" disabled={busy || !settings?.hasOpenSubtitlesApiKey} onClick={() => { setKey(""); onSave(payload(true)); }}>Remove stored key</button></div></div></section>; }
+function SettingsPanel({ settings, message, busy, onSave }: { settings: LocalSettings | null; message: string; busy: boolean; onSave: (settings: { ffmpegPath: string; ffprobePath: string; postConversionValidation: boolean; openSubtitlesApiKey: string; clearOpenSubtitlesApiKey: boolean }) => void }) {
+  const [key, setKey] = useState(""); const [validation, setValidation] = useState(settings?.postConversionValidation ?? false);
+  const [browserNotifications, setBrowserNotifications] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("fixmyvid.browser-notifications") === "true");
+  const [completionSound, setCompletionSound] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("fixmyvid.completion-sound") === "true");
+  const payload = (clear = false) => ({ ffmpegPath: settings?.ffmpegPath ?? "", ffprobePath: settings?.ffprobePath ?? "", postConversionValidation: validation, openSubtitlesApiKey: clear ? "" : key, clearOpenSubtitlesApiKey: clear });
+  const setNotifications = async (enabled: boolean) => { if (enabled && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); const allowed = enabled && "Notification" in window && Notification.permission === "granted"; window.localStorage.setItem("fixmyvid.browser-notifications", String(allowed)); setBrowserNotifications(allowed); };
+  const setSound = (enabled: boolean) => { window.localStorage.setItem("fixmyvid.completion-sound", String(enabled)); setCompletionSound(enabled); if (enabled) playCompletionTone(); };
+  return <section className="settings-panel"><div><span className="step-label">LOCAL SETTINGS</span><h2>Local tools, safety & notifications</h2><p>{message || "Everything here stays on this device. Credentials are stored by the paired local engine and never returned to the browser."}</p></div><div className="settings-grid">
+    <article className="settings-status"><strong>FFmpeg</strong><span>{settings?.ffmpegDetected || "Checking local engine…"}</span></article><article className="settings-status"><strong>FFprobe</strong><span>{settings?.ffprobeDetected || "Checking local engine…"}</span></article>
+    <article className="settings-card"><div><strong>Output verification</strong><span>Run an extra FFprobe stream check after each conversion.</span></div><label className="toggle"><input type="checkbox" checked={validation} onChange={(event) => setValidation(event.target.checked)} /><i /></label></article>
+    <article className="settings-card"><div><strong>Browser notifications</strong><span>Show a desktop notification only after you explicitly allow it.</span></div><label className="toggle"><input type="checkbox" checked={browserNotifications} onChange={(event) => void setNotifications(event.target.checked)} /><i /></label></article>
+    <article className="settings-card"><div><strong>Completion sound</strong><span>Play a short local tone when a task ends.</span></div><label className="toggle"><input type="checkbox" checked={completionSound} onChange={(event) => setSound(event.target.checked)} /><i /></label></article>
+    <label className="settings-key">OpenSubtitles API key<input type="password" placeholder={settings?.hasOpenSubtitlesApiKey ? "A key is stored locally" : "Paste your personal key"} value={key} onChange={(event) => setKey(event.target.value)} /></label><div className="settings-buttons"><button className="primary-button" disabled={busy} onClick={() => onSave(payload())}>Save engine settings</button><button className="subtle-button" disabled={busy || !settings?.hasOpenSubtitlesApiKey} onClick={() => { setKey(""); onSave(payload(true)); }}>Remove stored key</button></div></div></section>;
+}
 
 function RenameActions({ queue, preview, message, seriesResults, busy, onPreviewManual, onApplyManual, onSearchTvmaze, onPreviewTvmaze, hasTvmazePreview, onApplyTvmaze }: { queue: MediaItem[]; preview: RenameEntry[] | null; message: string; seriesResults: SeriesResult[]; busy: boolean; onPreviewManual: (seriesName: string, format: string) => void; onApplyManual: (seriesName: string, format: string) => void; onSearchTvmaze: (seriesName: string) => void; onPreviewTvmaze: (seriesName: string, showId: string) => void; hasTvmazePreview: boolean; onApplyTvmaze: () => void }) { const [seriesName, setSeriesName] = useState(""); const [format, setFormat] = useState("NumberAndFileTitle"); return <section className="rename-actions"><div><span className="step-label">EPISODE RENAME</span><h2>Preview names before changing them</h2><p>{message || "Use the advanced selection to build a local, collision-safe rename plan."}</p></div><div className="rename-controls"><label>Series name<input value={seriesName} placeholder="Series name" onChange={(event) => setSeriesName(event.target.value)} /></label><label>Format<select value={format} onChange={(event) => setFormat(event.target.value)}><option value="NumberAndFileTitle">Series - S01E01 - episode title</option><option value="NumberOnly">Series - S01E01</option><option value="FileTitleOnly">Series - episode title</option></select></label><button className="subtle-button" disabled={!queue.length || !seriesName.trim() || busy} onClick={() => onPreviewManual(seriesName, format)}>Preview manual rename</button><button className="subtle-button" disabled={!seriesName.trim() || busy} onClick={() => onSearchTvmaze(seriesName)}>Search TVmaze</button></div>{seriesResults.length > 0 && <div className="series-results">{seriesResults.map((show) => <button key={show.id} onClick={() => onPreviewTvmaze(show.name || seriesName, show.id)}><strong>{show.name}</strong><span>{[show.year, show.country].filter(Boolean).join(" · ") || "TVmaze"}</span></button>)}</div>}{preview && <div className="rename-preview">{preview.map((entry) => <div key={entry.sourcePath}><span>{entry.sourceName}</span><b>{entry.targetName || entry.status}</b></div>)}</div>}<button className="primary-button" disabled={!preview?.some((entry) => entry.status === "Ready") || !seriesName.trim() || busy} onClick={() => onApplyManual(seriesName, format)}>Apply reviewed manual rename</button>{hasTvmazePreview && <button className="primary-button" disabled={!preview?.some((entry) => entry.status === "Ready") || busy} onClick={onApplyTvmaze}>Apply reviewed TVmaze rename</button>}</section>; }
 
@@ -417,7 +525,10 @@ function AdvancedActions({ queue, trackOptions, message, busy, ffmpegReady, onRe
   return <section className="advanced-actions"><div className="advanced-heading"><div><span className="step-label">ADVANCED LOCAL ACTIONS</span><h2>{queue.length ? `${queue.length} file${queue.length === 1 ? "" : "s"} selected` : "Build an advanced selection"}</h2><p>{message || "Add a result from the selected-file panel to retain tracks or apply an audio/subtitle language profile."}</p></div>{queue.length > 0 && <button className="subtle-button" onClick={onInspectTracks} disabled={busy || !ffmpegReady}>{busy ? "Working…" : "Inspect media tracks"}</button>}</div>{queue.length > 0 && <div className="queue-files">{queue.map((item) => <div key={item.filePath}><span>{item.relativePath || item.fileName}</span><button aria-label={`Remove ${item.fileName} from advanced actions`} onClick={() => onRemove(item.filePath)}>×</button></div>)}</div>}{trackOptions && <div className="track-editor"><h3>Keep specific streams</h3><p>Track positions come from the first selected file and are validated for every selected file before FFmpeg runs.</p><div className="track-groups">{(["video", "audio", "subtitle"] as const).map((type) => <div key={type}><strong>{type === "subtitle" ? "Subtitles" : `${type[0].toUpperCase()}${type.slice(1)} tracks`}</strong>{tracksOf(type).length ? tracksOf(type).map((track) => <label key={`${track.type}-${track.position}`}><input type="checkbox" checked={Boolean(selectedTracks[`${track.type}-${track.position}`])} onChange={() => toggleTrack(track)} />{track.label}</label>) : <span className="muted-copy">None found</span>}</div>)}</div><div className="advanced-toggles"><label><input type="checkbox" checked={convertAudio} onChange={(event) => setConvertAudio(event.target.checked)} />Convert retained audio to AC-3</label><label><input type="checkbox" checked={convertVideo} onChange={(event) => setConvertVideo(event.target.checked)} />Convert retained video to H.264</label></div><button className="primary-button" disabled={!chosen("video").length || busy || !ffmpegReady} onClick={() => onApplyTracks(chosen("video"), chosen("audio"), chosen("subtitle"), convertAudio, convertVideo)}>Apply track selection locally</button></div>}<div className="language-editor"><h3>Batch audio & subtitle profile</h3><p>Every selected file is checked for the requested languages before non-destructive `_fixed` outputs are created.</p><div className="advanced-toggles"><label><input type="checkbox" checked={spanishAudio} onChange={(event) => setSpanishAudio(event.target.checked)} />Keep Spanish audio</label><label><input type="checkbox" checked={englishAudio} onChange={(event) => setEnglishAudio(event.target.checked)} />Keep English audio</label><label><input type="checkbox" checked={otherAudio} onChange={(event) => setOtherAudio(event.target.checked)} />Keep other audio</label><label><input type="checkbox" checked={bestAudio} onChange={(event) => setBestAudio(event.target.checked)} />Keep best track per language</label><label><input type="checkbox" checked={convertAudio} onChange={(event) => setConvertAudio(event.target.checked)} />Convert retained audio to AC-3</label></div><div className="subtitle-mode"><label><input type="radio" checked={subtitleMode === "remove"} onChange={() => setSubtitleMode("remove")} />Remove all subtitles</label><label><input type="radio" checked={subtitleMode === "all"} onChange={() => setSubtitleMode("all")} />Keep all subtitles</label><label><input type="radio" checked={subtitleMode === "selected"} onChange={() => setSubtitleMode("selected")} />Keep selected subtitle languages</label></div>{subtitleMode === "selected" && <div className="advanced-toggles"><label><input type="checkbox" checked={spanishSubs} onChange={(event) => setSpanishSubs(event.target.checked)} />Spanish subtitles</label><label><input type="checkbox" checked={englishSubs} onChange={(event) => setEnglishSubs(event.target.checked)} />English subtitles</label><label><input type="checkbox" checked={otherSubs} onChange={(event) => setOtherSubs(event.target.checked)} />Other subtitles</label></div>}<button className="primary-button" disabled={!queue.length || busy || !ffmpegReady || (!spanishAudio && !englishAudio && !otherAudio)} onClick={applyLanguage}>Apply language profile locally</button></div>{!ffmpegReady && <div className="inline-warning">FFmpeg must be available locally before advanced actions can run.</div>}</section>;
 }
 
-function ConversionQueue({ queue, job, message, busy, ffmpegReady, onRemove, onPreview, onCancel }: { queue: MediaItem[]; job: EngineJob | null; message: string; busy: boolean; ffmpegReady: boolean; onRemove: (filePath: string) => void; onPreview: () => void; onCancel: () => void }) { const running = job?.status === "running"; const progress = job?.progress; return <section className="conversion-queue"><div><span className="step-label">SAFE CONVERSION QUEUE</span><h2>{queue.length ? `${queue.length} file${queue.length === 1 ? "" : "s"} selected` : "No files queued"}</h2><p>{message || "Add files with a recommended action, then inspect the exact local FFmpeg plan before confirming."}</p>{running && <div className="conversion-progress"><div><span>{progress?.path || "Preparing conversion…"}</span><strong>{progress ? `${progress.index}/${progress.total} · ${progress.filePercent}%` : "Starting…"}</strong></div><div className="progress-track"><i style={{ width: `${progress?.filePercent ?? 4}%` }} /></div></div>}</div><div className="queue-actions">{running ? <button className="danger-button" onClick={onCancel}>Cancel queue</button> : <button className="primary-button" onClick={onPreview} disabled={!queue.length || busy || !ffmpegReady}>{busy ? "Preparing…" : "Review conversion"}</button>}</div>{queue.length > 0 && !running && <div className="queue-files">{queue.map((item) => <div key={item.filePath}><span>{item.relativePath || item.fileName}</span><button aria-label={`Remove ${item.fileName} from conversion queue`} onClick={() => onRemove(item.filePath)}>×</button></div>)}</div>}{!ffmpegReady && <div className="inline-warning">FFmpeg must be available locally before a conversion can run.</div>}</section>; }
+function ConversionQueue({ queue, job, message, busy, ffmpegReady, resourceMode, lastOutputFolder, onResourceMode, onOpenOutputFolder, onRemove, onPreview, onCancel }: { queue: MediaItem[]; job: EngineJob | null; message: string; busy: boolean; ffmpegReady: boolean; resourceMode: ResourceMode; lastOutputFolder: string; onResourceMode: (mode: ResourceMode) => void; onOpenOutputFolder: () => void; onRemove: (filePath: string) => void; onPreview: () => void; onCancel: () => void }) {
+  const running = job?.status === "running"; const progress = job?.progress;
+  return <section className="conversion-queue"><div><span className="step-label">SAFE CONVERSION QUEUE</span><h2>{queue.length ? `${queue.length} file${queue.length === 1 ? "" : "s"} selected` : "No files queued"}</h2><p>{message || "Add files with a recommended action, then inspect the exact local FFmpeg plan before confirming."}</p><div className="resource-control"><label>Impact on this PC<select value={resourceMode} disabled={running || busy} onChange={(event) => onResourceMode(event.target.value as ResourceMode)}><option value="low">Low impact · 1 thread</option><option value="balanced">Balanced · up to 4 threads</option><option value="fast">Fast · up to 8 threads</option></select></label><small>Long FFmpeg encodes run below normal Windows priority. The selected limit is saved for future sessions.</small></div>{running && <div className="conversion-progress"><div><span>{progress?.path || "Preparing conversion…"}</span><strong>{progress ? `${progress.index}/${progress.total} · ${progress.filePercent}%` : "Starting…"}</strong></div><div className="progress-track"><i style={{ width: `${progress?.filePercent ?? 4}%` }} /></div></div>}</div><div className="queue-actions">{running ? <button className="danger-button" onClick={onCancel}>Cancel queue</button> : <><button className="primary-button" onClick={onPreview} disabled={!queue.length || busy || !ffmpegReady}>{busy ? "Preparing…" : "Review conversion"}</button>{lastOutputFolder && <button className="subtle-button" onClick={onOpenOutputFolder}>Open output folder</button>}</>}</div>{queue.length > 0 && !running && <div className="queue-files">{queue.map((item) => <div key={item.filePath}><span>{item.relativePath || item.fileName}</span><button aria-label={`Remove ${item.fileName} from conversion queue`} onClick={() => onRemove(item.filePath)}>×</button></div>)}</div>}{!ffmpegReady && <div className="inline-warning">FFmpeg must be available locally before a conversion can run.</div>}</section>;
+}
 
 function ConversionPreviewDialog({ plans, onClose, onStart }: { plans: ConversionPlan[]; onClose: () => void; onStart: () => void }) { return <div className="modal-backdrop" role="presentation"><section className="conversion-modal" role="dialog" aria-modal="true" aria-label="Conversion preview"><div className="modal-header"><div><span className="step-label">CONVERSION PREVIEW</span><h2>Review before changing anything</h2><p>{plans.length} new `_fixed` output{plans.length === 1 ? "" : "s"} will be created next to the original files.</p></div><button className="close-button" onClick={onClose} aria-label="Close conversion preview">×</button></div><div className="plan-list">{plans.map((plan) => <article key={plan.outputPath}><strong>{plan.relativePath}</strong><span>Output: {plan.outputPath}</span><code>{plan.command}</code></article>)}</div><div className="modal-actions"><button className="subtle-button" onClick={onClose}>Back</button><button className="primary-button" onClick={onStart}>Convert locally</button></div></section></div>; }
 function PrivacyCard() { return <aside className="privacy-card"><span className="shield">✦</span><div><strong>Local by design</strong><p>Analysis and conversions run on your PC. The web interface receives only the data that your local engine permits for this session.</p></div><div className="privacy-points"><span>127.0.0.1 only</span><span>No video uploads</span><span>Safe _fixed outputs</span></div></aside>; }

@@ -1,12 +1,16 @@
 #define MyAppName "Fix My Vid"
-#define MyAppVersion "0.1.2-alpha"
+#define MyAppVersion "0.1.4-alpha"
 #define MyAppPublisher "Isaac Fabre"
 #define MyAppURL "https://github.com/fabre14/FixMyVid"
 #define MyAppExeName "FixMyVid.exe"
 #define MyLocalLauncherExeName "FixMyVid.LocalLauncher.exe"
 
 #ifdef LocalOnly
-  #define MyOutputSuffix "-local"
+  #ifdef FrameworkDependent
+    #define MyOutputSuffix "-framework-dependent-local"
+  #else
+    #define MyOutputSuffix "-local"
+  #endif
 #elif defined FrameworkDependent
   #define MyOutputSuffix "-framework-dependent"
 #else
@@ -58,7 +62,9 @@ Name: "desktop"; Description: "Fix My Vid Desktop application (optional)"; Types
 [Files]
 #ifdef FrameworkDependent
 Source: "..\FixMyVid.LocalLauncher\bin\Release\net8.0-windows\*"; DestDir: "{app}\Local"; Components: local; Excludes: "*.pdb,win-x64\*,LocalEngine\win-x64\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef LocalOnly
 Source: "..\bin\Release\net8.0-windows\*"; DestDir: "{app}\Desktop"; Components: desktop; Excludes: "*.pdb,win-x64\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "..\docs\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\LICENSES"; Components: local; Flags: ignoreversion
 #else
 Source: "staging\Local\*"; DestDir: "{app}\Local"; Components: local; Flags: ignoreversion recursesubdirs createallsubdirs

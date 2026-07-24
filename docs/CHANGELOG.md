@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **v0.1.4-alpha — Reliability & control:** conversion preflight now checks FFmpeg availability, file accessibility and conservative free-space requirements before a job starts. Outputs are encoded to a unique same-folder temporary file and are moved to their final `_fixed` name only after a usable result exists; failed or cancelled temporary files are removed.
+- Added a local resource selector with persisted Low, Balanced and Fast thread limits. Long encodes remain below normal Windows priority, while users can deliberately choose lower impact or faster conversion for their PC.
+- Added HDR10/Dolby Vision conversion protection: automatic H.264 conversion stops before execution when tone mapping would be required, avoiding incorrect HDR-to-SDR colour output. Detailed FFmpeg diagnostics can be copied from the new Job centre.
+- Added the browser Job centre with recent status, active-task cancellation and error copying. The selected library, profile, subfolder setting and resource mode now persist locally between browser sessions; completed conversions offer an output-folder shortcut.
+- Fixed the framework-dependent Local-only installer path so both the Local and Complete lightweight builds can be generated and tested independently.
+- Added a compact local-task activity strip to the browser dashboard. Analysis, conversion, advanced media actions and episode rename jobs now show their current state, elapsed time, determinate per-file progress when the engine provides it, and a rolling ETA for conversions. Polling is limited to once per second and state updates are scheduled as non-urgent UI work to keep the browser responsive during long encodes.
+- Added in-window completion, cancellation and error notices. Browser notifications and a short completion sound are opt-in controls in the redesigned Local Settings panel; neither is enabled without the user explicitly selecting it.
+- Hardened FFmpeg failures: stderr diagnostics now reach the local job error, a zero-byte or missing `_fixed` output is removed and reported as a failure, and FFmpeg encoding is started below normal Windows priority so the browser and desktop retain CPU time during long H.264 conversions.
+- Removed accidental literal `\\n` text from the dashboard, reduced the workspace header to a practical action-focused message, and added the dashboard build number.
 - Fixed the Local web analysis response contract: legacy bridge results are now normalized to camelCase at the Engine boundary, so completed analyses populate the browser library instead of appearing as an empty result set.
 - Reworked the Local dashboard into clear Library, Convert, Media tools, Subtitles, Rename and Settings workspaces. The navigation keeps unrelated tools out of view until they are selected, while queue counts remain visible.
 - Fixed Alpha Local startup: the Launcher now starts the private loopback Engine as a short-lived child process instead of invoking it on the WPF UI thread. This keeps the pairing window responsive while preserving the same on-demand, no-service lifecycle.

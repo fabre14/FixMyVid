@@ -11,18 +11,27 @@ public sealed class LegacyBridge
 
     public LegacyBridge(ILogger<LegacyBridge> logger, EngineOptions options) { _logger = logger; _options = options; }
 
-    public async Task<JsonElement> AnalyzeAsync(AnalyzeRequest request, CancellationToken cancellationToken)
+    public async Task<JsonElement> AnalyzeAsync(AnalyzeRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Folder) || !Directory.Exists(request.Folder))
         {
             throw new InvalidOperationException("The requested analysis folder does not exist.");
         }
 
-        var arguments = new List<string> { "-BridgeAnalyze", "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId };
-        if (!request.IncludeSubfolders) arguments.Add("-NoSubfolders");
-        var result = await RunBridgeAsync(arguments, cancellationToken);
-        _logger.LogInformation("Local analysis completed for {Folder}", request.Folder);
-        return result;
+        var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-analysis-progress-{Guid.NewGuid():N}.json");
+        var cancelPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-analysis-cancel-{Guid.NewGuid():N}.signal");
+        try
+        {
+            var arguments = new List<string> { "-BridgeAnalyze", "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId, "-BridgeProgressPath", progressPath, "-BridgeCancelSignalPath", cancelPath };
+            if (!request.IncludeSubfolders) arguments.Add("-NoSubfolders");
+            var result = await RunBridgeAsync(arguments, cancellationToken, () => ReadProgress(progressPath, reportProgress), () => File.WriteAllText(cancelPath, "cancel"));
+            _logger.LogInformation("Local analysis completed for {Folder}", request.Folder);
+            return result;
+        }
+        finally
+        {
+            TryDelete(progressPath); TryDelete(cancelPath);
+        }
     }
 
     public Task<JsonElement> PreviewConversionsAsync(ConversionRequest request, CancellationToken cancellationToken)
@@ -152,6 +161,8 @@ public sealed class LegacyBridge
         var arguments = new List<string> { mode, "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId, "-BridgeFilePath" };
         arguments.AddRange(request.FilePaths.Select(Path.GetFullPath));
         if (!string.IsNullOrWhiteSpace(request.ConversionType)) { arguments.Add("-BridgeConversionType"); arguments.Add(request.ConversionType); }
+        var resourceMode = request.ResourceMode?.Trim().ToLowerInvariant();
+        if (resourceMode is "low" or "balanced" or "fast") { arguments.Add("-BridgeResourceMode"); arguments.Add(resourceMode); }
         return arguments;
     }
 
@@ -259,7 +270,13 @@ public sealed class LegacyBridge
     private static void ReadProgress(string progressPath, Action<ConversionProgress> reportProgress)
     {
         if (!File.Exists(progressPath)) return;
-        try { using var document = JsonDocument.Parse(File.ReadAllText(progressPath)); var root = document.RootElement; reportProgress(new ConversionProgress(root.GetProperty("Index").GetInt32(), root.GetProperty("Total").GetInt32(), root.TryGetProperty("Path", out var path) ? path.GetString() : null, root.GetProperty("FilePercent").GetInt32())); }
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(progressPath));
+            var root = document.RootElement;
+            var percent = root.TryGetProperty("FilePercent", out var filePercent) && filePercent.ValueKind == JsonValueKind.Number ? filePercent.GetInt32() : 0;
+            reportProgress(new ConversionProgress(root.GetProperty("Index").GetInt32(), root.GetProperty("Total").GetInt32(), root.TryGetProperty("Path", out var path) ? path.GetString() : null, percent));
+        }
         catch (IOException) { } catch (JsonException) { } catch (KeyNotFoundException) { }
     }
 
