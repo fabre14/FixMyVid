@@ -51,7 +51,7 @@ Build it after installing Inno Setup 6:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -LocalOnly
 ```
 
-The recommended Local installer is written to `installer\output\local`; the Complete installer is written to `installer\output`. Both are self-contained and do not require a system-wide .NET installation. The Local package combines the Launcher and local Engine in one process, so it carries one private .NET runtime instead of duplicating it.
+The recommended Local installer is written to `installer\output\local`; the Complete installer is written to `installer\output`. Both are self-contained and do not require a system-wide .NET installation. The Local package starts its private Engine only while its visible Launcher is open; closing the Launcher stops that child process and ends the local session.
 
 FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
 

@@ -10,7 +10,7 @@ This check is required before moving the alpha to a wider beta. It verifies the 
 
 ## Expected flow
 
-1. Download and run `FixMyVid-Setup-0.1.0-alpha-local.exe` from the public release page.
+1. Download and run `FixMyVid-Setup-0.1.1-alpha-local.exe` from the public release page.
 2. Confirm that the installer completes without asking for a global .NET runtime. The Local package is self-contained and installs only for the current Windows user.
 3. Confirm that installation does not create a Windows service, scheduled task or automatic start-up entry. Open **Fix My Vid Local** and confirm that it shows a pairing code and that closing the window stops the local dashboard.
 4. Pair the browser at the local dashboard. The workspace must show the **Enable local media tools** panel instead of failing or opening the legacy app.

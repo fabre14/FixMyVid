@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Restored the public Alpha to a self-contained deployment after validating that a framework-dependent first-run path creates unnecessary user friction. The recommended 53 MB Local installer now hosts the Launcher and Engine in one process, eliminating one duplicated runtime; the optional 97 MB Complete installer retains the native desktop application. Publishing includes English runtime resources only, matching the English-first product UI.
+- Fixed Alpha Local startup: the Launcher now starts the private loopback Engine as a short-lived child process instead of invoking it on the WPF UI thread. This keeps the pairing window responsive while preserving the same on-demand, no-service lifecycle.
+- Restored the public Alpha to a self-contained deployment after validating that a framework-dependent first-run path creates unnecessary user friction. The recommended 53 MB Local installer carries its private runtime; the optional 97 MB Complete installer retains the native desktop application. Publishing includes English runtime resources only, matching the English-first product UI.
 
 ## 2.0.0 migration build
 

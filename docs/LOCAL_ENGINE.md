@@ -22,7 +22,7 @@ The launcher retains a private `X-FixMyVid-Engine-Token`. Browser clients first 
 
 ## Local launcher and pairing
 
-`FixMyVid.LocalLauncher` is the single native executable presented to browser-first users as **Fix My Vid Local**. It hosts the engine on loopback inside the same process, creates a fresh six-digit pairing code and a private launcher token for each launch, opens the local dashboard automatically, and stops the engine when it closes. It is not a Windows service or a background startup task.
+`FixMyVid.LocalLauncher` is the single native executable presented to browser-first users as **Fix My Vid Local**. It starts the Engine as a private loopback child process, creates a fresh six-digit pairing code and a private launcher token for each launch, opens the local dashboard automatically, and stops the Engine when it closes. It is not a Windows service or a background startup task.
 
 1. Open `FixMyVid.LocalLauncher.exe`.
 2. Grant one or more local media-library folders through its native folder picker.
