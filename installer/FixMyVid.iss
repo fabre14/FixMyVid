@@ -1,5 +1,5 @@
 #define MyAppName "Fix My Vid"
-#define MyAppVersion "0.1.1-alpha"
+#define MyAppVersion "0.1.2-alpha"
 #define MyAppPublisher "Isaac Fabre"
 #define MyAppURL "https://github.com/fabre14/FixMyVid"
 #define MyAppExeName "FixMyVid.exe"

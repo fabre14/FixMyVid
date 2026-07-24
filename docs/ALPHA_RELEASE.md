@@ -9,8 +9,8 @@
 
 ## Install choices
 
-- **FixMyVid-Setup-0.1.1-alpha-local.exe** is the recommended browser-first installation.
-- **FixMyVid-Setup-0.1.1-alpha.exe** includes Fix My Vid Local plus the optional Desktop application.
+- **FixMyVid-Setup-0.1.2-alpha-local.exe** is the recommended browser-first installation.
+- **FixMyVid-Setup-0.1.2-alpha.exe** includes Fix My Vid Local plus the optional Desktop application.
 
 ## First use
 

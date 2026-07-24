@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Buffers;
 using System.Text.Json;
 
 namespace FixMyVid.LocalEngine;
@@ -207,8 +208,53 @@ public sealed class LegacyBridge
         if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local media engine returned no response." : errors.Trim());
         using var document = JsonDocument.Parse(output);
         if (document.RootElement.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString())) throw new InvalidOperationException(error.GetString());
-        return document.RootElement.Clone();
+        return NormalizeForWeb(document.RootElement);
     }
+
+    // The legacy PowerShell bridge emits PascalCase JSON while the browser API
+    // follows ASP.NET Core's camelCase contract. JsonElement preserves the
+    // original names when it is sent back through an endpoint, so normalise
+    // the bridge result once at the boundary rather than teaching every web
+    // workflow to understand two incompatible shapes.
+    private static JsonElement NormalizeForWeb(JsonElement source)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            WriteCamelCaseJson(writer, source);
+        }
+        using var normalized = JsonDocument.Parse(buffer.WrittenMemory);
+        return normalized.RootElement.Clone();
+    }
+
+    private static void WriteCamelCaseJson(Utf8JsonWriter writer, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in value.EnumerateObject())
+                {
+                    writer.WritePropertyName(ToCamelCase(property.Name));
+                    WriteCamelCaseJson(writer, property.Value);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in value.EnumerateArray()) WriteCamelCaseJson(writer, item);
+                writer.WriteEndArray();
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
+    }
+
+    private static string ToCamelCase(string name)
+        => string.IsNullOrEmpty(name) || !char.IsUpper(name[0])
+            ? name
+            : char.ToLowerInvariant(name[0]) + name[1..];
 
     private static void ReadProgress(string progressPath, Action<ConversionProgress> reportProgress)
     {

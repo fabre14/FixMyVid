@@ -31,6 +31,7 @@ type SeriesSearch = { shows: SeriesResult[] | SeriesResult };
 type LocalSettings = { ffmpegPath: string; ffprobePath: string; ffmpegDetected: string; ffprobeDetected: string; hasOpenSubtitlesApiKey: boolean; postConversionValidation: boolean };
 type OpenSubtitle = { fileId: number; language: string; release: string; fileName: string; hashMatch: boolean; rating: number; downloads: number; forced: boolean; hearingImpaired: boolean; matchMode: string };
 type OpenSubtitleSearch = { results: OpenSubtitle[] | OpenSubtitle };
+type WorkspaceView = "library" | "convert" | "media" | "subtitles" | "rename" | "settings";
 
 async function engineFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const usesFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
@@ -169,7 +170,11 @@ export default function Home() {
         if (job.status === "completed") {
           const result = job.result as AnalysisResult | undefined;
           const analyzedItems = asArray(result?.items);
-          setItems(analyzedItems); setSelectedItem(analyzedItems[0] ?? null); setJobState("idle"); setMessage(`Analysis complete. ${analyzedItems.length} media file${analyzedItems.length === 1 ? "" : "s"} inspected locally.`); return;
+          setItems(analyzedItems); setSelectedItem(analyzedItems[0] ?? null); setJobState("idle");
+          setMessage(analyzedItems.length
+            ? `Analysis complete. ${analyzedItems.length} media file${analyzedItems.length === 1 ? "" : "s"} inspected locally.`
+            : `No supported video files were found in ${selectedFolder}. Check that this is the folder containing your videos and that Include subfolders is enabled.`);
+          return;
         }
         if (job.status === "failed") throw new Error(job.error || "Local analysis failed.");
       }
@@ -353,8 +358,19 @@ function PairingView({ engineAvailable, code, isBusy, message, onCode, onPair, o
 
 function Workspace(props: { health: EngineHealth | null; folders: string[]; profiles: Profile[]; selectedFolder: string; selectedProfile: string; includeSubfolders: boolean; items: MediaItem[]; selectedItem: MediaItem | null; filter: "all" | "compatible" | "attention" | "error"; stats: Record<"all" | "compatible" | "attention" | "error", number>; message: string; jobState: "idle" | "running" | "failed"; isBusy: boolean; conversionQueue: MediaItem[]; conversionJob: EngineJob | null; conversionMessage: string; advancedQueue: MediaItem[]; trackOptions: TrackOption[] | null; advancedMessage: string; subtitleBatch: { uploadId: string; matches: SubtitleMatch[] } | null; renamePreview: RenameEntry[] | null; renameMessage: string; seriesResults: SeriesResult[]; hasTvmazePreview: boolean; settings: LocalSettings | null; settingsMessage: string; openSubtitleResults: OpenSubtitle[]; openSubtitleMessage: string; onSearchOpenSubtitles: (item: MediaItem, language: string) => void; onDownloadOpenSubtitle: (item: MediaItem, subtitle: OpenSubtitle) => void; onSaveSettings: (settings: { ffmpegPath: string; ffprobePath: string; postConversionValidation: boolean; openSubtitlesApiKey: string; clearOpenSubtitlesApiKey: boolean }) => void; onApplyTvmazeRename: () => void; onPreviewManualRename: (seriesName: string, renameFormat: string) => void; onApplyManualRename: (seriesName: string, renameFormat: string) => void; onSearchTvmaze: (seriesName: string) => void; onPreviewTvmazeRename: (seriesName: string, showId: string) => void; onFolder: (value: string) => void; onProfile: (value: string) => void; onIncludeSubfolders: (value: boolean) => void; onFilter: (value: "all" | "compatible" | "attention" | "error") => void; onAnalyze: () => void; onSelect: (item: MediaItem) => void; onQueue: (item: MediaItem) => void; onRemoveFromQueue: (filePath: string) => void; onPreview: () => void; onCancelConversion: () => void; onAddAdvanced: (item: MediaItem) => void; onRemoveAdvanced: (filePath: string) => void; onInspectTracks: () => void; onApplyTracks: (video: number[], audio: number[], subtitles: number[], convertAudio: boolean, convertVideo: boolean) => void; onApplyLanguageProfile: (settings: LanguageProfileSettings) => void; onEmbedSingleSrt: (file: File, language: string, replace: boolean) => void; onPreviewBatchSrt: (files: File[]) => void; onEmbedBatchSrt: (language: string, replace: boolean) => void; onExtractSubtitles: (positions: number[], convertToSrt: boolean) => void; onRefresh: () => void }) {
   const ready = Boolean(props.selectedFolder && props.selectedProfile && props.health?.ffprobeReady);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("library");
+  const navigation: Array<{ id: WorkspaceView; label: string; count?: number }> = [
+    { id: "library", label: "Library" },
+    { id: "convert", label: "Convert", count: props.conversionQueue.length },
+    { id: "media", label: "Media tools", count: props.advancedQueue.length },
+    { id: "subtitles", label: "Subtitles" },
+    { id: "rename", label: "Rename" },
+    { id: "settings", label: "Settings" },
+  ];
   return <>
     <section className="workspace-heading"><div><div className="eyebrow">LOCAL ANALYSIS WORKSPACE</div><h1>Understand your library at a glance.</h1><p>{props.message}</p></div><button className="subtle-button" onClick={props.onRefresh} disabled={props.isBusy}>Refresh libraries</button></section>
+    <nav className="workspace-nav" aria-label="Workspace sections">{navigation.map((item) => <button key={item.id} className={workspaceView === item.id ? "active" : ""} onClick={() => setWorkspaceView(item.id)}>{item.label}{item.count ? <span>{item.count}</span> : null}</button>)}</nav>
+    <div className={`workspace-body view-${workspaceView}`}>
     {(!props.health?.ffprobeReady || !props.health?.ffmpegReady) && <ToolSetupPanel key={`${props.settings?.ffmpegPath ?? ""}|${props.settings?.ffprobePath ?? ""}`} settings={props.settings} busy={props.isBusy} onSave={props.onSaveSettings} />}
     <section className="control-panel"><label>Granted library<select value={props.selectedFolder} onChange={(event) => props.onFolder(event.target.value)} disabled={!props.folders.length}><option value="">{props.folders.length ? "Choose a library" : "No granted folders"}</option>{props.folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label><label>Playback profile<select value={props.selectedProfile} onChange={(event) => props.onProfile(event.target.value)} disabled={!props.profiles.length}>{props.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label><label className="check-label"><input type="checkbox" checked={props.includeSubfolders} onChange={(event) => props.onIncludeSubfolders(event.target.checked)} />Include subfolders</label><button className="primary-button analyze-button" onClick={props.onAnalyze} disabled={!ready || props.isBusy}>{props.jobState === "running" ? "Analysing locally…" : "Analyse library"}</button>{!props.health?.ffprobeReady && <div className="inline-warning">FFprobe is required before analysis can start.</div>}</section>
     <ConversionQueue queue={props.conversionQueue} job={props.conversionJob} message={props.conversionMessage} busy={props.isBusy} ffmpegReady={Boolean(props.health?.ffmpegReady)} onRemove={props.onRemoveFromQueue} onPreview={props.onPreview} onCancel={props.onCancelConversion} />
@@ -364,6 +380,7 @@ function Workspace(props: { health: EngineHealth | null; folders: string[]; prof
     <section className="stat-grid">{(["all", "compatible", "attention", "error"] as const).map((key) => <button key={key} className={`stat ${key} ${props.filter === key ? "selected" : ""}`} onClick={() => props.onFilter(key)}><span>{key === "all" ? "FILES" : key === "attention" ? "NEEDS ATTENTION" : key.toUpperCase()}</span><strong>{props.stats[key]}</strong></button>)}</section>
     <section className="results-layout"><div className="results-card"><div className="section-title"><div><span className="step-label">COMPATIBILITY RESULTS</span><h2>{props.items.length ? `${props.items.length} visible file${props.items.length === 1 ? "" : "s"}` : "No analysis results yet"}</h2></div>{props.jobState === "running" && <div className="scan-indicator"><i />Scanning</div>}</div>{props.items.length ? <div className="result-table" role="table"><div className="result-row header" role="row"><span>File</span><span>Video</span><span>Audio / subtitles</span><span>Status</span></div>{props.items.map((item) => <button key={item.filePath} className={`result-row ${props.selectedItem?.filePath === item.filePath ? "active" : ""}`} onClick={() => props.onSelect(item)}><span className="file-cell"><strong>{item.relativePath || item.fileName}</strong><small>{item.resolution || "Unknown resolution"} · {durationLabel(item.durationSeconds)} · {item.sizeGB ? `${item.sizeGB} GB` : "—"}</small></span><span>{item.videoCodec || "Unknown"}</span><span>{[item.audioCodecs, item.subtitleCodecs].filter(Boolean).join(" · ") || "—"}</span><span><b className={`status-tag ${categoryFor(item)}`}>{statusLabel(item)}</b></span></button>)}</div> : <div className="empty-results">{props.jobState === "running" ? "The local engine is reading your media metadata. This may take a moment for large libraries." : "Choose a granted library and run an analysis. Nothing is uploaded or modified."}</div>}</div><DetailPanel item={props.selectedItem} queued={props.conversionQueue.some((queued) => queued.filePath === props.selectedItem?.filePath)} advancedQueued={props.advancedQueue.some((queued) => queued.filePath === props.selectedItem?.filePath)} onQueue={props.onQueue} onAddAdvanced={props.onAddAdvanced} /></section>
     <PrivacyCard />
+    </div>
   </>;
 }
 
