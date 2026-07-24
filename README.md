@@ -131,7 +131,7 @@ docs/                          Architecture, security, roadmap and release notes
 
 The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings and OpenSubtitles search using user-owned credentials. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The repository also includes a separate static landing/download site in `site`, which never controls the local engine or accesses user media.
 
-Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md).
+Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md). The public alpha landing is deployed separately at [fixmyvid.pages.dev](https://fixmyvid.pages.dev); its hosting and strict separation from the local engine are documented in [Public landing deployment](docs/PUBLIC_LANDING.md).
 
 ## Credits and licensing
 

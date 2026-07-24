@@ -30,3 +30,4 @@ compatibility_report_*.json
 convertir_incompatibles_*.ps1
 VideoFixer.exe
 CompatibilityFixer.exe
+.wrangler/

@@ -10,6 +10,19 @@ Open `index.html` in a browser, or serve this directory with any static host.
 
 ## Deployment
 
-Publish the contents of this folder to a static host (for example GitHub Pages, Cloudflare Pages, Netlify or Vercel static hosting). Before publishing, update the download links if the release version changes and configure a custom domain only after it is available.
+The live public site is currently deployed as a Cloudflare Pages Direct Upload project at `https://fixmyvid.pages.dev`.
 
-GitHub Pages is an optional deployment target when the repository plan supports it. A static host such as Cloudflare Pages, Netlify or Vercel can publish this folder without changing the local-engine architecture.
+The repository contains `.github/workflows/deploy-landing.yml` so future changes to `site/` can deploy automatically. Until its two secrets are configured, the workflow reports a successful skipped deployment instead of failing. It deliberately uses only a static upload: it has no build step, Pages Function, media API, pairing endpoint, telemetry, upload control or user secret.
+
+To activate the automation, add these repository **Actions secrets** in GitHub:
+
+- `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID for the `fixmyvid` Pages project.
+- `CLOUDFLARE_API_TOKEN` — a custom token restricted to **Account → Cloudflare Pages → Edit**.
+
+Do not commit either value. A locally authenticated Wrangler session can also publish manually:
+
+```powershell
+npx.cmd --yes wrangler pages deploy site --project-name fixmyvid --branch master
+```
+
+Before publishing a new release, update the download links if the release version changes and configure a custom domain only after it is available.
