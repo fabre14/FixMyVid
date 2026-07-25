@@ -44,7 +44,7 @@ app.UseCors("FixMyVidBrowser");
 app.MapGet("/health", () => Results.Ok(new
 {
     product = "Fix My Vid Local Engine",
-    version = "0.1.4-alpha",
+    version = "0.1.5-alpha",
     loopbackOnly = true,
     mediaLeavesThisComputer = false,
     authentication = "required for media operations",
@@ -53,7 +53,7 @@ app.MapGet("/health", () => Results.Ok(new
     ffprobe = !string.IsNullOrWhiteSpace(options.FfprobePath) && File.Exists(options.FfprobePath) ? "configured locally" : "not detected",
     ffmpegReady = !string.IsNullOrWhiteSpace(options.FfmpegPath) && File.Exists(options.FfmpegPath),
     ffmpeg = !string.IsNullOrWhiteSpace(options.FfmpegPath) && File.Exists(options.FfmpegPath) ? "configured locally" : "not detected",
-    capabilities = new[] { "analyze", "profiles", "conversion-preview", "convert", "cancel" }
+    capabilities = new[] { "analyze", "profiles", "conversion-preview", "convert", "recover-incomplete", "cancel" }
 }));
 
 app.MapGet("/v1/pairing/status", (PairingState pairing) => Results.Ok(new { pairingRequired = pairing.PairingAvailable, pairedClients = pairing.ClientCount }));
@@ -168,6 +168,23 @@ app.MapPost("/v1/conversions", (HttpRequest httpRequest, ConversionRequest reque
             job.Result = await bridge.ConvertAsync(request, progress => job.Progress = progress, job.Cancellation.Token);
             job.Status = "completed";
         }
+        catch (OperationCanceledException) { job.Status = "cancelled"; }
+        catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
+        finally { job.CompletedAt = DateTimeOffset.UtcNow; }
+    });
+    return Results.Accepted($"/v1/jobs/{job.Id}", new { jobId = job.Id, status = job.Status });
+});
+
+app.MapPost("/v1/recovery", (HttpRequest httpRequest, RecoveryRequest request, EngineOptions engineOptions, PairingState pairing, FolderGrantStore grants, JobStore jobs, LegacyBridge bridge) =>
+{
+    if (!HasAuthorizedToken(httpRequest, engineOptions.AccessToken, pairing)) return Results.Unauthorized();
+    if (!CanAccessFiles(request.Folder, request.FilePaths, grants, out var error)) return Results.BadRequest(new { error });
+    if (!TryValidateRecoveryPreflight(request, engineOptions, out var preflightError)) return Results.BadRequest(new { error = preflightError });
+    var job = jobs.CreateJob("recover-incomplete");
+    _ = Task.Run(async () =>
+    {
+        job.Status = "running"; job.StartedAt = DateTimeOffset.UtcNow;
+        try { job.Result = await bridge.RecoverIncompleteAsync(request, progress => job.Progress = progress, job.Cancellation.Token); job.Status = "completed"; }
         catch (OperationCanceledException) { job.Status = "cancelled"; }
         catch (Exception exception) { job.Status = "failed"; job.Error = exception.Message; }
         finally { job.CompletedAt = DateTimeOffset.UtcNow; }
@@ -466,6 +483,44 @@ static bool TryValidateConversionPreflight(ConversionRequest request, EngineOpti
         return true;
     }
     catch (Exception exception) { error = $"Conversion preflight could not read the selected files: {exception.Message}"; return false; }
+}
+
+static bool TryValidateRecoveryPreflight(RecoveryRequest request, EngineOptions options, out string error)
+{
+    error = string.Empty;
+    if (string.IsNullOrWhiteSpace(options.FfmpegPath) || !File.Exists(options.FfmpegPath))
+    {
+        error = "FFmpeg must be configured locally before a recovery can run.";
+        return false;
+    }
+    if (string.IsNullOrWhiteSpace(options.FfprobePath) || !File.Exists(options.FfprobePath))
+    {
+        error = "FFprobe must be configured locally to validate a recovered file before it is kept.";
+        return false;
+    }
+    if (request.FilePaths is null || request.FilePaths.Length == 0)
+    {
+        error = "Choose at least one local media file to recover.";
+        return false;
+    }
+    try
+    {
+        var inputBytes = request.FilePaths.Sum(path => new FileInfo(path).Length);
+        var driveRoot = Path.GetPathRoot(Path.GetFullPath(request.FilePaths[0]));
+        var drive = new DriveInfo(driveRoot!);
+        var requiredBytes = Math.Max(1_073_741_824L, (long)Math.Ceiling(inputBytes * 1.10));
+        if (drive.AvailableFreeSpace < requiredBytes)
+        {
+            error = $"Recovery needs about {FormatBytes(requiredBytes)} of free space next to the source, but only {FormatBytes(drive.AvailableFreeSpace)} is available.";
+            return false;
+        }
+        return true;
+    }
+    catch (Exception exception)
+    {
+        error = $"Could not check recovery storage: {exception.Message}";
+        return false;
+    }
 }
 
 static string FormatBytes(long bytes) => bytes >= 1024L * 1024 * 1024 ? $"{bytes / 1024d / 1024d / 1024d:0.0} GB" : $"{bytes / 1024d / 1024d:0} MB";

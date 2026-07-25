@@ -21,6 +21,7 @@ param(
     [switch]$Gui,
     [switch]$BridgeAnalyze,
     [switch]$BridgeConvert,
+    [switch]$BridgeRecoverIncomplete,
     [switch]$BridgePreviewConvert,
     [switch]$BridgeInspectTracks,
     [switch]$BridgeApplyTracks,
@@ -2651,6 +2652,108 @@ function Invoke-ConversionPlans {
     return $total
 }
 
+function Get-RecoveryOutputPath {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+
+    $directory = Split-Path -Path $FilePath -Parent
+    $baseName = ConvertTo-SafeFileName ([IO.Path]::GetFileNameWithoutExtension($FilePath))
+    $candidate = Join-Path -Path $directory -ChildPath ($baseName + '_recovered.mkv')
+    $counter = 1
+    while (Test-Path -LiteralPath $candidate) {
+        $candidate = Join-Path -Path $directory -ChildPath ("{0}_recovered_{1}.mkv" -f $baseName, $counter)
+        $counter++
+    }
+    return $candidate
+}
+
+function Get-RecoveryConfidence {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+
+    switch ([IO.Path]::GetExtension($FilePath).ToLowerInvariant()) {
+        '.mkv' { return [pscustomobject]@{ Level = 'High'; Explanation = 'MKV is often recoverable when VLC can already read its streams: the new file rebuilds container cues and indexes.' } }
+        { $_ -in @('.ts', '.m2ts') } { return [pscustomobject]@{ Level = 'Medium'; Explanation = 'Transport streams can often be remuxed, but damaged packets or a missing ending may remove the final segment.' } }
+        { $_ -in @('.mp4', '.m4v', '.mov') } { return [pscustomobject]@{ Level = 'Limited'; Explanation = 'MP4/MOV recovery is limited when the final moov atom was never written. A readable input may still remux successfully.' } }
+        default { return [pscustomobject]@{ Level = 'Best effort'; Explanation = 'Recovery depends on whether FFmpeg can still read usable streams from this container.' } }
+    }
+}
+
+function Test-RecoverySourceStable {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+
+    try {
+        $handle = [IO.File]::Open($FilePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+        $handle.Dispose()
+    }
+    catch {
+        throw "The source is currently in use by another program. Pause or finish the download before recovery: $([IO.Path]::GetFileName($FilePath))."
+    }
+
+    $firstSize = (Get-Item -LiteralPath $FilePath -ErrorAction Stop).Length
+    Start-Sleep -Seconds 1
+    $secondSize = (Get-Item -LiteralPath $FilePath -ErrorAction Stop).Length
+    if ($firstSize -ne $secondSize) {
+        throw "The source is still changing. Pause or finish the download before recovery: $([IO.Path]::GetFileName($FilePath))."
+    }
+    return $secondSize
+}
+
+function Invoke-RecoveryPlans {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$FilePaths,
+        [Parameter(Mandatory = $true)][string]$FfmpegExe,
+        [Parameter(Mandatory = $true)][string]$FfprobeExe,
+        [scriptblock]$OnProgress,
+        [scriptblock]$OnShouldCancel
+    )
+
+    $recovered = New-Object System.Collections.Generic.List[object]
+    $total = $FilePaths.Count
+    for ($index = 0; $index -lt $total; $index++) {
+        if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) { throw 'Recovery cancelled by user.' }
+        $sourcePath = $FilePaths[$index]
+        $sourceSize = Test-RecoverySourceStable -FilePath $sourcePath
+        $confidence = Get-RecoveryConfidence -FilePath $sourcePath
+        $outputPath = Get-RecoveryOutputPath -FilePath $sourcePath
+        $temporaryPath = Join-Path (Split-Path -Path $outputPath -Parent) ("{0}.fixmyvid-part-{1}.mkv" -f [IO.Path]::GetFileNameWithoutExtension($outputPath), [Guid]::NewGuid().ToString('N'))
+        $durationSeconds = 0.0
+        try {
+            $sourceProbe = Invoke-FfprobeJson -FilePath $sourcePath -FfprobeExe $FfprobeExe
+            $sourceDuration = Get-PropertyValue -InputObject (Get-PropertyValue -InputObject $sourceProbe -Name 'format' -Default ([pscustomobject]@{})) -Name 'duration'
+            if ($null -ne $sourceDuration -and "$sourceDuration" -match '^\d+(\.\d+)?$') { $durationSeconds = [double]$sourceDuration }
+        }
+        catch { }
+
+        $item = [pscustomobject]@{ FilePath = $sourcePath; RelativePath = [IO.Path]::GetFileName($sourcePath); DurationSeconds = $durationSeconds }
+        $arguments = @('-hide_banner', '-fflags', '+genpts', '-err_detect', 'ignore_err', '-i', $sourcePath, '-map', '0', '-c', 'copy', '-map_metadata', '0', $temporaryPath)
+        $plan = [pscustomobject]@{ OutputPath = $temporaryPath; Arguments = $arguments; Command = (New-CommandLine -ExePath $FfmpegExe -Arguments $arguments) }
+        if ($null -ne $OnProgress) { & $OnProgress ($index + 1) $total $sourcePath 0 }
+        try {
+            $result = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan $plan -Item $item -OnFileProgress {
+                param($percent)
+                if ($null -ne $OnProgress) { & $OnProgress ($index + 1) $total $sourcePath $percent }
+            } -OnShouldCancel $OnShouldCancel
+            if ($result.Cancelled) { throw 'Recovery cancelled by user.' }
+            if (-not (Test-Path -LiteralPath $temporaryPath -PathType Leaf) -or (Get-Item -LiteralPath $temporaryPath).Length -le 0) {
+                throw "FFmpeg could not create a usable recovered file for $([IO.Path]::GetFileName($sourcePath))."
+            }
+            if ((Get-Item -LiteralPath $sourcePath -ErrorAction Stop).Length -ne $sourceSize) {
+                throw "The source changed while recovery was running. The temporary recovery output was discarded: $([IO.Path]::GetFileName($sourcePath))."
+            }
+            $outputProbe = Invoke-FfprobeJson -FilePath $temporaryPath -FfprobeExe $FfprobeExe
+            $streams = @(Get-PropertyValue -InputObject $outputProbe -Name 'streams' -Default @())
+            if ($streams.Count -eq 0) { throw "Validation failed: the recovered file has no readable media streams for $([IO.Path]::GetFileName($sourcePath))." }
+            Move-Item -LiteralPath $temporaryPath -Destination $outputPath -ErrorAction Stop
+            $warning = if ($result.ExitCode -ne 0) { 'FFmpeg reported damaged input, but the recovered output passed stream validation. The final damaged segment may be missing.' } else { '' }
+            $recovered.Add([pscustomobject]@{ SourcePath = $sourcePath; OutputPath = $outputPath; Confidence = $confidence.Level; Explanation = $confidence.Explanation; Warning = $warning })
+        }
+        catch {
+            try { if (Test-Path -LiteralPath $temporaryPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction Stop } } catch { }
+            throw
+        }
+    }
+    return $recovered.ToArray()
+}
+
 function Add-GuiLog {
     param(
         [Parameter(Mandatory = $true)]$TextBox,
@@ -5080,6 +5183,29 @@ if ($BridgeAnalyze) {
     }
     catch {
         [pscustomobject]@{ Error = $_.Exception.Message; Items = @() } | ConvertTo-Json -Depth 4 -Compress
+        exit 1
+    }
+    return
+}
+
+if ($BridgeRecoverIncomplete) {
+    try {
+        if ($null -eq $BridgeFilePath -or $BridgeFilePath.Count -eq 0) { throw 'No files were selected for recovery.' }
+        $bridgeFfprobePath = $FfprobePath
+        $bridgeFfmpegPath = $FfmpegPath
+        if ($bridgeFfprobePath -eq 'ffprobe' -or $bridgeFfmpegPath -eq 'ffmpeg') {
+            $savedSettings = Read-AppSettings
+            if ($bridgeFfprobePath -eq 'ffprobe' -and -not [string]::IsNullOrWhiteSpace($savedSettings.FfprobePath)) { $bridgeFfprobePath = $savedSettings.FfprobePath }
+            if ($bridgeFfmpegPath -eq 'ffmpeg' -and -not [string]::IsNullOrWhiteSpace($savedSettings.FfmpegPath)) { $bridgeFfmpegPath = $savedSettings.FfmpegPath }
+        }
+        $resolvedFfprobe = Resolve-ToolPath -ToolPath $bridgeFfprobePath -ToolName 'Ffprobe'
+        $resolvedFfmpeg = Resolve-ToolPath -ToolPath $bridgeFfmpegPath -ToolName 'Ffmpeg'
+        $paths = @($BridgeFilePath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { (Resolve-Path -LiteralPath $_ -ErrorAction Stop).Path })
+        $result = @(Invoke-RecoveryPlans -FilePaths $paths -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -OnProgress { param($Index, $Total, $Path, $FilePercent) if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 } } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
+        [pscustomobject]@{ Recovered = $result.Count; Items = $result } | ConvertTo-Json -Depth 6 -Compress
+    }
+    catch {
+        [pscustomobject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Depth 5 -Compress
         exit 1
     }
     return

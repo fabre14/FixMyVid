@@ -1,4 +1,4 @@
-# Fix My Vid Alpha 1
+# Fix My Vid v0.1.5-alpha
 
 ## What this alpha includes
 
@@ -9,8 +9,8 @@
 
 ## Install choices
 
-- **FixMyVid-Setup-0.1.4-alpha-framework-dependent-local.exe** is the recommended browser-first installation.
-- **FixMyVid-Setup-0.1.4-alpha-framework-dependent.exe** includes Fix My Vid Local plus the optional Desktop application.
+- **FixMyVid-Setup-0.1.5-alpha-framework-dependent-local.exe** is the recommended browser-first installation.
+- **FixMyVid-Setup-0.1.5-alpha-framework-dependent.exe** includes Fix My Vid Local plus the optional Desktop application.
 
 ## First use
 
@@ -19,6 +19,7 @@
 3. Grant only the media folder you intend to analyse. The launcher is the only component that can grant folders.
 4. If FFmpeg/FFprobe are not detected, configure an installation you already trust from the dashboard settings. They are not downloaded or installed by Fix My Vid.
 5. Review each plan before running it. New output files use `_fixed`; the source is preserved.
+6. For a download that is readable but was never closed correctly, add it to **Incomplete download recovery** in Media tools. Fix My Vid creates a separate `_recovered.mkv` after validating it; the original is never changed. Readable MKV is the best candidate, while a missing MP4/MOV final index can only be recovered on a best-effort basis.
 
 The public download page is [fixmyvid.pages.dev](https://fixmyvid.pages.dev). It is a static information and download site only; the browser dashboard, pairing and media processing remain local to the PC.
 

@@ -11,7 +11,7 @@ This check is required before moving the alpha to a wider beta. It verifies the 
 ## Expected flow
 
 1. Download and run `FixMyVid-Setup-0.1.2-alpha-local.exe` from the public release page.
-2. Confirm that the installer completes without asking for a global .NET runtime. The Local package is self-contained and installs only for the current Windows user.
+2. Confirm that the installer detects or asks for the Windows .NET 8 Desktop Runtime before it proceeds. The Local package installs only for the current Windows user.
 3. Confirm that installation does not create a Windows service, scheduled task or automatic start-up entry. Open **Fix My Vid Local** and confirm that it shows a pairing code and that closing the window stops the local dashboard.
 4. Pair the browser at the local dashboard. The workspace must show the **Enable local media tools** panel instead of failing or opening the legacy app.
 5. Download/install FFmpeg using a user-chosen method. Paste the full `ffmpeg.exe` and `ffprobe.exe` paths into the panel and choose **Save and check tools**.

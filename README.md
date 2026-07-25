@@ -42,16 +42,17 @@ FixMyVid.LocalLauncher\bin\Release\net8.0-windows\FixMyVid.LocalLauncher.exe
 
 The Windows releases offer two deliberately separate packages:
 
-- **Fix My Vid Local** — the recommended 53 MB browser-first installer. It is the single visible helper for dashboard users. Opening it starts a short-lived, loopback-only helper process and opens the dashboard; closing it stops that process completely. It does not install a Windows service, run at sign-in, or upload media.
-- **Fix My Vid Complete** — a 97 MB installer for users who also want the native WPF desktop application alongside Fix My Vid Local.
+- **Fix My Vid Local** — the recommended lightweight browser-first installer. It is the single visible helper for dashboard users. Opening it starts a short-lived, loopback-only helper process and opens the dashboard; closing it stops that process completely. It does not install a Windows service, run at sign-in, or upload media.
+- **Fix My Vid Complete** — the lightweight installer for users who also want the native WPF desktop application alongside Fix My Vid Local.
 
 Build it after installing Inno Setup 6:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -LocalOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -FrameworkDependent -LocalOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -FrameworkDependent
 ```
 
-The recommended Local installer is written to `installer\output\local`; the Complete installer is written to `installer\output`. Both are self-contained and do not require a system-wide .NET installation. The Local package starts its private Engine only while its visible Launcher is open; closing the Launcher stops that child process and ends the local session.
+The recommended Local installer is written to `installer\output\local`; the Complete installer is written to `installer\output\framework-dependent`. Both require the Windows .NET 8 Desktop Runtime, which the installer checks before it starts. The Local package starts its private Engine only while its visible Launcher is open; closing the Launcher stops that child process and ends the local session.
 
 FFmpeg and FFprobe are necessary for media analysis and conversion, but are not redistributed by this alpha installer; Fix My Vid detects a local installation and explains how to configure one when needed.
 
@@ -129,7 +130,7 @@ docs/                          Architecture, security, roadmap and release notes
 
 ## Roadmap
 
-The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings and OpenSubtitles search using user-owned credentials. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The repository also includes a separate static landing/download site in `site`, which never controls the local engine or accesses user media.
+The current web workspace can pair, select a profile, run local analysis, review exact FFmpeg conversion plans and execute a local conversion queue with progress and cancellation. It also supports advanced local stream selection, batch audio/subtitle language profiles, SRT embedding, safe batch SRT matching and subtitle extraction, episode rename workflows, local settings, incomplete-download recovery, and OpenSubtitles search using user-owned credentials. Recovery creates a validated adjacent `_recovered.mkv` copy, never modifies the source, and explains its likelihood by container type. All web-originated conversions create adjacent `_fixed` files and preserve the originals. The repository also includes a separate static landing/download site in `site`, which never controls the local engine or accesses user media.
 
 Detailed progress is tracked in the [roadmap](docs/ROADMAP.md), [migration notes](docs/MIGRATION.md), and [change log](docs/CHANGELOG.md). The public alpha landing is deployed separately at [fixmyvid.pages.dev](https://fixmyvid.pages.dev); its hosting and strict separation from the local engine are documented in [Public landing deployment](docs/PUBLIC_LANDING.md).
 

@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.1.5-alpha — Incomplete download recovery
+
+- Added **Incomplete Download Recovery** to the local web workspace. It creates a new validated `_recovered.mkv` through a stream-copy salvage remux, never overwriting the source.
+- Added source stability checks, output-disk preflight, temporary-output cleanup, progress/ETA, cancellation, and completion/error notifications for recovery jobs.
+- Added clear in-app likelihood guidance: high for readable MKV, medium for TS/M2TS, and limited for MP4/MOV when a final `moov` atom was never written.
+
+## v0.1.4-alpha — Reliability & control
 
 - **v0.1.4-alpha — Reliability & control:** conversion preflight now checks FFmpeg availability, file accessibility and conservative free-space requirements before a job starts. Outputs are encoded to a unique same-folder temporary file and are moved to their final `_fixed` name only after a usable result exists; failed or cancelled temporary files are removed.
 - Added a local resource selector with persisted Low, Balanced and Fast thread limits. Long encodes remain below normal Windows priority, while users can deliberately choose lower impact or faster conversion for their PC.
@@ -14,7 +20,7 @@
 - Fixed the Local web analysis response contract: legacy bridge results are now normalized to camelCase at the Engine boundary, so completed analyses populate the browser library instead of appearing as an empty result set.
 - Reworked the Local dashboard into clear Library, Convert, Media tools, Subtitles, Rename and Settings workspaces. The navigation keeps unrelated tools out of view until they are selected, while queue counts remain visible.
 - Fixed Alpha Local startup: the Launcher now starts the private loopback Engine as a short-lived child process instead of invoking it on the WPF UI thread. This keeps the pairing window responsive while preserving the same on-demand, no-service lifecycle.
-- Restored the public Alpha to a self-contained deployment after validating that a framework-dependent first-run path creates unnecessary user friction. The recommended 53 MB Local installer carries its private runtime; the optional 97 MB Complete installer retains the native desktop application. Publishing includes English runtime resources only, matching the English-first product UI.
+- Switched the public Alpha back to lightweight framework-dependent packaging. Both installer choices now check for the Windows .NET 8 Desktop Runtime instead of embedding it, while retaining the same English-first product UI.
 
 ## 2.0.0 migration build
 

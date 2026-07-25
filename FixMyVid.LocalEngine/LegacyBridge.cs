@@ -156,6 +156,24 @@ public sealed class LegacyBridge
         }
     }
 
+    public async Task<JsonElement> RecoverIncompleteAsync(RecoveryRequest request, Action<ConversionProgress> reportProgress, CancellationToken cancellationToken)
+    {
+        var progressPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-recovery-progress-{Guid.NewGuid():N}.json");
+        var cancelPath = Path.Combine(Path.GetTempPath(), $"fixmyvid-recovery-cancel-{Guid.NewGuid():N}.signal");
+        try
+        {
+            var arguments = new List<string> { "-BridgeRecoverIncomplete", "-Carpeta", Path.GetFullPath(request.Folder), "-BridgeFilePath" };
+            arguments.AddRange(request.FilePaths.Select(Path.GetFullPath));
+            arguments.Add("-BridgeProgressPath"); arguments.Add(progressPath);
+            arguments.Add("-BridgeCancelSignalPath"); arguments.Add(cancelPath);
+            return await RunBridgeAsync(arguments, cancellationToken, () => ReadProgress(progressPath, reportProgress), () => File.WriteAllText(cancelPath, "cancel"));
+        }
+        finally
+        {
+            TryDelete(progressPath); TryDelete(cancelPath);
+        }
+    }
+
     private List<string> BuildConversionArguments(string mode, ConversionRequest request)
     {
         var arguments = new List<string> { mode, "-Carpeta", Path.GetFullPath(request.Folder), "-TVProfileId", string.IsNullOrWhiteSpace(request.ProfileId) ? "samsung_tizen_qled" : request.ProfileId, "-BridgeFilePath" };

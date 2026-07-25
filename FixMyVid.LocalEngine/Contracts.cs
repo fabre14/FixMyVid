@@ -5,6 +5,7 @@ namespace FixMyVid.LocalEngine;
 
 public sealed record AnalyzeRequest(string Folder, string? ProfileId, bool IncludeSubfolders = true);
 public sealed record ConversionRequest(string Folder, string[] FilePaths, string? ProfileId, string? ConversionType = null, string ResourceMode = "balanced");
+public sealed record RecoveryRequest(string Folder, string[] FilePaths);
 public sealed record TrackInspectRequest(string Folder, string[] FilePaths, string? ProfileId);
 public sealed record TrackApplyRequest(string Folder, string[] FilePaths, string? ProfileId, int[] VideoPositions, int[] AudioPositions, int[] SubtitlePositions, bool ConvertAudio = false, bool ConvertVideo = false);
 public sealed record LanguageProfileRequest(string Folder, string[] FilePaths, string? ProfileId, string[] AudioLanguages, bool KeepOtherAudio, bool KeepBestAudio, bool RemoveAllSubtitles, bool KeepAllSubtitles, string[] SubtitleLanguages, bool KeepOtherSubtitles, bool ConvertAudio = false);

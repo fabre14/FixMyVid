@@ -27,7 +27,7 @@ if (-not $SkipBuild) {
         if ($LASTEXITCODE -ne 0) { throw "Fix My Vid framework-dependent build failed with exit code $LASTEXITCODE." }
     } else {
         & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration -LocalOnly:$LocalOnly
-        if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained publish failed with exit code $LASTEXITCODE." }
+        if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained build failed with exit code $LASTEXITCODE." }
     }
 }
 

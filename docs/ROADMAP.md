@@ -30,6 +30,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Local web workspace: pairing, granted-folder analysis, conversion preview/execution with progress and cancellation, plus advanced stream selection and batch audio/subtitle language profiles. The browser only calls the paired loopback engine and every output remains a local `_fixed` file.
 - Local dashboard packaging: the release build statically exports the Next.js workspace and bundles it with the loopback engine at `/app/`; the launcher opens this local UI directly. This avoids relying on a hosted site reaching local HTTP.
 - Local web workspace now also includes safe manual/TVmaze rename workflows, settings with user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
+- Local incomplete-download recovery: readable sources can be copied into validated `_recovered.mkv` outputs with source-stability checks, disk-space preflight, progress/ETA, cancellation, and clear container-specific success guidance.
 
 ## Next
 
@@ -37,7 +38,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
 - Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
 - Add a reusable preview/export for rename plans before execution.
-- Closed-alpha packaging: the recommended self-contained Local installer runs the Launcher and Engine only for the active session and carries a private runtime; the Complete installer retains the optional native desktop app as a separate package choice.
+- Closed-alpha packaging: the recommended lightweight Local installer runs the Launcher and Engine only for the active session; the Complete installer retains the optional native desktop app as a separate package choice. Both use the Windows .NET 8 Desktop Runtime.
 - Build a separate hosted landing/download experience that never processes media and does not call the local engine directly.
 - Obtain a trusted Authenticode certificate and sign installers before the first stable public release; preserve the same publisher identity so SmartScreen reputation can accumulate.
 - Complete browser acceptance tests for pairing, granted folders and each advanced action from the packaged dashboard.

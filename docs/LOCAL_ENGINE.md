@@ -13,6 +13,7 @@ Release builds include a static dashboard at `GET /app/`. The dashboard is built
 - `GET /v1/profiles` returns the local compatibility profiles available to a paired browser.
 - `POST /v1/conversion-preview` returns safe FFmpeg plans for explicitly selected files.
 - `POST /v1/conversions` starts a typed local conversion job; `DELETE /v1/jobs/{id}` requests cancellation.
+- `POST /v1/recovery` starts a non-destructive incomplete-download recovery job. It requires FFmpeg and FFprobe, checks source stability and output space, writes a temporary copy, then keeps only a validated adjacent `_recovered.mkv` output.
 - `POST /v1/tracks/inspect` returns the stream positions from a selected reference file; `POST /v1/tracks/apply` applies a validated selection to the explicitly selected files.
 - `POST /v1/language-profile` applies a typed batch audio/subtitle language profile to the explicitly selected files.
 - `POST /v1/subtitles/upload` and `/v1/subtitles/batch-upload` accept only small `.srt` files into a launcher-session temporary folder; they never send subtitle content to a remote service.
@@ -32,6 +33,16 @@ The launcher retains a private `X-FixMyVid-Engine-Token`. Browser clients first 
 The pairing code can be exchanged once. The paired browser can retain its local token across tab or browser restarts while the launcher remains open. Closing the launcher stops the in-process engine and invalidates all browser tokens and folder grants. No credential, media path, or analysis result is sent to a remote service by this component.
 
 The engine's browser CORS policy is restricted to local development origins (`localhost` / `127.0.0.1`) and the planned public-site origin. The packaged dashboard uses its same local origin. The engine is not a public network service.
+
+## Incomplete-download recovery
+
+Recovery is a local FFmpeg stream-copy remux, not a re-encode and not a way to recreate bytes that were never downloaded. It is intended for a file that VLC can already read but whose download client did not finish writing a clean container ending.
+
+- **Readable MKV:** high likelihood. A new MKV can often rebuild cues and indexes from the readable streams.
+- **TS/M2TS:** medium likelihood. The usable portion may be recovered, but damaged packets or the missing end can remove the final segment.
+- **MP4/MOV:** limited likelihood. If a non-fragmented file never received its final `moov` atom, no generic remux can reliably reconstruct it; a playable source may still succeed.
+
+The source must be paused or finished first. The bridge attempts an exclusive read and checks that the byte size remains stable for one second. It then checks the source again before promoting the temporary output. Cancellation, source changes, failed FFmpeg output, or failed FFprobe validation remove only the temporary file; the original is never overwritten.
 
 ## Development run
 

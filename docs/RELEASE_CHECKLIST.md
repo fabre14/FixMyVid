@@ -3,8 +3,8 @@
 ## Alpha installer
 
 - [ ] Build the Release outputs with `Compilar_FixMyVid.ps1`.
-- [ ] Build the recommended Local self-contained installer through `Crear_Instalador.ps1 -LocalOnly`.
-- [ ] Build the optional Complete self-contained installer through `Crear_Instalador.ps1`.
+- [ ] Build the recommended Local framework-dependent installer through `Crear_Instalador.ps1 -FrameworkDependent -LocalOnly`.
+- [ ] Build the optional Complete framework-dependent installer through `Crear_Instalador.ps1 -FrameworkDependent`.
 - [ ] Test **Fix My Vid Local only**: launcher starts, dashboard opens at `/app/`, pairing works, and a granted folder can be analysed.
 - [ ] Test **Complete**: optional Desktop shortcut starts and can analyse a folder.
 - [ ] Test uninstall removes shortcuts and installed files without touching media libraries or user-created `_fixed` outputs.

@@ -2,7 +2,7 @@
 
 ## Microsoft .NET
 
-Fix My Vid distributes self-contained Microsoft .NET runtime components as part of its Windows applications. The accompanying `DOTNET-LICENSE.txt` and `DOTNET-ThirdPartyNotices.txt` files are included with each installation. Microsoft .NET is not a product of Fix My Vid, and Microsoft does not endorse this application.
+Fix My Vid's current lightweight installers require the Windows .NET 8 Desktop Runtime and do not redistribute that runtime. Microsoft .NET is not a product of Fix My Vid, and Microsoft does not endorse this application.
 
 ## FFmpeg
 
