@@ -1,4 +1,4 @@
-# Fix My Vid v0.1.5-alpha
+# Fix My Vid v0.1.6-alpha
 
 ## What this alpha includes
 
@@ -6,11 +6,13 @@
 - **Fix My Vid Complete**: the lightweight installer for users who also want the native Windows desktop interface.
 - This test release is framework-dependent and requires the Windows .NET 8 Desktop Runtime, which the installer checks before continuing.
 - Local analysis, conversion, media-track selection, subtitle workflows, batch language profiles, episode rename tools and OpenSubtitles search using the user's own credential.
+- A streamlined Library-first flow: tick files once, then use the contextual action bar. Every tool displays the current selection and returns to Library to change it; no separate hidden action queues exist.
+- Explicit conversion choices and a command preview before any FFmpeg work starts. Recovery, conversions and media actions retain progress, cancellation and completion feedback.
 
 ## Install choices
 
-- **FixMyVid-Setup-0.1.5-alpha-framework-dependent-local.exe** is the recommended browser-first installation.
-- **FixMyVid-Setup-0.1.5-alpha-framework-dependent.exe** includes Fix My Vid Local plus the optional Desktop application.
+- **FixMyVid-Setup-0.1.6-alpha-framework-dependent-local.exe** is the recommended browser-first installation.
+- **FixMyVid-Setup-0.1.6-alpha-framework-dependent.exe** includes Fix My Vid Local plus the optional Desktop application.
 
 ## First use
 

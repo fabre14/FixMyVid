@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.6-alpha — Library-first workflow
+
+- Reworked the local web workspace around a single visible **Selected files** state shared by Convert, Media tools, Subtitles and Rename. Files can be ticked directly in the Library table, selected in bulk from the visible results, removed individually, or cleared before an action.
+- Replaced the secondary selection tray with a conventional contextual Library toolbar: a select-all checkbox in the table header and clear next-action buttons appear only when files are selected.
+- Added an explicit conversion-action selector before previewing FFmpeg commands. Users can choose recommendations per file, AC-3 audio, subtitle removal, H.264 re-encode or remux; the selected action and affected files are stated before any conversion begins.
+- Split Media tools into distinct **Keep exact tracks** and **Batch language rules** workflows, so the season-wide profile is only shown when intentionally chosen.
+- Added a compact **Current selection** context to every action workspace. It states the exact shared selection and gives a single route back to Library to alter it, without introducing hidden queues or duplicate selection controls.
+- Separated conflicting workflows into focused modes: Tracks & languages versus Incomplete download recovery, one subtitle workflow at a time, and Manual versus TVmaze episode rename.
+- Clarified conversion eligibility, TVmaze search/preview feedback, local library access terminology and long FFmpeg/FFprobe path wrapping in Settings.
+
 ## v0.1.5-alpha — Incomplete download recovery
 
 - Added **Incomplete Download Recovery** to the local web workspace. It creates a new validated `_recovered.mkv` through a stream-copy salvage remux, never overwriting the source.
