@@ -31,6 +31,11 @@ jobs:
         working-directory: fixmyvid-web
         run: npm ci
 
+      - name: Lint local dashboard
+        shell: pwsh
+        working-directory: fixmyvid-web
+        run: npm run lint
+
       - name: Build desktop, engine and launcher
         shell: pwsh
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Compilar_FixMyVid.ps1 -Configuration Release
@@ -59,6 +64,9 @@ jobs:
 
       - name: Install web dependencies
         run: npm ci
+
+      - name: Lint web interface
+        run: npm run lint
 
       - name: Build web interface
         run: npm run build
