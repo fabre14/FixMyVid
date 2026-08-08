@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.2.2-alpha — Readable selection states
+
+- Replaced the remaining native WPF system selection brushes in desktop ComboBox popups and the Files grid. Selected items now use a dark blue surface with white text instead of the unreadable white-on-white state.
+- Vertically centred Files-grid content for a more even, compact row layout.
+- Added double-click selection in Files as a convenient alternative to its checkbox. A second double click removes it; clicking a row once remains inspection-only.
+
+## v0.2.1-alpha — Direct selection and responsive tasks
+
+- Fixed the desktop checkbox timing bug: ticking a file now immediately changes the exact action selection and unlocks applicable actions without a second step.
+- Removed the redundant **Select visible** and confusing main-bar **Select season** commands. Selection is now intentionally direct: tick files, clear the selection if needed, choose an outcome.
+- Renamed ambiguous actions: **Customize** is now **Choose conversion** and **Keep languages** is now **Audio & subtitles**, with clear in-app guidance about its result.
+- Added dark ComboBox item and highlight styling throughout the desktop UI, fixing unreadable white-on-white menus.
+- Connected Tracks and Audio & subtitles to the same local progress, ETA and cancellation protocol as standard conversion. Long re-analysis/FFmpeg operations now report the active file rather than appearing frozen.
+
+## v0.2.0-alpha — Desktop-first rework
+
+- Replaced the browser-first product path with one conventional **Fix My Vid Desktop** application. The primary installer no longer installs or exposes a launcher, browser dashboard, pairing code, loopback service or permanent background helper.
+- Rebuilt the main workflow around one surface: choose or drop a folder, let it analyse automatically, tick exact files, select the desired outcome, review the existing safe plan, then run it locally.
+- Replaced the tool-oriented sidebar with a contextual action bar. **Fix compatibility**, **Customize**, **Keep languages**, **Tracks**, **Subtitles** and **Rename** all operate on the same explicit checkbox selection.
+- Separated inspection from selection: clicking a row opens File Details, while only the left checkbox changes the files an action will affect. Added simple Select visible, Clear and Select season controls.
+- Redesigned the desktop shell with a compact header, local-folder card, target-profile control, actionable status counters, focused file table, practical inspector and persistent task status/progress area.
+- Simplified the installer to one desktop product with one standard .NET Desktop Runtime requirement. FFmpeg and FFprobe remain user-controlled dependencies configured in Settings.
+
+## v0.1.7-alpha — Focused action workflow
+
+- Made the Library checkboxes the sole way to change the action selection. File Details is now inspection-only, while Recovery and other action pages explain that the user should return to Library to change the list. This removes conflicting selection buttons and hidden per-tool queues.
+- Render only the active workspace instead of keeping unrelated action panels mounted off-screen. This makes the dashboard lighter for larger libraries and keeps each screen focused on one objective.
+- Made the selection count visible consistently on Convert, Media tools, Subtitles and Rename, so every batch-oriented workspace states the same source list.
+- Split Subtitles into a clear two-level choice: **Manage selected files** for embed/extract batch work, and **Find SRT online** for one deliberately focused Library file. The online flow now names the exact file it will search and explicitly never uses the batch selection.
+- Improved Library table semantics and selection feedback for keyboard and assistive-technology users.
+
 ## v0.1.6-alpha — Library-first workflow
 
 - Reworked the local web workspace around a single visible **Selected files** state shared by Convert, Media tools, Subtitles and Rename. Files can be ticked directly in the Library table, selected in bulk from the visible results, removed individually, or cleared before an action.

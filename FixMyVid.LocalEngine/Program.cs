@@ -44,7 +44,7 @@ app.UseCors("FixMyVidBrowser");
 app.MapGet("/health", () => Results.Ok(new
 {
     product = "Fix My Vid Local Engine",
-    version = "0.1.6-alpha",
+    version = "0.1.7-alpha",
     loopbackOnly = true,
     mediaLeavesThisComputer = false,
     authentication = "required for media operations",

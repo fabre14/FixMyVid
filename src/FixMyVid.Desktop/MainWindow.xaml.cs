@@ -98,7 +98,8 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true) return;
         _selectedFolder = dialog.FolderName;
         FolderText.Text = _selectedFolder;
-        ActivityText.Text = "Folder selected. Click Analyze to apply the compatibility profile.";
+        ActivityText.Text = "Folder selected. Analysing it locally…";
+        Analyze_Click(this, new RoutedEventArgs());
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -115,14 +116,15 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) { ActivityText.Text = "Drop a folder or a file from an existing folder."; return; }
         _selectedFolder = folder;
         FolderText.Text = folder;
-        ActivityText.Text = paths.Length > 1 ? $"{paths.Length} items dropped. The containing folder is ready to analyze." : "Folder selected by drag and drop. Click Analyze to continue.";
+        ActivityText.Text = paths.Length > 1 ? $"{paths.Length} items dropped. Analysing their containing folder locally…" : "Folder selected by drag and drop. Analysing it locally…";
+        Analyze_Click(this, new RoutedEventArgs());
     }
 
     private async void Analyze_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_selectedFolder) || !Directory.Exists(_selectedFolder))
         {
-            ActivityText.Text = "Primero elige una carpeta existente.";
+            ActivityText.Text = "Choose an existing folder before analysing.";
             return;
         }
 
@@ -147,7 +149,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ActivityText.Text = $"No se ha podido analizar la carpeta: {ex.Message}";
+            ActivityText.Text = $"The folder could not be analysed: {ex.Message}";
         }
         finally
         {
@@ -169,14 +171,14 @@ public partial class MainWindow : Window
         startInfo.ArgumentList.Add("-TVProfileId");
         startInfo.ArgumentList.Add(profileId);
         if (!includeSubfolders) startInfo.ArgumentList.Add("-NoSubfolders");
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("No se pudo iniciar el motor de análisis.");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The local analysis process could not be started.");
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         var output = await outputTask;
         var errors = await errorTask;
-        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "El motor no devolvió resultados." : errors.Trim());
-        var result = JsonSerializer.Deserialize<AnalysisResponse>(output, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("La respuesta del motor no es válida.");
+        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local analysis process returned no results." : errors.Trim());
+        var result = JsonSerializer.Deserialize<AnalysisResponse>(output, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("The local analysis response was invalid.");
         if (!string.IsNullOrWhiteSpace(result.Error)) throw new InvalidOperationException(result.Error);
         return result;
     }
@@ -185,8 +187,51 @@ public partial class MainWindow : Window
 
     private void FilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        UpdateConversionAvailability();
         UpdateDetails();
+    }
+
+    private void FilesGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && FindVisualParent<CheckBox>(source) is not null) return;
+        if (FilesGrid.SelectedItem is not AnalysisItem item) return;
+        item.SelectedForAction = !item.SelectedForAction;
+        FilesGrid.Items.Refresh();
+        UpdateConversionAvailability();
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject source) where T : DependencyObject
+    {
+        for (DependencyObject? current = source; current is not null; current = System.Windows.Media.VisualTreeHelper.GetParent(current))
+            if (current is T match) return match;
+        return null;
+    }
+
+    private void ActionSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox checkBox && checkBox.DataContext is AnalysisItem item)
+            item.SelectedForAction = checkBox.IsChecked == true;
+        UpdateConversionAvailability();
+    }
+
+    private List<AnalysisItem> GetActionSelection(bool includeErrors = false) => _allResults
+        .Where(item => item.SelectedForAction && (includeErrors || item.Status != "ERROR"))
+        .ToList();
+
+    private void ClearSelection_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _allResults) item.SelectedForAction = false;
+        FilesGrid.Items.Refresh();
+        UpdateConversionAvailability();
+    }
+
+    private void AllFilesFilter_Click(object sender, RoutedEventArgs e) => SetFilter("All files");
+    private void CompatibleFilter_Click(object sender, RoutedEventArgs e) => SetFilter("Compatible");
+    private void AttentionFilter_Click(object sender, RoutedEventArgs e) => SetFilter("Needs attention");
+
+    private void SetFilter(string value)
+    {
+        foreach (var candidate in FilterCombo.Items.OfType<ComboBoxItem>())
+            if (string.Equals(candidate.Content as string, value, StringComparison.Ordinal)) { FilterCombo.SelectedItem = candidate; return; }
     }
 
     private void ApplyFilter()
@@ -215,44 +260,46 @@ public partial class MainWindow : Window
     private void UpdateConversionAvailability()
     {
         if (FilesGrid is null || ConvertButton is null || AnalyzeButton is null) return;
-        var count = FilesGrid.SelectedItems.OfType<AnalysisItem>().Count(item => item.HasSafeAutomaticConversion);
+        var selected = GetActionSelection();
+        var count = selected.Count(item => item.HasSafeAutomaticConversion);
         ConvertButton.IsEnabled = count > 0 && AnalyzeButton.IsEnabled;
         ConvertButton.Content = count switch
         {
-            0 => "Apply action",
-            1 => "Apply action",
-            _ => $"Apply {count} actions"
+            0 => "Fix compatibility",
+            1 => "Fix 1 file",
+            _ => $"Fix {count} files"
         };
+        if (SelectedCountText is not null)
+            SelectedCountText.Text = selected.Count switch
+            {
+                0 => "Tick one or more files",
+                1 => "1 file selected",
+                _ => $"{selected.Count} files selected"
+            };
     }
 
     private void UpdateDetails()
     {
         if (DetailsText is null || FilesGrid is null) return;
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().ToList();
-        if (selected.Count == 0)
+        var focused = FilesGrid.SelectedItem as AnalysisItem;
+        if (focused is null)
         {
-            DetailsText.Text = "Select a file to inspect its tracks, detected issues and planned action.";
+            DetailsText.Text = "Click a file to inspect its tracks, detected issues and recommended action.";
             return;
         }
-        if (selected.Count > 1)
-        {
-            var convertible = selected.Count(item => item.HasSafeAutomaticConversion);
-            DetailsText.Text = $"{selected.Count} files selected. {convertible} have a safe automatic action. “Apply recommended actions” creates _fixed files and never changes the originals.";
-            return;
-        }
-        var item = selected[0];
+        var item = focused;
         var uniqueReasons = item.Reasons
             .Where(reason => !string.IsNullOrWhiteSpace(reason))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var issues = uniqueReasons.Count == 0 ? "No issues detected." : string.Join(" · ", uniqueReasons);
         var conversion = item.HasSafeAutomaticConversion ? item.Action : "No safe automatic conversion is available for this file.";
-        DetailsText.Text = $"File: {item.RelativePath}\nVideo: {item.VideoSummary} | Container: {item.Container}\nAudio: {item.AudioCodecs}\nSubtitles: {item.SubtitleCodecs}\nStatus: {item.DisplayStatus}\nIssues: {issues}\nRecommended action: {conversion}";
+        DetailsText.Text = $"File\n{item.RelativePath}\n\nVideo\n{item.VideoSummary} · {item.Container}\n\nAudio\n{item.AudioCodecs}\n\nSubtitles\n{item.SubtitleCodecs}\n\nStatus\n{item.DisplayStatus}\n\nReview notes\n{issues}\n\nRecommended action\n{conversion}";
     }
 
     private async void Convert_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.HasSafeAutomaticConversion).ToList();
+        var selected = GetActionSelection().Where(item => item.HasSafeAutomaticConversion).ToList();
         if (selected.Count > 0) await ConvertSelectedAsync(selected, null);
     }
 
@@ -266,7 +313,7 @@ public partial class MainWindow : Window
         try
         {
             SetAnalysisBusy(true);
-            ActivityText.Text = $"Convirtiendo {selected.Count} archivo(s) de forma segura…";
+            ActivityText.Text = $"Converting {selected.Count} file(s) safely…";
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             _conversionCancelSignalPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_cancel_{Guid.NewGuid():N}.signal");
             _conversionProgressPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_progress_{Guid.NewGuid():N}.json");
@@ -298,7 +345,7 @@ public partial class MainWindow : Window
 
     private async void Tracks_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.Status != "ERROR").ToList();
+        var selected = GetActionSelection();
         if (selected.Count == 0)
         {
             ActivityText.Text = "Select one or more analyzed files to edit their media tracks.";
@@ -317,17 +364,17 @@ public partial class MainWindow : Window
             var dialog = new TracksWindow(tracks.Where(track => track.Type == "video").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "audio").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "subtitle").Select(track => new TrackOption(track.Position, track.Label))) { Owner = this };
             SetAnalysisBusy(false);
             if (dialog.ShowDialog() != true || dialog.Selection is null) return;
-            var confirmation = MessageBox.Show($"Se crearán {selected.Count} archivo(s) _fixed conservando las pistas elegidas. Los originales no se modificarán. ¿Continuar?", "Confirmar acción por lote", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var confirmation = MessageBox.Show($"{selected.Count} _fixed file(s) will be created with the chosen tracks. Originals are never changed. Continue?", "Confirm track selection", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirmation != MessageBoxResult.Yes) return;
             SetAnalysisBusy(true);
-            ActivityText.Text = $"Aplicando selección de pistas a {selected.Count} archivo(s)…";
+            ActivityText.Text = $"Applying the chosen tracks to {selected.Count} file(s)…";
             var result = await RunTrackApplyAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true, selected.Select(item => item.FilePath), dialog.Selection);
             if (!string.IsNullOrWhiteSpace(result.Error)) throw new InvalidOperationException(result.Error);
             ActivityText.Text = $"Acción por lote completada: {result.Converted} archivo(s) _fixed creados.";
         }
         catch (Exception ex)
         {
-            ActivityText.Text = $"No se ha podido aplicar la selección de pistas: {ex.Message}";
+            ActivityText.Text = $"The chosen tracks could not be applied: {ex.Message}";
         }
         finally
         {
@@ -338,7 +385,7 @@ public partial class MainWindow : Window
 
     private async void BatchProfile_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.Status != "ERROR").ToList();
+        var selected = GetActionSelection();
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed files before applying a batch media profile."; return; }
         var dialog = new BatchProfileWindow { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Selection is null) return;
@@ -363,7 +410,7 @@ public partial class MainWindow : Window
             if (dialog.Selection.OtherSubtitles) startInfo.ArgumentList.Add("-BridgeKeepOtherSubtitles");
             if (dialog.Selection.ConvertAudio) startInfo.ArgumentList.Add("-BridgeConvertAudio");
             startInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var filePath in selected.Select(item => item.FilePath)) startInfo.ArgumentList.Add(filePath);
-            var result = await RunBridgeAsync<ConversionResponse>(startInfo);
+            var result = await RunBridgeWithTaskProgressAsync<ConversionResponse>(startInfo);
             if (!string.IsNullOrWhiteSpace(result.Error)) throw new InvalidOperationException(result.Error);
             ActivityText.Text = $"Batch audio profile completed: {result.Converted} _fixed file(s) created.";
             OpenOutputFolderButton.Visibility = Visibility.Visible;
@@ -374,14 +421,16 @@ public partial class MainWindow : Window
 
     private void SelectSeason_Click(object sender, RoutedEventArgs e)
     {
-        var reference = FilesGrid.SelectedItems.OfType<AnalysisItem>().FirstOrDefault();
+        var reference = FilesGrid.SelectedItem as AnalysisItem ?? GetActionSelection().FirstOrDefault();
         if (reference is null) { ActivityText.Text = "Select one episode first, then use Select detected season to select its whole season."; return; }
         var season = DetectSeason(reference.RelativePath);
         if (season is null) { ActivityText.Text = "No season-and-episode pattern was found in the selected filename. Expected S01E02 or 1x02."; return; }
         var visible = FilesGrid.ItemsSource as IEnumerable<AnalysisItem> ?? _allResults;
         var matches = visible.Where(item => string.Equals(DetectSeason(item.RelativePath), season, StringComparison.OrdinalIgnoreCase)).ToList();
-        FilesGrid.SelectedItems.Clear(); foreach (var item in matches) FilesGrid.SelectedItems.Add(item);
-        ActivityText.Text = $"Selected {matches.Count} episode(s) detected as {season}. You can now use conversion, subtitles, rename, or a batch audio profile.";
+        foreach (var item in matches) item.SelectedForAction = true;
+        FilesGrid.Items.Refresh();
+        UpdateConversionAvailability();
+        ActivityText.Text = $"Added {matches.Count} episode(s) from {season} to the action selection.";
     }
 
     private static string? DetectSeason(string value)
@@ -394,7 +443,7 @@ public partial class MainWindow : Window
 
     private async void Subtitles_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.Status != "ERROR").ToList();
+        var selected = GetActionSelection();
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed videos to use subtitle tools."; return; }
         var actionDialog = new SubtitlesWindow { Owner = this };
         if (actionDialog.ShowDialog() != true || actionDialog.Action is null) return;
@@ -569,6 +618,7 @@ public partial class MainWindow : Window
         AnalyzeButton.IsEnabled = !busy;
         UpdateConversionAvailability();
         ConvertButton.IsEnabled = !busy && ConvertButton.IsEnabled;
+        if (ActionButtons is not null) ActionButtons.IsEnabled = !busy;
         AnalysisProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -588,7 +638,7 @@ public partial class MainWindow : Window
 
     private void ConversionProgressTimer_Tick(object? sender, EventArgs e)
     {
-        try { if (string.IsNullOrWhiteSpace(_conversionProgressPath) || !File.Exists(_conversionProgressPath)) return; var progress = JsonSerializer.Deserialize<ConversionProgress>(File.ReadAllText(_conversionProgressPath)); if (progress is null || progress.Total <= 0) return; var completedUnits = (progress.Index - 1) + (progress.FilePercent / 100d); AnalysisProgress.Value = completedUnits / progress.Total * 100d; var eta = completedUnits > 0 ? TimeSpan.FromSeconds((DateTimeOffset.Now - _conversionStartedAt).TotalSeconds / completedUnits * (progress.Total - completedUnits)) : TimeSpan.Zero; var etaText = completedUnits > 0 ? $" · ETA {FormatEta(eta)}" : " · calculating ETA…"; ActivityText.Text = $"Converting {progress.Index} of {progress.Total}: {Path.GetFileName(progress.Path)} ({progress.FilePercent}%){etaText}"; } catch { }
+        try { if (string.IsNullOrWhiteSpace(_conversionProgressPath) || !File.Exists(_conversionProgressPath)) return; var progress = JsonSerializer.Deserialize<ConversionProgress>(File.ReadAllText(_conversionProgressPath)); if (progress is null || progress.Total <= 0) return; var completedUnits = (progress.Index - 1) + (progress.FilePercent / 100d); AnalysisProgress.Value = completedUnits / progress.Total * 100d; var eta = completedUnits > 0 ? TimeSpan.FromSeconds((DateTimeOffset.Now - _conversionStartedAt).TotalSeconds / completedUnits * (progress.Total - completedUnits)) : TimeSpan.Zero; var etaText = completedUnits > 0 ? $" · ETA {FormatEta(eta)}" : " · calculating ETA…"; ActivityText.Text = $"Working on {progress.Index} of {progress.Total}: {Path.GetFileName(progress.Path)} ({progress.FilePercent}%){etaText}"; } catch { }
     }
 
     private static string FormatEta(TimeSpan eta) => eta.TotalHours >= 1 ? $"{(int)eta.TotalHours}h {eta.Minutes}m" : eta.TotalMinutes >= 1 ? $"{(int)eta.TotalMinutes}m {eta.Seconds}s" : $"{Math.Max(0, (int)eta.TotalSeconds)}s";
@@ -612,13 +662,13 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(progressPath)) { startInfo.ArgumentList.Add("-BridgeProgressPath"); startInfo.ArgumentList.Add(progressPath); }
         startInfo.ArgumentList.Add("-BridgeFilePath");
         foreach (var filePath in filePaths) startInfo.ArgumentList.Add(filePath);
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("No se pudo iniciar el motor de conversión.");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The local conversion process could not be started.");
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         var output = await outputTask;
         var errors = await errorTask;
-        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "El motor no devolvió una respuesta." : errors.Trim());
+        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local conversion process returned no response." : errors.Trim());
         return JsonSerializer.Deserialize<ConversionResponse>(output, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("La respuesta del motor no es válida.");
     }
 
@@ -629,7 +679,7 @@ public partial class MainWindow : Window
         return await RunBridgeAsync<TrackInspectionResponse>(startInfo);
     }
 
-    private static async Task<ConversionResponse> RunTrackApplyAsync(string script, string folder, string profileId, bool includeSubfolders, IEnumerable<string> filePaths, TrackSelection selection)
+    private async Task<ConversionResponse> RunTrackApplyAsync(string script, string folder, string profileId, bool includeSubfolders, IEnumerable<string> filePaths, TrackSelection selection)
     {
         var startInfo = NewBridgeStartInfo(script, "-BridgeApplyTracks", folder, profileId, includeSubfolders);
         AddIntegerArrayArgument(startInfo, "-BridgeVideoPosition", selection.VideoPositions);
@@ -638,7 +688,7 @@ public partial class MainWindow : Window
         if (selection.ConvertAudio) startInfo.ArgumentList.Add("-BridgeConvertAudio");
         if (selection.ConvertVideo) startInfo.ArgumentList.Add("-BridgeConvertVideo");
         startInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var filePath in filePaths) startInfo.ArgumentList.Add(filePath);
-        return await RunBridgeAsync<ConversionResponse>(startInfo);
+        return await RunBridgeWithTaskProgressAsync<ConversionResponse>(startInfo);
     }
 
     private static ProcessStartInfo NewBridgeStartInfo(string script, string bridgeCommand, string folder, string profileId, bool includeSubfolders)
@@ -657,11 +707,41 @@ public partial class MainWindow : Window
 
     private static async Task<T> RunBridgeAsync<T>(ProcessStartInfo startInfo) where T : class
     {
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("No se pudo iniciar el motor de pistas.");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The local media process could not be started.");
         var outputTask = process.StandardOutput.ReadToEndAsync(); var errorTask = process.StandardError.ReadToEndAsync(); await process.WaitForExitAsync();
         var output = await outputTask; var errors = await errorTask;
-        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "El motor no devolvió una respuesta." : errors.Trim());
-        return JsonSerializer.Deserialize<T>(output, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("La respuesta del motor no es válida.");
+        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? "The local media process returned no response." : errors.Trim());
+        return JsonSerializer.Deserialize<T>(output, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("The local media response was invalid.");
+    }
+
+    private async Task<T> RunBridgeWithTaskProgressAsync<T>(ProcessStartInfo startInfo) where T : class
+    {
+        _conversionCancelSignalPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_cancel_{Guid.NewGuid():N}.signal");
+        _conversionProgressPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_progress_{Guid.NewGuid():N}.json");
+        _conversionStartedAt = DateTimeOffset.Now;
+        startInfo.ArgumentList.Add("-BridgeCancelSignalPath"); startInfo.ArgumentList.Add(_conversionCancelSignalPath);
+        startInfo.ArgumentList.Add("-BridgeProgressPath"); startInfo.ArgumentList.Add(_conversionProgressPath);
+        CancelConversionButton.Content = "Cancel task";
+        CancelConversionButton.Visibility = Visibility.Visible;
+        CancelConversionButton.IsEnabled = true;
+        AnalysisProgress.IsIndeterminate = false;
+        AnalysisProgress.Value = 0;
+        _conversionProgressTimer.Start();
+        try
+        {
+            return await RunBridgeAsync<T>(startInfo);
+        }
+        finally
+        {
+            _conversionProgressTimer.Stop();
+            if (!string.IsNullOrWhiteSpace(_conversionCancelSignalPath) && File.Exists(_conversionCancelSignalPath)) File.Delete(_conversionCancelSignalPath);
+            if (!string.IsNullOrWhiteSpace(_conversionProgressPath) && File.Exists(_conversionProgressPath)) File.Delete(_conversionProgressPath);
+            _conversionCancelSignalPath = null;
+            _conversionProgressPath = null;
+            AnalysisProgress.IsIndeterminate = true;
+            CancelConversionButton.Content = "Cancel";
+            CancelConversionButton.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void Library_Click(object sender, RoutedEventArgs e) => ActivityText.Text = "Library: choose a folder and run the real analysis from this application.";
@@ -673,7 +753,7 @@ public partial class MainWindow : Window
             ActivityText.Text = "Analyze a folder first. The application will calculate a safe action for each file.";
             return;
         }
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.Status != "ERROR").ToList();
+        var selected = GetActionSelection();
         if (selected.Count == 0)
         {
             ActivityText.Text = "Select one or more files in the table. The Recommended action column and details panel show exactly what will happen.";
@@ -694,7 +774,7 @@ public partial class MainWindow : Window
         if (script is null || string.IsNullOrWhiteSpace(_selectedFolder)) return;
         try
         {
-            SetAnalysisBusy(true); ActivityText.Text = "Generando vista previa de comandos FFmpeg…";
+            SetAnalysisBusy(true); ActivityText.Text = "Preparing the FFmpeg plan preview…";
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             var startInfo = NewBridgeStartInfo(script, "-BridgePreviewConvert", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
             if (!string.IsNullOrWhiteSpace(manualConversionType)) { startInfo.ArgumentList.Add("-BridgeConversionType"); startInfo.ArgumentList.Add(manualConversionType); }
@@ -705,7 +785,7 @@ public partial class MainWindow : Window
             new ConversionPreviewWindow(preview.Plans ?? []) { Owner = this }.ShowDialog();
             ActivityText.Text = "Preview generated. No command was run.";
         }
-        catch (Exception ex) { ActivityText.Text = $"No se ha podido generar la vista previa: {ex.Message}"; }
+        catch (Exception ex) { ActivityText.Text = $"The preview could not be generated: {ex.Message}"; }
         finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
     }
 
@@ -736,26 +816,26 @@ public partial class MainWindow : Window
             if (!string.IsNullOrWhiteSpace(saved.Error)) throw new InvalidOperationException(saved.Error);
             ActivityText.Text = "Settings saved for this Windows user.";
         }
-        catch (Exception ex) { ActivityText.Text = $"No se han podido guardar los ajustes: {ex.Message}"; }
+        catch (Exception ex) { ActivityText.Text = $"Settings could not be saved: {ex.Message}"; }
     }
 
     private void ExportReport_Click(object sender, RoutedEventArgs e)
     {
-        if (_allResults.Count == 0) { ActivityText.Text = "Analiza una carpeta antes de exportar un informe."; return; }
-        var picker = new SaveFileDialog { Title = "Guardar informe de compatibilidad", Filter = "Informe JSON (*.json)|*.json", FileName = "fixmyvid-report.json" };
+        if (_allResults.Count == 0) { ActivityText.Text = "Analyse a folder before exporting a report."; return; }
+        var picker = new SaveFileDialog { Title = "Save compatibility report", Filter = "JSON report (*.json)|*.json", FileName = "fixmyvid-report.json" };
         if (picker.ShowDialog() != true) return;
         try
         {
             var report = new { CreatedAt = DateTimeOffset.Now, Folder = _selectedFolder, Profile = ProfileCombo.SelectedValue as string, Files = _allResults };
             File.WriteAllText(picker.FileName, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
-            ActivityText.Text = $"Informe exportado: {picker.FileName}";
+            ActivityText.Text = $"Report exported: {picker.FileName}";
         }
-        catch (Exception ex) { ActivityText.Text = $"No se ha podido exportar el informe: {ex.Message}"; }
+        catch (Exception ex) { ActivityText.Text = $"The report could not be exported: {ex.Message}"; }
     }
 
     private async void Rename_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FilesGrid.SelectedItems.OfType<AnalysisItem>().Where(item => item.Status != "ERROR").ToList();
+        var selected = GetActionSelection();
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed episodes to rename."; return; }
         var suggestedName = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(selected[0].FilePath), "(?i)[ ._-]*(s\\d{1,2}[ ._-]*e\\d{1,3}|\\d{1,2}x\\d{1,3}).*$", "").Replace('.', ' ').Replace('_', ' ').Trim();
         var optionsDialog = new ManualRenameWindow(string.IsNullOrWhiteSpace(suggestedName) ? "Serie" : suggestedName) { Owner = this };
@@ -906,7 +986,9 @@ public partial class MainWindow : Window
         public List<string> Reasons { get; set; } = [];
         public string Action { get; set; } = "";
         public string SelectedConversionType { get; set; } = "";
+        public bool SelectedForAction { get; set; }
         public string VideoSummary => string.IsNullOrWhiteSpace(Resolution) ? VideoCodec.ToUpperInvariant() : $"{VideoCodec.ToUpperInvariant()} · {Resolution}";
+        public string MediaSummary => new[] { AudioCodecs, SubtitleCodecs }.Where(value => !string.IsNullOrWhiteSpace(value)).DefaultIfEmpty("—").Aggregate((left, right) => $"{left} · {right}");
         public string DisplayStatus => Status switch { "OK" => "Compatible", "REVISAR" => "Review", "ERROR" => "Error", _ => Status };
         public bool HasSafeAutomaticConversion => !string.IsNullOrWhiteSpace(SelectedConversionType) && SelectedConversionType != "NONE";
     }

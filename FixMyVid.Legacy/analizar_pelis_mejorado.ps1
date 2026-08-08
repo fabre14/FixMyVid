@@ -5229,7 +5229,10 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         if ($bridgeProfile.Count -eq 0) { $bridgeProfile = @($bridgeProfiles | Select-Object -First 1) }
         $wantedPaths = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
         foreach ($filePath in $BridgeFilePath) { if (-not [string]::IsNullOrWhiteSpace($filePath)) { [void]$wantedPaths.Add((Resolve-Path -LiteralPath $filePath -ErrorAction Stop).Path) } }
-        $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0])
+        $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
+            param($Index, $Total, $Path)
+            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+        } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         $selectedItems = @($bridgeItems | Where-Object { $wantedPaths.Contains($_.FilePath) })
         if (-not [string]::IsNullOrWhiteSpace($BridgeConversionType)) {
             foreach ($item in $selectedItems) {
@@ -5314,7 +5317,10 @@ if ($BridgeInspectTracks -or $BridgeApplyTracks) {
         }
         $resolvedFfmpeg = Resolve-ToolPath -ToolPath $bridgeFfmpegPath -ToolName 'Ffmpeg'
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput
+        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -OnProgress {
+            param($Index, $Total, $Path, $FilePercent)
+            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+        } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Depth 3 -Compress
     }
     catch {
@@ -5338,7 +5344,10 @@ if ($BridgeApplyLanguageProfile) {
         $profiles = @(Read-TVProfiles); $profile = @($profiles | Where-Object { $_.id -eq $TVProfileId } | Select-Object -First 1); if ($profile.Count -eq 0) { $profile = @($profiles | Select-Object -First 1) }
         $wantedPaths = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
         foreach ($filePath in $BridgeFilePath) { [void]$wantedPaths.Add((Resolve-Path -LiteralPath $filePath -ErrorAction Stop).Path) }
-        $selectedItems = @((Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $profile[0]) | Where-Object { $wantedPaths.Contains($_.FilePath) })
+        $selectedItems = @((Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $profile[0] -OnProgress {
+            param($Index, $Total, $Path)
+            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+        } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }) | Where-Object { $wantedPaths.Contains($_.FilePath) })
         if ($selectedItems.Count -ne $wantedPaths.Count) { throw 'One or more selected files could not be analyzed.' }
         foreach ($item in $selectedItems) {
             $audioStreams = @(Get-StreamsOfType -Item $item -Type 'audio')
@@ -5375,7 +5384,10 @@ if ($BridgeApplyLanguageProfile) {
             $item.SelectedConversionType = 'STREAMS'
             $item.Proceso = Get-ConversionEffort -Item $item -ConversionType 'STREAMS'
         }
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput ([bool]$savedSettings.PostConversionValidation)
+        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput ([bool]$savedSettings.PostConversionValidation) -OnProgress {
+            param($Index, $Total, $Path, $FilePercent)
+            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+        } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Compress
     }
     catch { [pscustomobject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Compress; exit 1 }
