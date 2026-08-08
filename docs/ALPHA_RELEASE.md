@@ -1,4 +1,4 @@
-# Fix My Vid v0.2.2-alpha
+# Fix My Vid v0.2.3-alpha
 
 ## What this alpha includes
 
@@ -11,7 +11,7 @@
 
 ## Install choices
 
-- **FixMyVid-Setup-0.2.2-alpha-desktop-framework-dependent.exe** is the desktop-first installer.
+- **FixMyVid-Setup-0.2.3-alpha-desktop-framework-dependent.exe** is the desktop-first installer.
 
 ## First use
 

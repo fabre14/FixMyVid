@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.3-alpha — Explicit desktop control templates
+
+- Replaced the native WPF ComboBox template entirely, including its internal toggle surface and popup item template. The controls no longer inherit Windows' white selection surface regardless of system theme.
+- Replaced the Files-grid cell presenter template so all row content, including status pills and text columns, is vertically centred by the actual layout engine rather than relying on a style hint.
+
 ## v0.2.2-alpha — Readable selection states
 
 - Replaced the remaining native WPF system selection brushes in desktop ComboBox popups and the Files grid. Selected items now use a dark blue surface with white text instead of the unreadable white-on-white state.
