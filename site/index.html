@@ -1,64 +1,71 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Fix My Vid is a local-first Windows toolkit for analysing, organizing and safely converting media libraries.">
-    <meta name="theme-color" content="#07101f">
-    <title>Fix My Vid — Media tools that stay local</title>
-    <link rel="stylesheet" href="styles.css">
-  </head>
-  <body>
-    <header class="site-header">
-      <a class="brand" href="#top" aria-label="Fix My Vid home"><span>▶</span> FIX MY VID</a>
-      <nav aria-label="Primary navigation"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#download">Download</a></nav>
-      <a class="header-link" href="https://github.com/fabre14/FixMyVid" target="_blank" rel="noreferrer">GitHub ↗</a>
-    </header>
-
-    <main id="top">
-      <section class="hero">
-        <div class="eyebrow">LOCAL-FIRST MEDIA TOOLS FOR WINDOWS</div>
-        <h1>Make your library easier to play.<br><em>Keep every file on your PC.</em></h1>
-        <p>Inspect codecs, choose the tracks you need, add subtitles and create safe compatible copies—without uploading your videos to a service.</p>
-        <div class="hero-actions"><a class="button primary" href="#download">Download beta for Windows</a><a class="button ghost" href="#how-it-works">See how it stays local</a></div>
-        <ul class="trust-list"><li>Runs on your PC</li><li>No media uploads</li><li>Originals stay intact</li></ul>
-      </section>
-
-      <section class="proof-grid" aria-label="Product guarantees">
-        <article><span class="number">01</span><h2>No cloud processing</h2><p>Your media never leaves the computer. The local engine listens only on your own device.</p></article>
-        <article><span class="number">02</span><h2>Safe by default</h2><p>Review the exact plan first. New files use <code>_fixed</code>; the original is never overwritten.</p></article>
-        <article><span class="number">03</span><h2>Useful in bulk</h2><p>Analyse folders, apply track and subtitle preferences, and organize series episode-by-episode.</p></article>
-      </section>
-
-      <section class="workflow" id="how-it-works">
-        <div class="section-intro"><span class="eyebrow">HOW IT WORKS</span><h2>A web-like workspace,<br>powered by your own PC.</h2><p>The dashboard is not a video-upload website. It is served locally while Fix My Vid Local is open.</p></div>
-        <ol>
-          <li><span>1</span><div><h3>Install Fix My Vid Local</h3><p>One visible Windows helper. No permanent service and no automatic startup task.</p></div></li>
-          <li><span>2</span><div><h3>Open it and pair once</h3><p>A short code connects your browser to that specific local session.</p></div></li>
-          <li><span>3</span><div><h3>Grant a folder and work safely</h3><p>Analyse only the libraries you choose, then review and run local actions.</p></div></li>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111315">
+  <meta name="description" content="Restore, upscale and convert video locally on Windows with Fix My Vid. Compare AI restoration and RIFE on a short sample.">
+  <title>Fix My Vid · Video restoration for Windows</title>
+  <link rel="icon" href="fixmyvid-mark.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <a class="brand" href="#top"><img src="fixmyvid-mark.png" width="30" height="30" alt="">Fix My Vid</a>
+    <nav aria-label="Sections">
+      <a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#download">Download</a>
+    </nav>
+    <a class="source" href="https://github.com/fabre14/FixMyVid">GitHub ↗</a>
+  </header>
+  <main id="main">
+    <section class="panel hero" id="top" aria-labelledby="hero">
+      <div class="inner hero-layout">
+        <div>
+          <p class="eyebrow">WINDOWS DESKTOP · LOCAL PROCESSING</p>
+          <h1 id="hero">Restore and<br>upscale video.</h1>
+          <p class="lead">Recover detail in film and animation with AI restoration, smooth motion with RIFE, and compare the result before processing the full file.</p>
+          <div class="actions"><a class="button primary" href="#download">Download for Windows</a><a class="button" href="#features">Explore restoration</a></div>
+        </div>
+        <figure>
+          <img class="desktop" src="desktop.png" width="1360" height="750" alt="Fix My Vid's Dark Studio workspace with a media table, video inspector and recommended Dolby Vision fix">
+          <figcaption>Dark Studio workspace <span>Fix My Vid 0.3.0-beta.5</span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="panel" id="how-it-works" aria-labelledby="workflow">
+      <div class="inner split">
+        <div><p class="eyebrow">WORKFLOW</p><h2 id="workflow">Try a scene.<br>Then run the file.</h2><p class="lead">Video processing stays on your PC. Fix My Vid writes a new copy beside the original.</p></div>
+        <ol class="rows workflow">
+          <li><h3>Open a folder</h3><p>Inspect video, audio, subtitles and playback compatibility.</p></li>
+          <li><h3>Choose a restoration method</h3><p>Pick Lanczos for a fast resize or an AI model for film or animation. Add RIFE if you want smoother motion.</p></li>
+          <li><h3>Compare and restore</h3><p>Generate a short sample. Drag the synchronized before-and-after divider or inspect the preview at 1:1.</p></li>
         </ol>
-      </section>
-
-      <section class="features" id="features">
-        <div class="section-intro"><span class="eyebrow">A PRACTICAL MEDIA TOOLKIT</span><h2>Start with the file.<br>Not a mystery error.</h2></div>
-        <div class="feature-grid">
-          <article><span class="icon">◌</span><h3>Compatibility analysis</h3><p>See codecs, tracks and likely playback issues against TV and direct-play profiles.</p></article>
-          <article><span class="icon">↔</span><h3>Track control</h3><p>Retain the video, audio and subtitle streams you want, including language profiles in batch.</p></article>
-          <article><span class="icon">▤</span><h3>Subtitle workflows</h3><p>Embed, batch-match and extract subtitles locally, with optional OpenSubtitles search using your key.</p></article>
-          <article><span class="icon">Aa</span><h3>Episode organization</h3><p>Preview consistent series names before making collision-safe local renames.</p></article>
+      </div>
+    </section>
+    <section class="panel" id="features" aria-labelledby="toolkit">
+      <div class="inner split">
+        <div><p class="eyebrow">RESTORATION TOOLKIT</p><h2 id="toolkit">Detail, motion<br>and playback.</h2><p class="lead">Choose a method for the source and judge the result on a short sample.</p></div>
+        <dl class="rows features">
+          <div><dt>Film and animation</dt><dd>Upscale with SPAN, Real-CUGAN or Real-ESRGAN. Combine supported models with RIFE in a single job.</dd></div>
+          <div><dt>Older footage</dt><dd>Detect interlacing and black bars, recover film cadence or apply light cleanup before scaling.</dd></div>
+          <div><dt>Color and compatibility</dt><dd>Keep verified HDR10 in supported modes, or convert eligible Dolby Vision files to HDR10 or SDR.</dd></div>
+          <div><dt>Audio and subtitles</dt><dd>Choose which tracks to keep, extract subtitles or normalize one or more tracks with two-pass EBU R128.</dd></div>
+        </dl>
+      </div>
+    </section>
+    <section class="panel download" id="download" aria-labelledby="get">
+      <div class="inner split">
+        <div><p class="eyebrow">WINDOWS BETA · 0.3.0-beta.5</p><h2 id="get">Get Fix My Vid.</h2><p class="lead">Windows x64 desktop installer.</p>
+          <div class="actions"><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v0.3.0-beta.5/FixMyVid-Setup-0.3.0-beta.5-desktop-framework-dependent.exe">Download installer</a><a class="button" href="https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.5">Release notes ↗</a></div>
         </div>
-      </section>
-
-      <section class="download" id="download">
-        <div><span class="eyebrow">WINDOWS BETA · v0.3.0-beta.5</span><h2>Fix My Vid for Windows</h2><p>The desktop beta requires the Windows x64 .NET 8 Desktop Runtime. Configure FFmpeg and FFprobe in Settings.</p></div>
-        <div class="download-cards">
-          <article class="recommended"><h3>Desktop installer</h3><p>Inspect, convert and restore video locally with the new Studio workspace.</p><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v0.3.0-beta.5/FixMyVid-Setup-0.3.0-beta.5-desktop-framework-dependent.exe">Download Windows beta</a></article>
-          <article><h3>Release notes</h3><p>See what changed and find earlier builds.</p><a class="button ghost" href="https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.5">View release notes</a></article>
+        <div class="rows requirements">
+          <div><h3>Requirements</h3><p>Install the .NET 8 Desktop Runtime and configure FFmpeg and FFprobe in Settings. Vulkan-based AI methods require a compatible GPU and driver.</p></div>
+          <div><h3>Public beta</h3><p>The installer is unsigned. Installation on a clean Windows system is still pending.</p></div>
         </div>
-        <p class="alpha-note">The installer is unsigned. Installation on a clean Windows system is still pending.</p>
-      </section>
-    </main>
-
-    <footer><a class="brand" href="#top"><span>▶</span> FIX MY VID</a><p>Local-first media tools for files you are authorized to process.</p><a href="https://github.com/fabre14/FixMyVid/blob/master/docs/SECURITY.md" target="_blank" rel="noreferrer">Security</a><a href="https://github.com/fabre14/FixMyVid/releases" target="_blank" rel="noreferrer">Releases</a></footer>
-  </body>
+      </div>
+      <footer class="inner footer"><span>Fix My Vid · MIT</span><a href="https://github.com/fabre14/FixMyVid">Source ↗</a><a href="https://github.com/fabre14/FixMyVid/issues/new/choose">Report an issue ↗</a></footer>
+    </section>
+  </main>
+</body>
 </html>

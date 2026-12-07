@@ -1,8 +1,8 @@
 # <img src="docs/images/fixmyvid-mark.png" width="36" height="36" alt=""> Fix My Vid
 
-**Make your videos playable again.** Fix My Vid is a Windows desktop app for checking media compatibility, fixing playback problems and restoring older videos. It processes files on your PC and saves new copies beside the originals.
+**Restore and upscale video on Windows.** Try AI models for film and animation, smooth motion with RIFE and compare a sample before processing the full file. Fix My Vid also checks playback compatibility and manages audio and subtitle tracks. Processing stays on your PC and saves a new copy beside the original.
 
-[Restoration guide](docs/RESTORATION.md) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
+[Project website](https://fixmyvid.pages.dev) · [Restoration guide](docs/RESTORATION.md) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
 
 ![Fix My Vid showing the media library and a recommended Dolby Vision fix](docs/images/desktop.png)
 

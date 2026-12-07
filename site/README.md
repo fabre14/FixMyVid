@@ -2,7 +2,7 @@
 
 This folder is a deliberately static public landing page. It contains no pairing, local-engine URL, media API, telemetry, upload control, or user secret.
 
-It links users to the GitHub release downloads and explains the local-first product model. The paired dashboard remains a separate artifact in `fixmyvid-web` and is served only by Fix My Vid Local at `127.0.0.1` while the launcher is open.
+It presents the Windows desktop restoration workflow and links to the GitHub release. The logo and desktop screenshot are copied from `docs/images/` because Cloudflare deploys only this directory. The page uses native scroll snapping on larger screens, with regular scrolling on small screens and when reduced motion is enabled.
 
 ## Preview
 
