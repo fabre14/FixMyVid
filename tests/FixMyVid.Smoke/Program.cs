@@ -22,11 +22,23 @@ internal static partial class Program
             Directory.CreateDirectory(work);
             script = Path.Combine(root, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
             var benchmark = args.Skip(1).Contains("--benchmark");
-            if (!benchmark) Ui();
+            var repeatNvenc = args.Skip(1).Contains("--repeat-nvenc");
+            if (!benchmark && !repeatNvenc) Ui();
             using var settings = MediaBridge.RunAsync<JsonDocument>(Request(script, "-BridgeGetSettings")).GetAwaiter().GetResult();
             ffmpeg = settings.RootElement.GetProperty("FfmpegDetected").GetString()!;
             ffprobe = settings.RootElement.GetProperty("FfprobeDetected").GetString()!;
             Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
+            if (repeatNvenc)
+            {
+                var engine = new RestorationEngine(ffmpeg, ffprobe);
+                for (var iteration = 1; iteration <= 20; iteration++)
+                {
+                    VerifyHdrFallbackAsync(Path.Combine(work, $"nvenc-{iteration:D2}"), engine, isolated: true).GetAwaiter().GetResult();
+                    Console.WriteLine($"PASS: simulated HDR10 NVENC fallback {iteration}/20");
+                }
+                return 0;
+
+            }
             if (benchmark)
             {
                 if (args.Contains("--esrgan")) EsrganBenchmarkAsync(args.Contains("--streaming-only"), args.Contains("--memory-stress")).GetAwaiter().GetResult();

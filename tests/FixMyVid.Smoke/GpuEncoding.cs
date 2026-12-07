@@ -62,50 +62,29 @@ internal static partial class Program
             hdrSource);
 
         var engine = new RestorationEngine(ffmpeg, ffprobe);
-        var proxy = new RestorationEngine(Path.Combine(AppContext.BaseDirectory, "FixMyVid.Smoke.exe"), ffprobe);
-        var trace = Path.Combine(folder, "gpu-commands.jsonl");
-        var previousProxy = Environment.GetEnvironmentVariable(HdrTestFfmpeg);
-        var previousTrace = Environment.GetEnvironmentVariable(HdrTestArguments);
-        var previousCase = Environment.GetEnvironmentVariable(GpuTestCase);
         var initial = await File.ReadAllBytesAsync(source);
         var initialHdr = await File.ReadAllBytesAsync(hdrSource);
 
         async Task<string> HashAudio(string file) =>
             await Run(ffmpeg, "-v", "error", "-xerror", "-i", file, "-map", "0:a", "-f", "framehash", "-");
 
-        async Task Verify(RestorationEngine selected, RestorationCodec codec, bool hdr, bool combined, string? scenario, PreCleanupMode preCleanup = PreCleanupMode.Off)
+        async Task Verify(RestorationCodec codec, bool hdr, bool combined, string? scenario, PreCleanupMode preCleanup = PreCleanupMode.Off)
         {
             var input = hdr ? hdrSource : source;
             var media = await engine.InspectAsync(input, CancellationToken.None);
             var events = new ConcurrentQueue<RestorationProgress>();
-            if (scenario is not null)
-            {
-                await File.WriteAllTextAsync(trace, "");
-                Environment.SetEnvironmentVariable(HdrTestFfmpeg, ffmpeg);
-                Environment.SetEnvironmentVariable(HdrTestArguments, trace);
-                Environment.SetEnvironmentVariable(GpuTestCase, scenario);
-            }
-            string output;
-            try
-            {
-                output = await selected.RestoreAsync(new(input, RestorationMode.Lanczos, 720, 0, null,
-                    DoubleFps: combined, Encoder: RestorationEncoder.Automatic, Codec: codec, PreserveHdr: hdr,
-                    PreCleanup: preCleanup),
-                    media, new InlineProgress(update => events.Enqueue(update)), CancellationToken.None);
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable(HdrTestFfmpeg, previousProxy);
-                Environment.SetEnvironmentVariable(HdrTestArguments, previousTrace);
-                Environment.SetEnvironmentVariable(GpuTestCase, previousCase);
-            }
+            var trace = Path.Combine(folder, $"commands-{Guid.NewGuid():N}");
+            var selected = scenario is null ? engine : EncoderProxy(trace, scenario);
+            var output = await selected.RestoreAsync(new(input, RestorationMode.Lanczos, 720, 0, null,
+                DoubleFps: combined, Encoder: RestorationEncoder.Automatic, Codec: codec, PreserveHdr: hdr,
+                PreCleanup: preCleanup), media, new InlineProgress(update => events.Enqueue(update)), CancellationToken.None);
 
             var format = codec == RestorationCodec.Hevc ? "hevc" : "h264";
             var fallback = format == "hevc" ? "libx265" : "libx264";
             var actual = events.Last(update => update.Status.StartsWith("Output encoder", StringComparison.Ordinal)).Backend;
             if (scenario is not null)
             {
-                var history = (await File.ReadAllLinesAsync(trace)).Select(line => JsonSerializer.Deserialize<string[]>(line)!).ToArray();
+                var history = await ReadEncoderTraceAsync(trace);
                 var sourceProbes = history.Count(args => Path.GetFileName(args[^1]) is "probe-sdr.mkv" or "probe-hdr10.mkv");
                 var attempts = history.Count(args => args.Contains(format + "_nvenc") && Path.GetFileName(args[^1]).StartsWith(".fixmyvid-restoration-", StringComparison.Ordinal));
                 Check(actual == fallback && (scenario switch
@@ -154,16 +133,16 @@ internal static partial class Program
                 Check(result is { Hdr: false, Matrix: "bt709", Transfer: "bt709" }, $"{actual} preserves SDR BT.709");
         }
 
-        await Verify(engine, RestorationCodec.H264, false, false, null);
-        await Verify(engine, RestorationCodec.Hevc, false, false, null);
-        await Verify(engine, RestorationCodec.Hevc, true, false, null);
-        await Verify(proxy, RestorationCodec.H264, false, false, "missing");
-        await Verify(proxy, RestorationCodec.Hevc, false, false, "fragment");
-        await Verify(proxy, RestorationCodec.H264, false, RestorationTools.FindRifeStream() is not null, "early");
+        await Verify(RestorationCodec.H264, false, false, null);
+        await Verify(RestorationCodec.Hevc, false, false, null);
+        await Verify(RestorationCodec.Hevc, true, false, null);
+        await Verify(RestorationCodec.H264, false, false, "missing");
+        await Verify(RestorationCodec.Hevc, false, false, "fragment");
+        await Verify(RestorationCodec.H264, false, RestorationTools.FindRifeStream() is not null, "early");
         if (RestorationTools.FindRifeStream() is not null)
-            await Verify(proxy, RestorationCodec.H264, false, true, "late", PreCleanupMode.Noise);
-        await Verify(proxy, RestorationCodec.Hevc, false, false, "late");
-        await Verify(proxy, RestorationCodec.Hevc, true, false, "late");
+            await Verify(RestorationCodec.H264, false, true, "late", PreCleanupMode.Noise);
+        await Verify(RestorationCodec.Hevc, false, false, "late");
+        await Verify(RestorationCodec.Hevc, true, false, "late");
         Check(initial.SequenceEqual(await File.ReadAllBytesAsync(source)) &&
             initialHdr.SequenceEqual(await File.ReadAllBytesAsync(hdrSource)), "Hardware attempts and software retries preserve the original files");
     }

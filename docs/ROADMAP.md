@@ -1,6 +1,30 @@
 # Fix My Vid Roadmap
 
-This document tracks the project toward a public GitHub release. It distinguishes delivered functionality from planned work so releases, issues, and pull requests have a shared reference point.
+Fix My Vid started its public beta with [v0.3.0-beta.4](https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.4). The version ranges below are planning targets. Feedback and testing will determine release scope.
+
+## Phase 1 · Stabilization and Windows CI (v0.3.1 / v0.4.0)
+
+- Test the public installer on a clean Windows x64 environment. Cover .NET 8 Desktop Runtime detection, shortcuts, FFmpeg and FFprobe configuration, and the first optional model download.
+- **Active milestone · deterministic NVENC fallback and Windows smoke CI.** Isolate each simulated encoder invocation and verify 20 consecutive HDR10 fallback runs. Run the smoke suite on pushes and pull requests to `master`, with failure logs attached to the workflow run. Hardware-dependent coverage runs when the required optional tools and GPU are available.
+- Move remaining planning and validation logic from `MainWindow`, `RestorationWindow` and `ConversionOptionsWindow` into testable services or view models. Verify existing entry points with regression tests.
+
+## Phase 2 · Dark Studio interface (v0.5.0)
+
+- Unify contrast, spacing, vector icons and tabular numerals for time, resolution and performance metrics.
+- Organize inspection, conversion, restoration, queue and logs into focused views. Show job status and progress by stage where the engine reports it.
+- Add an interactive before-and-after slider and 1:1 zoom for synchronized preview frames.
+
+## Phase 3 · Persistent workflow and automation (v0.7.0)
+
+- Persist pending jobs transactionally with SQLite or atomic JSON. Cover restart recovery, queue pause and resume, priority changes, individual retries and separate concurrency limits for GPU and copy or audio jobs.
+- Save, import and export reusable recipes combining crop detection, RIFE, upscaling, audio normalization and final encoding. Validate recipe compatibility before running.
+- Add watch folders with file type, codec and resolution rules. Wait for input writes to settle, avoid duplicate processing, and route validated outputs to the configured destination.
+
+## Phase 4 · Library analysis and batch tools (v0.9.0 → v1.0)
+
+- Scan libraries for decode errors, damaged streams, timing anomalies, inconsistent track labels and incomplete HDR signaling. Export findings for review.
+- Detect scene changes or silence to suggest chapters and cuts. Copy streams when keyframes permit the requested boundaries and show when frame-accurate cuts require re-encoding.
+- Use GPU and memory capability checks to suggest tile sizes. Validate the settings against long 4K workloads and handle unavailable memory counters gracefully.
 
 ## Delivered
 
@@ -46,7 +70,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 
 - Optional two-pass EBU R128 normalization for one or all audio tracks in picture restoration and standalone single-file conversion.
 
-## Next
+## Other backlog items
 
 
 - Allow a configurable naming template, including title-only and episode-number-only variants.
@@ -68,7 +92,7 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Additional subtitle formats and language detection from sidecar names.
 - Episode-order selection for specials and alternate orders.
 - Test suite covering ffprobe fixtures, FFmpeg plan generation, SRT matching, TVmaze matching, and rename collision handling.
-- GitHub issue templates, CI build, signed release artifacts, and automated release notes.
+- Signed release artifacts and automated release notes.
 - Accessibility and localization of the Windows UI, including Spanish-first labels.
 
 ## Public-release Checklist

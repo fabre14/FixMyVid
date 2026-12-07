@@ -19,7 +19,8 @@ internal sealed record RestorationRequest(string Source, RestorationMode Mode, i
     PreCleanupMode PreCleanup = PreCleanupMode.Off, VideoCrop? Crop = null, bool CropOnly = false, int? NormalizeAudioTrack = null);
 internal sealed record RestorationProgress(string Status, double? Percent = null, string? Backend = null);
 
-internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, Func<string?>? locateUpscaler = null)
+internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, Func<string?>? locateUpscaler = null,
+    Action<ProcessStartInfo>? configureFfmpegProcess = null, TimeSpan? encoderProbeTimeout = null)
 {
     private static readonly string[] EncodeVideo = ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads:v", "4"];
     private static readonly string[] CopyTracks = ["-map", "0:a?", "-map", "0:s?", "-map", "0:t?"];
@@ -679,7 +680,7 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
 
     private static string[] ProgressFrequency(RestorationMetrics? metrics) => metrics is null ? [] : ["-stats_period", "0.1"];
 
-    private static async Task<string> RunAsync(string executable, string[] args, CancellationToken token,
+    private async Task<string> RunAsync(string executable, string[] args, CancellationToken token,
         RestorationMetrics? metrics = null, string stage = "", bool mediaTool = false)
     {
         token.ThrowIfCancellationRequested();
@@ -690,13 +691,14 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
         return await output.ConfigureAwait(false);
     }
 
-    private static Process Start(string executable, IEnumerable<string> args, bool pipeInput = false, string? workingDirectory = null, bool profileNative = false)
+    private Process Start(string executable, IEnumerable<string> args, bool pipeInput = false, string? workingDirectory = null, bool profileNative = false)
     {
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = pipeInput };
         if (workingDirectory is not null) info.WorkingDirectory = workingDirectory;
         if (profileNative) info.Environment["FIXMYVID_PROFILE_NATIVE"] = "1";
         foreach (var arg in args) info.ArgumentList.Add(arg);
+        if (executable == ffmpeg) configureFfmpegProcess?.Invoke(info);
         return Process.Start(info) ?? throw new InvalidOperationException($"Could not start {Path.GetFileName(executable)}.");
     }
 

@@ -10,12 +10,8 @@ internal static partial class Program
 
     private static int HdrEncoderTestChild(string realFfmpeg, string[] arguments)
     {
-        using (var traceLock = new Mutex(false, @"Local\FixMyVid.Smoke.EncoderTrace"))
-        {
-            traceLock.WaitOne();
-            try { File.AppendAllText(Environment.GetEnvironmentVariable(HdrTestArguments)!, JsonSerializer.Serialize(arguments) + Environment.NewLine); }
-            finally { traceLock.ReleaseMutex(); }
-        }
+        var trace = Environment.GetEnvironmentVariable(HdrTestArguments)!;
+        File.WriteAllText(Path.Combine(trace, $"{Guid.NewGuid():N}.json"), JsonSerializer.Serialize(arguments));
         if (Environment.GetEnvironmentVariable(GpuTestCase) is { } scenario)
             return GpuEncoderTestChild(realFfmpeg, arguments, scenario);
         if (arguments.Contains("hevc_nvenc"))
@@ -64,6 +60,23 @@ internal static partial class Program
         return child.ExitCode;
     }
 
+    private static RestorationEngine EncoderProxy(string trace, string? scenario = null)
+    {
+        Directory.CreateDirectory(trace);
+        return new RestorationEngine(Path.Combine(AppContext.BaseDirectory, "FixMyVid.Smoke.exe"), ffprobe,
+            configureFfmpegProcess: info =>
+            {
+                info.Environment[HdrTestFfmpeg] = ffmpeg;
+                info.Environment[HdrTestArguments] = trace;
+                if (scenario is null) info.Environment.Remove(GpuTestCase);
+                else info.Environment[GpuTestCase] = scenario;
+            }, encoderProbeTimeout: TimeSpan.FromSeconds(60));
+    }
+
+    private static async Task<string[][]> ReadEncoderTraceAsync(string trace) =>
+        await Task.WhenAll(Directory.EnumerateFiles(trace, "*.json").Select(async file =>
+            JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(file))!));
+
     private static async Task RestorationRegressionWorkflow()
     {
         var engine = new RestorationEngine(ffmpeg, ffprobe);
@@ -97,6 +110,12 @@ internal static partial class Program
                 $"Manual {parity.ToUpperInvariant()} reproduces the correct field order despite the opposite header");
         }
 
+        await VerifyHdrFallbackAsync(folder, engine);
+    }
+
+    private static async Task VerifyHdrFallbackAsync(string folder, RestorationEngine engine, bool isolated = false)
+    {
+        Directory.CreateDirectory(folder);
         const string master = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)";
         var hdrSource = Path.Combine(folder, "HDR10 anamorphic.mkv");
         await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=24:d=1.5",
@@ -104,57 +123,52 @@ internal static partial class Program
             "-c:v", "libx265", "-x265-params",
             $"pools=4:log-level=error:range=limited:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display={master}:max-cll=1000,400", hdrSource);
         var hdr = await engine.InspectAsync(hdrSource, CancellationToken.None);
-        var proxy = new RestorationEngine(Path.Combine(AppContext.BaseDirectory, "FixMyVid.Smoke.exe"), ffprobe);
-        var trace = Path.Combine(folder, "fallback-commands.jsonl");
-        var initialProxy = Environment.GetEnvironmentVariable(HdrTestFfmpeg);
-        var initialTrace = Environment.GetEnvironmentVariable(HdrTestArguments);
-        try
+        var trace = Path.Combine(folder, "fallback-commands");
+        var proxy = EncoderProxy(trace);
+        double?[] samples = isolated ? [0.1] : [0.1, null];
+        RestorationMode[] modes = isolated ? [RestorationMode.Lanczos] : [RestorationMode.Lanczos, RestorationMode.Clean];
+        foreach (var status in samples)
+        foreach (var mode in modes)
         {
-            Environment.SetEnvironmentVariable(HdrTestFfmpeg, ffmpeg);
-            Environment.SetEnvironmentVariable(HdrTestArguments, trace);
-            foreach (var status in new double?[] { 0.1, null })
-            foreach (var mode in new[] { RestorationMode.Lanczos, RestorationMode.Clean })
-            {
-                var fallback = false;
-                string? encoder = null;
-                var output = await proxy.RestoreAsync(new(hdrSource, mode, 720, 0, status, Encoder: RestorationEncoder.Automatic, PreserveHdr: true),
-                    hdr, new InlineProgress(value =>
-                    {
-                        fallback |= value.Status.StartsWith("Switching to software encoding", StringComparison.Ordinal);
-                        encoder = value.Backend ?? encoder;
-                    }), CancellationToken.None);
-                var result = await engine.InspectAsync(output, CancellationToken.None);
-                var metadata = await Run(ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#8",
-                    "-show_frames", "-show_entries", "frame_side_data", "-of", "json", output);
-                using var document = JsonDocument.Parse(metadata);
-                var sideData = document.RootElement.GetProperty("frames").EnumerateArray()
-                    .SelectMany(frame => frame.TryGetProperty("side_data_list", out var items) ? items.EnumerateArray().ToArray() : []).ToArray();
-                var mastering = sideData.FirstOrDefault(item => item.GetProperty("side_data_type").GetString() == "Mastering display metadata");
-                var light = sideData.Where(item => item.GetProperty("side_data_type").GetString() == "Content light level metadata").ToArray();
-                Check(fallback && encoder == "libx265" && result is { Hdr: true, TenBit: true, Codec: "hevc" } &&
-                    Math.Abs(hdr.Aspect - result.Aspect) < 0.001 && mastering.ValueKind == JsonValueKind.Object &&
-                    mastering.GetProperty("red_x").GetString() == "34000/50000" &&
-                    (mode == RestorationMode.Lanczos
-                        ? result is { Width: 1024, Height: 720 } && light.Any(item => item.GetProperty("max_content").GetInt32() == 1000 &&
-                            item.GetProperty("max_average").GetInt32() == 400)
-                        : result is { Width: 320, Height: 240 } && light.All(item => item.GetProperty("max_content").GetInt32() == 0 &&
-                            item.GetProperty("max_average").GetInt32() == 0)),
-                    $"Forced NVENC fallback retains the correct HDR10 metadata and geometry for {mode} {(status.HasValue ? "sample" : "full job")}");
-            }
+            var fallback = false;
+            string? encoder = null;
+            var output = await proxy.RestoreAsync(new(hdrSource, mode, 720, 0, status, Encoder: RestorationEncoder.Automatic, PreserveHdr: true),
+                hdr, new InlineProgress(value =>
+                {
+                    fallback |= value.Status.StartsWith("Switching to software encoding", StringComparison.Ordinal);
+                    encoder = value.Backend ?? encoder;
+                }), CancellationToken.None);
+            var result = await engine.InspectAsync(output, CancellationToken.None);
+            var metadata = await Run(ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#8",
+                "-show_frames", "-show_entries", "frame_side_data", "-of", "json", output);
+            using var document = JsonDocument.Parse(metadata);
+            var sideData = document.RootElement.GetProperty("frames").EnumerateArray()
+                .SelectMany(frame => frame.TryGetProperty("side_data_list", out var items) ? items.EnumerateArray().ToArray() : []).ToArray();
+            var mastering = sideData.FirstOrDefault(item => item.GetProperty("side_data_type").GetString() == "Mastering display metadata");
+            var light = sideData.Where(item => item.GetProperty("side_data_type").GetString() == "Content light level metadata").ToArray();
+            Check(fallback && encoder == "libx265" && result is { Hdr: true, TenBit: true, Codec: "hevc" } &&
+                Math.Abs(hdr.Aspect - result.Aspect) < 0.001 && mastering.ValueKind == JsonValueKind.Object &&
+                mastering.GetProperty("red_x").GetString() == "34000/50000" &&
+                (mode == RestorationMode.Lanczos
+                    ? result is { Width: 1024, Height: 720 } && light.Any(item => item.GetProperty("max_content").GetInt32() == 1000 &&
+                        item.GetProperty("max_average").GetInt32() == 400)
+                    : result is { Width: 320, Height: 240 } && light.All(item => item.GetProperty("max_content").GetInt32() == 0 &&
+                        item.GetProperty("max_average").GetInt32() == 0)),
+                $"Forced NVENC fallback retains the correct HDR10 metadata and geometry for {mode} {(status.HasValue ? "sample" : "full job")}");
         }
-        finally
-        {
-            Environment.SetEnvironmentVariable(HdrTestFfmpeg, initialProxy);
-            Environment.SetEnvironmentVariable(HdrTestArguments, initialTrace);
-        }
-        var commands = (await File.ReadAllLinesAsync(trace)).Select(line => JsonSerializer.Deserialize<string[]>(line)!).ToArray();
+        var commands = await ReadEncoderTraceAsync(trace);
         var probes = commands.Where(args => Path.GetFileName(args[^1]) == "probe-hdr10.mkv").ToArray();
         var encodes = commands.Where(args => args.Contains("libx265")).ToArray();
         string Option(string[] args, string name) => args[Array.IndexOf(args, name) + 1];
-        Check(probes.Length == 4 && encodes.Length == 4 && probes.Zip(encodes).All(pair =>
-            new[] { "-vf", "-color_range", "-colorspace", "-color_primaries", "-color_trc" }.All(name =>
-                Option(pair.First, name) == Option(pair.Second, name))),
+        var expected = samples.Length * modes.Length;
+        var availability = commands.Count(args => args.Contains("hevc_nvenc") && args[^1] == "-");
+        string Signature(string[] args) => string.Join("\n",
+            new[] { "-vf", "-color_range", "-colorspace", "-color_primaries", "-color_trc" }.Select(name => Option(args, name)));
+        Check(availability == expected && probes.Length == expected && encodes.Length == expected &&
+            probes.Select(Signature).Order(StringComparer.Ordinal).SequenceEqual(encodes.Select(Signature).Order(StringComparer.Ordinal)),
             "The HDR probe and software fallback share the picture filters and color parameters");
+        if (isolated) return;
+
         string? automaticEncoder = null;
         var automatic = await engine.RestoreAsync(new(hdrSource, RestorationMode.Lanczos, 720, 0, null,
             Encoder: RestorationEncoder.Automatic, PreserveHdr: true), hdr,

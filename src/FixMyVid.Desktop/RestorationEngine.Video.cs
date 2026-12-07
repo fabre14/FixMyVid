@@ -109,7 +109,7 @@ internal sealed partial class RestorationEngine
             {
                 progress.Report(new($"Testing {label} encoder · {candidate[1]}…"));
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                timeout.CancelAfter(encoderProbeTimeout ?? TimeSpan.FromSeconds(8));
                 try
                 {
                     var rate = Ratio(fps, '/') > 0 ? fps : "25";
@@ -119,8 +119,9 @@ internal sealed partial class RestorationEngine
                     if (verifySource is not null)
                     {
                         progress.Report(new($"Testing {label} on the source · {candidate[1]}…"));
-                        timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                        await verifySource(candidate, timeout.Token).ConfigureAwait(false);
+                        using var sourceTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        sourceTimeout.CancelAfter(encoderProbeTimeout ?? TimeSpan.FromSeconds(15));
+                        await verifySource(candidate, sourceTimeout.Token).ConfigureAwait(false);
                     }
                     progress.Report(new($"Output encoder · {candidate[1]}", Backend: candidate[1]));
                     return candidate;

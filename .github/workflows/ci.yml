@@ -1,0 +1,66 @@
+name: Windows smoke tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install FFmpeg and FFprobe
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ffprobe -version
+          exit $LASTEXITCODE
+
+      - name: Build desktop and smoke test projects
+        id: build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force tests/artifacts | Out-Null
+          dotnet build tests/FixMyVid.Smoke -c Release -o tests/artifacts/ci-build --nologo -warnaserror 2>&1 |
+            Tee-Object -FilePath tests/artifacts/ci-build.log
+          exit $LASTEXITCODE
+
+      - name: Repeat simulated HDR10 NVENC fallback
+        shell: pwsh
+        run: |
+          dotnet tests/artifacts/ci-build/FixMyVid.Smoke.dll . --repeat-nvenc 2>&1 |
+            Tee-Object -FilePath tests/artifacts/ci-nvenc.log
+          exit $LASTEXITCODE
+
+      - name: Run smoke suite
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          dotnet tests/artifacts/ci-build/FixMyVid.Smoke.dll . 2>&1 |
+            Tee-Object -FilePath tests/artifacts/ci-smoke.log
+          exit $LASTEXITCODE
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-failure
+          path: |
+            tests/artifacts/ci-*.log
+            tests/artifacts/**/fallback-commands/*.json
+            tests/artifacts/**/commands-*/*.json
+          if-no-files-found: warn

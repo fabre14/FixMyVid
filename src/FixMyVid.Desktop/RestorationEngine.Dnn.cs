@@ -24,7 +24,7 @@ internal sealed partial class RestorationEngine
     private static readonly DnnBackend OnnxCpu = new("ONNX Runtime · CPU",
         "dnn_backend=onnx:device=cpu:model=espcn-onnx.onnx");
 
-    private static async Task<DnnBackend> SelectDnnBackendAsync(DnnDevice device, string tool, string size, string fps,
+    private async Task<DnnBackend> SelectDnnBackendAsync(DnnDevice device, string tool, string size, string fps,
         string directory, IProgress<RestorationProgress> progress, CancellationToken token)
     {
         DnnBackend[] candidates = device switch
