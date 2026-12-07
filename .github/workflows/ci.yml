@@ -25,9 +25,19 @@ jobs:
         run: |
           choco install ffmpeg --version=8.1.2 --allow-downgrade --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ffmpeg -version
+          # The legacy engine cancels the process it started. Use the actual
+          # executables so cancellation targets FFmpeg instead of a shim.
+          $packageTools = Join-Path $env:ChocolateyInstall 'lib\ffmpeg\tools'
+          $localTools = New-Item -ItemType Directory -Force FixMyVid.Legacy/tools
+          foreach ($tool in @('ffmpeg', 'ffprobe')) {
+            $binary = Get-ChildItem -LiteralPath $packageTools -Recurse -File -Filter "$tool.exe" |
+              Select-Object -First 1
+            if (-not $binary) { throw "Missing $tool.exe in the Chocolatey package" }
+            Copy-Item -LiteralPath $binary.FullName -Destination $localTools.FullName
+          }
+          & ./FixMyVid.Legacy/tools/ffmpeg.exe -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ffprobe -version
+          & ./FixMyVid.Legacy/tools/ffprobe.exe -version
           exit $LASTEXITCODE
 
       - name: Build desktop and smoke test projects
