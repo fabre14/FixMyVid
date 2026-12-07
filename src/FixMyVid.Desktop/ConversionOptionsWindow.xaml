@@ -24,6 +24,8 @@
             <ComboBoxItem Content="HDR10 to SDR — HEVC 10-bit, keep resolution / 4K" Tag="HDR10_SDR_HEVC" />
             <ComboBoxItem Content="Dolby Vision to HDR10 — recommended for HDR TVs" Tag="DOVI_HDR10" />
             <ComboBoxItem Content="Dolby Vision to SDR — wider compatibility" Tag="DOVI_SDR" />
+            <ComboBoxItem Content="Normalize audio loudness (EBU R128)…" Tag="NORMALIZE_R128" />
+            <ComboBoxItem Content="Detect and crop black bars…" Tag="CROP_BARS" />
             <ComboBoxItem Content="Remux container" Tag="REMUX_CONTAINER" />
         </ComboBox>
         <Border Background="{StaticResource Surface}" Padding="14" Margin="0,16,0,0">
@@ -41,8 +43,8 @@
         </StackPanel>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="Cancel" Click="Cancel_Click" />
-            <Button Content="Preview commands" Margin="10,0,0,0" Click="Preview_Click" />
-            <Button Content="Continue" Background="{StaticResource Accent}" Foreground="#171816" BorderBrush="{StaticResource Accent}" Margin="10,0,0,0" Click="Continue_Click" />
+            <Button x:Name="PreviewButton" Content="Preview commands" Margin="10,0,0,0" Click="Preview_Click" />
+            <Button x:Name="ContinueButton" Content="Continue" Background="{StaticResource Accent}" Foreground="#171816" BorderBrush="{StaticResource Accent}" Margin="10,0,0,0" Click="Continue_Click" />
         </StackPanel>
     </Grid>
 </Window>

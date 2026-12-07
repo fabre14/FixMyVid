@@ -12,25 +12,28 @@
 | --- | --- |
 | A video will not play in Plex or on your TV | Open its folder and select **Recommended fix** for the suggested remux or conversion. |
 | Dolby Vision plays with purple colors | Use **Recommended fix** to convert supported Dolby Vision to HDR10. Use **Advanced conversion** for SDR when needed. |
-| Keep selected audio or subtitles | Use **Choose tracks** to select what goes into the new file. **Subtitle tools** imports or extracts subtitles. |
+| Keep selected audio or subtitles | Use **Choose tracks** to select what goes into the new file. **Subtitle tools** imports or extracts subtitles and converts supported text tracks to SRT. Image subtitles need a separate OCR step. |
 | Restore a low-resolution video or animation | Open **Restore and upscale** and choose a goal. Try Lanczos, lightweight shaders or a dedicated AI model and compare a 20-second sample. |
 | Clean up a DVD, TV recording or noisy dialogue | Detect or override field order, recover film cadence, clean the picture at its original size or add a cleaned audio track. |
+| Remove black bars or even out loudness | Review a suggested crop before applying it, or normalize one or all audio tracks with two-pass EBU R128. |
 
 ## Get started on Windows
 
-From this repository, build with the **.NET 8 SDK**:
+On Windows x64, look for the desktop installer on the [GitHub Releases page](https://github.com/fabre14/FixMyVid/releases). For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1
 ./Abrir_FixMyVid.cmd
 ```
 
-The desktop app requires **.NET 8 Desktop Runtime**, FFmpeg and FFprobe. Set their paths in **Settings** if they are outside your system path. The [build guide](docs/DEVELOPMENT.md) covers the installer, optional AI components and regression tests.
+The framework-dependent installer requires the **.NET 8 Desktop Runtime (x64)**. Install FFmpeg and FFprobe and set their paths in **Settings** if they are outside your system path. Native AI video modes require a Vulkan-capable GPU and driver. The app checks pinned downloads against SHA-256 when fetching optional tools and models. The [build guide](docs/DEVELOPMENT.md) covers optional AI components, packaging and tests.
 
 Select a folder, choose a video and pick an action. Check the suggested output before starting, or generate a short sample in **Restore and upscale**.
 
 ## Restoration and HDR
 
-Lanczos and native picture cleanup can preserve verified HDR10 in HEVC Main 10. The app tests hardware encoding and uses software encoding when the HDR metadata cannot be verified in the hardware probe. Existing AI picture models process SDR. RIFE can double the frame rate alongside supported upscalers, and the sample view shows the measured processing rate. [Supported methods and hardware](docs/RESTORATION.md)
+Lanczos and native picture cleanup can preserve verified HDR10 in HEVC Main 10. The app probes hardware encoding and can retry in software. Vulkan AI workers process 8-bit SDR. The native RIFE, SPAN, Real-CUGAN and Real-ESRGAN workers stream frames in memory, with CLI fallback. Model and GPU choice affect processing time, so compare a short sample before committing to a full film. [Supported methods and hardware](docs/RESTORATION.md)
+
+[MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Security reporting](docs/SECURITY.md)
 
 Compatibility depends on the device and player. For a useful bug report, include the player or TV model, the media format and the action you tried. A short test clip or FFprobe summary is enough to start. [Issue templates](https://github.com/fabre14/FixMyVid/issues/new/choose)

@@ -6,37 +6,42 @@ using FixMyVid.Next;
 
 internal static partial class Program
 {
-    private static async Task RestorationBenchmarkAsync()
+    private static async Task RestorationBenchmarkAsync(RestorationMode mode)
     {
-        if (RestorationTools.FindRifeStream() is null)
-            throw new InvalidOperationException("Stage the native RIFE process before running this benchmark.");
-        var source = Path.Combine(work, "Widescreen motion and texture.mkv");
-        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x304:r=24:d=12",
-            "-vf", "noise=alls=6:allf=t+u:all_seed=2048", "-c:v", "libx264", "-threads:v", "4", "-crf", "18", source);
+        if (RestorationTools.FindRifeStream() is null || RestorationTools.FindUpscaleStream() is null)
+            throw new InvalidOperationException("Stage the native RIFE and upscaler processes before running this benchmark.");
+        var source = await CreateBenchmarkSourceAsync();
         var engine = new RestorationEngine(ffmpeg, ffprobe);
         var media = await engine.InspectAsync(source, CancellationToken.None);
         var results = new List<object>();
-        foreach (var mode in new[] { RestorationMode.Span, RestorationMode.Cugan, RestorationMode.Cugan, RestorationMode.Span })
+        if (RestorationTools.Find(mode) is null)
+            throw new InvalidOperationException($"Install the optional {mode} component before timing it.");
+        var backend = mode == RestorationMode.Cugan ? "Real-CUGAN · streaming" : "SPAN · streaming";
+        for (var pass = 0; pass < 2; pass++)
         {
-            if (RestorationTools.Find(mode) is null)
-                throw new InvalidOperationException($"Install the optional {mode} component before timing it.");
             var metrics = new RestorationMetrics(profile: true);
             var streamed = false;
+            var upscalerStreamed = false;
             var output = await engine.RestoreAsync(new(source, mode, 720, 0, null, DoubleFps: true),
-                media, new InlineProgress(value => { streamed |= value.Backend == "RIFE · streaming"; }), CancellationToken.None, metrics);
+                media, new InlineProgress(value => { streamed |= value.Backend == "RIFE · streaming"; upscalerStreamed |= value.Backend == backend; }), CancellationToken.None, metrics);
             var count = await Run(ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                 "stream=nb_read_frames", "-of", "csv=p=0", output);
             var frames = int.Parse(count.Trim(), CultureInfo.InvariantCulture);
-            Check(streamed && frames == 576 && frames == metrics.OutputFrames && metrics.PeakBatchBytes > 0,
-                $"{mode} streams RIFE and keeps the exact 576-frame output");
+            var result = await engine.InspectAsync(output, CancellationToken.None);
+            Check(streamed && upscalerStreamed && frames == 576 && frames == metrics.OutputFrames &&
+                metrics.PeakBatchBytes == 0 && metrics.PngEncodeCpu == TimeSpan.Zero &&
+                result.Width == 1280 && result.Height == 540 && result.Fps == "48/1" && Math.Abs(result.Aspect - 1280d / 540) < 0.0001,
+                $"{mode} streams RIFE at 1280 × 540 and 48 FPS with exactly 576 frames and no PNG intermediates");
             results.Add(new
             {
                 Mode = mode.ToString(), TotalSeconds = metrics.Total.TotalSeconds,
+                EffectiveOutputFramesPerSecond = frames / metrics.Total.TotalSeconds,
+                result.Width, result.Height, result.Fps, result.Aspect,
                 ToFirstEncodedFrameSeconds = metrics.Startup.TotalSeconds, PngAdapterCpuSeconds = metrics.PngEncodeCpu.TotalSeconds,
                 PngTransfersElapsedSeconds = metrics.PngReadWriteWall.TotalSeconds,
                 ModelCliIncludingImageIoSeconds = metrics.ModelCliWall.TotalSeconds,
                 FinalEncoderIncludingDecodeAndScaleCpuSeconds = metrics.EncoderCpu.TotalSeconds,
-                metrics.PeakBatchBytes, Frames = frames
+                metrics.PeakBatchBytes, Frames = frames, Profile = metrics.Profiler?.Report()
             });
         }
 
@@ -50,16 +55,27 @@ internal static partial class Program
         var report = new
         {
             Input = "12 s of 720×304 at 24 FPS with deterministic motion and noise, seed 2048",
-            Output = "1280×540 at 48 FPS, both models use 2×, x264 fast / CRF 18",
+            Output = "1280×540 at 48 FPS, 2× model, x264 fast / CRF 18",
+            Baseline = mode == RestorationMode.Cugan
+                ? new { MinSeconds = 29.8, MaxSeconds = 30.9, PeakPngMiB = 40.4 }
+                : new { MinSeconds = 23.2, MaxSeconds = 27.3, PeakPngMiB = 54.0 },
             Results = results,
             Controls = new { PngDecodeAndResizeCpuSeconds = decode.TotalSeconds, X264CpuSeconds = encode.TotalSeconds },
             Notes = "Model CLI elapsed includes reading and writing PNG. Transfer elapsed can include waiting on another stage. CPU and elapsed stage times overlap and must not be summed. Peak refers to the combined input and output on-disk PNG batch."
         };
-        var reportPath = Path.Combine(work, "restoration-benchmark.json");
+        var reportPath = Path.Combine(work, mode == RestorationMode.Cugan ? "realcugan-benchmark.json" : "restoration-benchmark.json");
         var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
         await File.WriteAllTextAsync(reportPath, json);
         Console.WriteLine(json);
         Console.WriteLine($"Benchmark saved at {reportPath}");
+    }
+
+    private static async Task<string> CreateBenchmarkSourceAsync()
+    {
+        var source = Path.Combine(work, "Widescreen motion and texture.mkv");
+        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x304:r=24:d=12",
+            "-vf", "noise=alls=6:allf=t+u:all_seed=2048", "-c:v", "libx264", "-threads:v", "4", "-crf", "18", source);
+        return source;
     }
 
     private static async Task<(TimeSpan Decode, TimeSpan Encode)> MeasureCodecControlAsync(string pngControl)

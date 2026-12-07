@@ -62,6 +62,16 @@ public partial class MainWindow
         var dvCount = selected.Count(item => item.CanConvertDolbyVision);
         var dialog = new ConversionOptionsWindow(hdrCount > 0, selected.Any(item => item.Hdr10 || item.DolbyVision), hdrCount, selected.Count, dvCount) { Owner = this };
         if (dialog.ShowDialog() != true) return;
+        if (dialog.ConversionType == "CROP_BARS")
+        {
+            if (selected is [var item]) await OpenRestorationAsync(item, cropOnly: true);
+            return;
+        }
+        if (dialog.ConversionType == "NORMALIZE_R128")
+        {
+            if (selected is [var item]) await OpenRestorationAsync(item, loudnessOnly: true);
+            return;
+        }
         var targets = GetConversionTargets(selected, dialog.ConversionType);
         if (targets.Count == 0) { ActivityText.Text = "There is no automatic recommended action for those files. Choose a manual action or use Media tracks."; return; }
         if (dialog.PreviewOnly) { await PreviewConversionAsync(targets, dialog.ConversionType, dialog.DolbyQuality); return; }

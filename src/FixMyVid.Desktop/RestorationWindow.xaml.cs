@@ -10,6 +10,11 @@ public partial class RestorationWindow : Window
     private readonly string _source;
     private readonly RestorationEngine _engine;
     private readonly RestorationMedia _media;
+    private readonly bool _cropOnly;
+    private readonly bool _loudnessOnly;
+    private sealed record LoudnessOption(string Label, int? Track);
+    private int? LoudnessTrack => (LoudnessCombo.SelectedItem as LoudnessOption)?.Track;
+    private VideoCrop? _detectedCrop;
     private CancellationTokenSource? _job;
     private string? _result;
     private RestorationRequest? _sampleRequest;
@@ -75,12 +80,32 @@ public partial class RestorationWindow : Window
         new(RestorationMode.AudioAi, "DeepFilterNet", "detailed dialogue cleanup")
     ];
 
-    internal RestorationWindow(string source, RestorationEngine engine, RestorationMedia media)
+    internal RestorationWindow(string source, RestorationEngine engine, RestorationMedia media, bool cropOnly = false, bool loudnessOnly = false)
     {
         _source = source;
         _engine = engine;
         _media = media;
+        _cropOnly = cropOnly;
+        _loudnessOnly = loudnessOnly;
         InitializeComponent();
+        var loudnessChoices = new List<LoudnessOption> { new("Off", null) };
+        if (media.Audio.Count > 1)
+            loudnessChoices.Add(new("Normalize all audio tracks", RestorationEngine.AllLoudnessTracks));
+        loudnessChoices.AddRange(media.Audio.Select(track => new LoudnessOption(track.Label, track.Position)));
+        LoudnessCombo.ItemsSource = loudnessChoices;
+        LoudnessCombo.SelectedIndex = 0;
+        if (loudnessOnly)
+        {
+            Title = WindowHeading.Text = "Normalize audio loudness";
+            StartButton.Content = "Convert normalized copy";
+            SampleButton.Visibility = Visibility.Collapsed;
+        }
+        if (cropOnly)
+        {
+            Title = WindowHeading.Text = "Crop black bars";
+            StartButton.Content = "Convert cropped copy";
+            MediaKindOptions.Visibility = GoalOptions.Visibility = ContentOptions.Visibility = Visibility.Collapsed;
+        }
         SourceText.Text = Path.GetFileName(source);
         SourceText.ToolTip = source;
         var format = Path.GetExtension(source).TrimStart('.').ToUpperInvariant();
@@ -131,14 +156,15 @@ public partial class RestorationWindow : Window
     }
 
     private MethodOption? SelectedMethod => ModeCombo.SelectedItem as MethodOption;
-    private RestorationMode Mode => SelectedMethod?.Mode ?? RestorationMode.Lanczos;
+    private RestorationMode Mode => _cropOnly ? RestorationMode.Lanczos : SelectedMethod?.Mode ?? RestorationMode.Lanczos;
+    private VideoCrop? ActiveCrop => !RestorationTools.IsAudio(Mode) && ApplyCropCheck.IsChecked == true ? _detectedCrop : null;
     private double SourceFps => RestorationEngine.Ratio(_media.Fps, '/');
     private DeinterlaceMode Deinterlace => DeinterlaceCombo.SelectedIndex == 1 ? DeinterlaceMode.KeepFrameRate : DeinterlaceMode.Automatic;
     private FieldTreatment Fields => (FieldTreatment)FieldCombo.SelectedIndex;
     private bool Interlaced => RestorationEngine.FieldParity(_media, Fields).Length > 0;
     private bool FieldRate => Interlaced && Deinterlace == DeinterlaceMode.Automatic && SourceFps > 0;
     private bool PreserveHdr => RestorationEngine.CanKeepHdr(_media) && HdrCombo.SelectedIndex == 0;
-    private bool Combine => !RestorationTools.IsAudio(Mode) && Mode != RestorationMode.Rife && !FieldRate && !PreserveHdr && DoubleFpsCheck.IsChecked == true;
+    private bool Combine => !_cropOnly && !RestorationTools.IsAudio(Mode) && Mode != RestorationMode.Rife && !FieldRate && !PreserveHdr && DoubleFpsCheck.IsChecked == true;
     private RestorationCodec Codec => CodecCombo.SelectedIndex == 1 ? RestorationCodec.Hevc : RestorationCodec.H264;
     private int TargetHeight => SizeCombo.SelectedIndex switch { 0 => 720, 2 => 2160, _ => 1080 };
 
@@ -236,13 +262,25 @@ public partial class RestorationWindow : Window
 
     private void UpdateOptions()
     {
+        if (_loudnessOnly)
+        {
+            foreach (UIElement option in Options.Children)
+                option.Visibility = option == LoudnessOptions ? Visibility.Visible : Visibility.Collapsed;
+            LoudnessHint.Text = _media.Audio.Count > 0
+                ? "EBU R128 · −23 LUFS · selected audio encoded as FLAC. The other streams are copied to MKV."
+                : "This file has no audio tracks.";
+            StartButton.IsEnabled = LoudnessTrack.HasValue;
+            return;
+        }
+
         var audio = RestorationTools.IsAudio(Mode);
         var interpolation = Mode == RestorationMode.Rife;
         var clean = Mode == RestorationMode.Clean;
-        var fixedSize = interpolation || clean;
+        var fixedSize = interpolation || clean || _cropOnly;
         VideoOptions.Visibility = audio || fixedSize ? Visibility.Collapsed : Visibility.Visible;
         InterpolationText.Visibility = fixedSize ? Visibility.Visible : Visibility.Collapsed;
         CleanupOptions.Visibility = clean ? Visibility.Visible : Visibility.Collapsed;
+        PreCleanupOptions.Visibility = !_cropOnly && RestorationEngine.SupportsPreCleanup(Mode, PreserveHdr) ? Visibility.Visible : Visibility.Collapsed;
         DeinterlaceOptions.Visibility = !audio && Interlaced ? Visibility.Visible : Visibility.Collapsed;
         HdrOptions.Visibility = !audio && RestorationEngine.CanToneMap(_media) ? Visibility.Visible : Visibility.Collapsed;
         FieldOptions.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
@@ -251,7 +289,13 @@ public partial class RestorationWindow : Window
         NoiseOptions.Visibility = Mode == RestorationMode.Cugan ? Visibility.Visible : Visibility.Collapsed;
         DnnOptions.Visibility = Mode == RestorationMode.Dnn ? Visibility.Visible : Visibility.Collapsed;
         AudioOptions.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
-        DoubleFpsCheck.Visibility = audio || interpolation || FieldRate || PreserveHdr ? Visibility.Collapsed : Visibility.Visible;
+        LoudnessOptions.Visibility = !audio && _media.Audio.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DoubleFpsCheck.Visibility = _cropOnly || audio || interpolation || FieldRate || PreserveHdr ? Visibility.Collapsed : Visibility.Visible;
+        CropOptions.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
+        DetectCropButton.IsEnabled = RestorationEngine.SupportsCrop(_media) && _media.Duration >= 3;
+        ApplyCropCheck.IsEnabled = _detectedCrop.HasValue;
+        if (!DetectCropButton.IsEnabled && !audio)
+            CropHint.Text = "Detection needs a supported, unrotated video of at least three seconds.";
         var description = _recommendation ?? (Mode switch
         {
             RestorationMode.Lanczos => "Fast. Scales the picture while keeping its proportions. Existing softness and compression artifacts stay visible.",
@@ -287,9 +331,11 @@ public partial class RestorationWindow : Window
                 if (PreserveHdr && (!RestorationEngine.SupportsHdrRestoration(Mode) || _media.Hdr10Plus))
                     throw new InvalidOperationException("For HDR10 output choose Lanczos or picture cleanup. Choose SDR to use AI or RIFE.");
                 var (prepared, _) = RestorationEngine.PrepareVideo(_media, Deinterlace, !PreserveHdr, PreserveHdr, Fields);
-                var (width, height) = RestorationEngine.GetDimensions(prepared, TargetHeight, Mode, PreserveHdr);
+                prepared = RestorationEngine.ApplyCrop(prepared, ActiveCrop).Media;
+                var (width, height) = _cropOnly ? (prepared.Width, prepared.Height)
+                    : RestorationEngine.GetDimensions(prepared, TargetHeight, Mode, PreserveHdr);
                 if (Combine) RestorationEngine.GetDimensions(prepared, TargetHeight, RestorationMode.Rife);
-                available = (!Combine && !RestorationTools.NeedsComponent(Mode)) || (_media.Width <= 1920 && _media.Height <= 1080);
+                available = (!Combine && !RestorationTools.NeedsComponent(Mode)) || (prepared.Width <= 1920 && prepared.Height <= 1080);
                 var codec = Codec == RestorationCodec.Hevc ? "HEVC" : "H.264";
                 var preparedFps = RestorationEngine.Ratio(prepared.Fps, '/');
                 var rate = $"{SourceFps:0.##} → {preparedFps * (interpolation || Combine ? 2 : 1):0.##} FPS";
@@ -313,8 +359,15 @@ public partial class RestorationWindow : Window
             else if (!audio && _media.Hdr && !PreserveHdr)
                 description += " Converts HDR10 to SDR BT.709.";
         }
+        if (_cropOnly)
+        {
+            GuideTitle.Visibility = Visibility.Collapsed;
+            description = "Review the detected crop and apply it to a new MKV. The video is re-encoded at the cropped size and full-file conversions copy audio and subtitles.";
+        }
+        else if (!audio && !clean && PreserveHdr)
+            description += " Pre-cleanup is available with SDR output.";
         DescriptionText.Text = description;
-        SampleButton.IsEnabled = StartButton.IsEnabled = available && !missingDnn;
+        SampleButton.IsEnabled = StartButton.IsEnabled = available && !missingDnn && (!_cropOnly || ActiveCrop is not null);
     }
 
     private async void Sample_Click(object sender, RoutedEventArgs e)
@@ -344,7 +397,9 @@ public partial class RestorationWindow : Window
         var request = new RestorationRequest(_source, Mode, TargetHeight, TrackCombo.SelectedIndex, sample, denoise, Combine, dnnDevice,
             Deinterlace, _media.Hdr && !PreserveHdr, (CleanupMode)CleanupCombo.SelectedIndex,
             EncoderCombo.SelectedIndex == 0 ? RestorationEncoder.Automatic : RestorationEncoder.Software, Codec,
-            !RestorationTools.IsAudio(Mode) && PreserveHdr, Fields);
+            !RestorationTools.IsAudio(Mode) && PreserveHdr, Fields,
+            !_cropOnly && RestorationEngine.SupportsPreCleanup(Mode, PreserveHdr) ? (PreCleanupMode)PreCleanupCombo.SelectedIndex : PreCleanupMode.Off,
+            ActiveCrop, _cropOnly, sample is null && !RestorationTools.IsAudio(Mode) ? LoudnessTrack : null);
         using var job = new CancellationTokenSource();
         _job = job;
         Options.IsEnabled = SampleButton.IsEnabled = StartButton.IsEnabled = false;
@@ -375,7 +430,9 @@ public partial class RestorationWindow : Window
         string status;
         try
         {
-            _result = await _engine.RestoreAsync(request, _media, progress, job.Token, metrics);
+            _result = _loudnessOnly
+                ? await _engine.NormalizeAudioAsync(_source, LoudnessTrack!.Value, progress, job.Token)
+                : await _engine.RestoreAsync(request, _media, progress, job.Token, metrics);
             OpenButton.Visibility = Visibility.Visible;
             if (sample.HasValue && !RestorationTools.IsAudio(request.Mode))
             {

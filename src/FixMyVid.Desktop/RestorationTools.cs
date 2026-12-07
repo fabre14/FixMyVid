@@ -64,6 +64,16 @@ internal static class RestorationTools
         return null;
     }
 
+    internal static string? FindUpscaleStream()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var executable = Path.Combine(dir.FullName, "tools", "restoration", "span-stream-win-x64", "fixmyvid-span.exe");
+            if (File.Exists(executable)) return executable;
+        }
+        return null;
+    }
+
     public static string? Find(RestorationMode mode)
     {
         if (!NeedsComponent(mode)) return null;

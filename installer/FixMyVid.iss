@@ -42,6 +42,7 @@ Name: "desktop"; Description: "Fix My Vid Desktop"
 Name: "desktop"; Description: "Fix My Vid Desktop"; Types: desktop; Flags: fixed; ExtraDiskSpaceRequired: 8388608
 
 [Files]
+Source: "..\LICENSE"; DestDir: "{app}\LICENSES"; DestName: "FixMyVid-MIT.txt"; Components: desktop; Flags: ignoreversion
 #ifdef FrameworkDependent
 Source: "..\bin\Release\net8.0-windows\*"; DestDir: "{app}"; Components: desktop; Excludes: "*.pdb,win-x64\*,FixMyVid.Legacy\FixMyVid.exe,FixMyVid.Legacy\settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\docs\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\LICENSES"; Components: desktop; Flags: ignoreversion

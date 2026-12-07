@@ -31,18 +31,18 @@ internal sealed partial class RestorationEngine
     {
         var frameFilter = $"{preparation}fps={media.Fps}:start_time=0";
         progress.Report(new("Checking for hard scene cuts…"));
-        var cuts = await DetectSceneCutsAsync(input, limit, frameFilter, token).ConfigureAwait(false);
+        var cuts = await DetectSceneCutsAsync(input, limit, frameFilter, token, metrics).ConfigureAwait(false);
         progress.Report(new("Interpolating frames with RIFE…", Backend: "RIFE · streaming"));
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var decoder = Start(ffmpeg, ["-v", "error", "-nostdin", ..input, ..limit, "-map", "0:V:0", "-vf", frameFilter,
+        using var decoder = Start(ffmpeg, [..RestorationMetrics.FfmpegLog(metrics), "-nostdin", ..input, ..limit, "-map", "0:V:0", "-vf", frameFilter,
             "-pix_fmt", "bgr24", "-threads:v", "1", "-f", "rawvideo", "pipe:1"]);
         using var stopDecoder = linked.Token.Register(() => Stop(decoder));
         using var model = Start(worker, [media.Width.ToString(CultureInfo.InvariantCulture), media.Height.ToString(CultureInfo.InvariantCulture),
-            "rife-v4.6"], pipeInput: true, workingDirectory: Path.GetDirectoryName(tool)!);
+            "rife-v4.6"], pipeInput: true, workingDirectory: Path.GetDirectoryName(tool)!, profileNative: metrics?.Profiler is not null);
         using var stopModel = linked.Token.Register(() => Stop(model));
-        var decoderError = decoder.StandardError.ReadToEndAsync();
-        var modelError = model.StandardError.ReadToEndAsync();
+        var decoderError = RestorationMetrics.Watch(decoder, metrics, "Source decoder", ffmpeg: true);
+        var modelError = RestorationMetrics.Watch(model, metrics, "RIFE worker");
         async Task FeedModel(Stream target, CancellationToken ct)
         {
             var source = decoder.StandardOutput.BaseStream;
@@ -80,11 +80,11 @@ internal sealed partial class RestorationEngine
     private async Task EncodeRifePngAsync(RestorationMedia media, Stream raw, Stream output, CancellationToken token, RestorationMetrics? metrics)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var ff = Start(ffmpeg, ["-v", "error", "-nostdin", ..RifeRawInput(media, DoubleRate(media.Fps)),
+        using var ff = Start(ffmpeg, [..RestorationMetrics.FfmpegLog(metrics), "-nostdin", ..RifeRawInput(media, DoubleRate(media.Fps)),
             "-c:v", "png", "-pix_fmt", "rgb24", "-threads:v", "2", "-compression_level", "1", "-f", "image2pipe", "pipe:1"],
             pipeInput: true);
         using var stop = linked.Token.Register(() => Stop(ff));
-        await AwaitStagesAsync(linked, CheckExitAsync(ff, ff.StandardError.ReadToEndAsync(), linked.Token),
+        await AwaitStagesAsync(linked, CheckExitAsync(ff, RestorationMetrics.Watch(ff, metrics, "PNG adapter", ffmpeg: true), linked.Token),
             FeedAsync(ff, (destination, ct) => TransferAsync(raw, destination, ct), linked.Token),
             TransferAsync(ff.StandardOutput.BaseStream, output, linked.Token)).ConfigureAwait(false);
         if (metrics?.Profile == true) metrics.PngEncodeCpu = ff.TotalProcessorTime;

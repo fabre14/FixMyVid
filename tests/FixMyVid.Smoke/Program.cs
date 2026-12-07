@@ -29,14 +29,21 @@ internal static partial class Program
             Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
             if (benchmark)
             {
-                RestorationBenchmarkAsync().GetAwaiter().GetResult();
+                if (args.Contains("--esrgan")) EsrganBenchmarkAsync(args.Contains("--streaming-only"), args.Contains("--memory-stress")).GetAwaiter().GetResult();
+                else RestorationBenchmarkAsync(args.Contains("--cugan") ? RestorationMode.Cugan : RestorationMode.Span).GetAwaiter().GetResult();
                 return 0;
             }
             RestorationVideoWorkflow().GetAwaiter().GetResult();
+            PreCleanupWorkflow().GetAwaiter().GetResult();
+            CropWorkflow().GetAwaiter().GetResult();
+            LoudnessWorkflow().GetAwaiter().GetResult();
             RestorationRegressionWorkflow().GetAwaiter().GetResult();
+            GpuEncodingWorkflow().GetAwaiter().GetResult();
             DnnRestorationWorkflow().GetAwaiter().GetResult();
             NativeRestorationWorkflow().GetAwaiter().GetResult();
             RestorationCutWorkflow().GetAwaiter().GetResult();
+            CuganStreamingWorkflow().GetAwaiter().GetResult();
+            EsrganStreamingWorkflow().GetAwaiter().GetResult();
             Integration().GetAwaiter().GetResult();
             QuickWorkflow();
             RestorationWorkflow().GetAwaiter().GetResult();
@@ -276,6 +283,33 @@ internal static partial class Program
                 "RIFE holds the pre-cut frame for the midpoint and starts the next shot at the original timestamp");
             Check(timing is { PreparedFps: 2, OutputFps: 4, OutputFrames: 8, RifeInterpolated: 2, RifeCutRepeats: 1, RifeEndRepeats: 1 },
                 "RIFE timing counts interpolated frames, hard-cut holds and the final duplicate separately");
+            if (RestorationTools.FindUpscaleStream() is null || RestorationTools.FindRifeStream() is null ||
+                RestorationTools.Find(RestorationMode.Span) is null) return;
+            var withAudio = Path.Combine(folder, "cut-with-audio.mkv");
+            await Run(ffmpeg, "-v", "error", "-i", cut, "-f", "lavfi", "-i",
+                "sine=frequency=1000:sample_rate=48000:duration=2", "-map", "0:v", "-map", "1:a", "-c", "copy", withAudio);
+            var spanMedia = await engine.InspectAsync(withAudio, CancellationToken.None);
+            foreach (var combine in new[] { false, true })
+            {
+                var native = false;
+                var profile = new RestorationMetrics(profile: true);
+                var output = await engine.RestoreAsync(new(withAudio, RestorationMode.Span, 720, 0, null, DoubleFps: combine),
+                    spanMedia, new InlineProgress(value => native |= value.Backend == "SPAN · streaming"), CancellationToken.None, profile);
+                var actual = await engine.InspectAsync(output, CancellationToken.None);
+                Check(native && profile.PeakBatchBytes == 0 && profile.PngEncodeCpu == TimeSpan.Zero &&
+                    actual.Width == 1280 && actual.Height == 720 && actual.Aspect == 16d / 9 && profile.OutputFrames == (combine ? 8 : 4),
+                    $"SPAN streaming (RIFE={combine}) preserves frame count and aspect without PNG batches");
+                var center = Path.Combine(folder, $"span-luma-{combine}.raw");
+                await Run(ffmpeg, "-v", "error", "-i", output, "-vf", "crop=2:2,format=gray", "-f", "rawvideo", center);
+                var values = await File.ReadAllBytesAsync(center);
+                var boundary = combine ? 16 : 8;
+                Check(values.Length == boundary * 2 && values[boundary - 4] < 30 && values[boundary] > 220,
+                    "SPAN retains the original hard cut and RIFE holds");
+                var audio = await Run(ffmpeg, "-v", "error", "-i", output, "-map", "0:a", "-f", "framehash", "-");
+                var originalAudio = await Run(ffmpeg, "-v", "error", "-i", withAudio, "-map", "0:a", "-f", "framehash", "-");
+                Check(actual.Audio.Count == 1 && Math.Abs(actual.Duration - 2) <= 0.001 && audio == originalAudio,
+                    "SPAN preserves decoded audio samples and their timestamps");
+            }
         }
     }
 
@@ -297,7 +331,7 @@ internal static partial class Program
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        if (process.ExitCode != 0) throw new Exception(await error);
+        if (process.ExitCode != 0) throw new InvalidOperationException(await error);
         return await output;
     }
     static async Task Integration()

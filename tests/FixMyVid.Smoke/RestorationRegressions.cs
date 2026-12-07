@@ -10,7 +10,14 @@ internal static partial class Program
 
     private static int HdrEncoderTestChild(string realFfmpeg, string[] arguments)
     {
-        File.AppendAllText(Environment.GetEnvironmentVariable(HdrTestArguments)!, JsonSerializer.Serialize(arguments) + Environment.NewLine);
+        using (var traceLock = new Mutex(false, @"Local\FixMyVid.Smoke.EncoderTrace"))
+        {
+            traceLock.WaitOne();
+            try { File.AppendAllText(Environment.GetEnvironmentVariable(HdrTestArguments)!, JsonSerializer.Serialize(arguments) + Environment.NewLine); }
+            finally { traceLock.ReleaseMutex(); }
+        }
+        if (Environment.GetEnvironmentVariable(GpuTestCase) is { } scenario)
+            return GpuEncoderTestChild(realFfmpeg, arguments, scenario);
         if (arguments.Contains("hevc_nvenc"))
         {
             if (arguments[^1] == "-") return 0; // Availability probe succeeds, regardless of the host GPU.
@@ -32,10 +39,28 @@ internal static partial class Program
             arguments = software.ToArray();
         }
 
-        var startInfo = new ProcessStartInfo(realFfmpeg) { UseShellExecute = false, CreateNoWindow = true };
+        return RunFfmpegChild(realFfmpeg, arguments);
+    }
+
+    private static int RunFfmpegChild(string realFfmpeg, string[] arguments)
+    {
+        var pipeInput = arguments.Contains("pipe:0");
+        var startInfo = new ProcessStartInfo(realFfmpeg)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = pipeInput, RedirectStandardOutput = true, RedirectStandardError = true
+        };
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
         using var child = Process.Start(startInfo)!;
-        child.WaitForExit();
+        async Task FeedAsync()
+        {
+            using var destination = child.StandardInput.BaseStream;
+            await Console.OpenStandardInput().CopyToAsync(destination);
+        }
+        var input = pipeInput ? FeedAsync() : Task.CompletedTask;
+        Task.WhenAll(child.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+            child.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError()), child.WaitForExitAsync()).GetAwaiter().GetResult();
+        if (child.ExitCode == 0) input.GetAwaiter().GetResult();
         return child.ExitCode;
     }
 

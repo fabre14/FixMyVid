@@ -30,6 +30,22 @@ internal sealed class RestorationMetrics(bool profile = false)
     public bool DownloadedComponent { get; set; }
     public bool MostlyLowMotion => _motionFrames >= 24 && _lowMotionFrames >= _motionFrames * 0.9;
 
+    public RestorationProfile? Profiler { get; private set; }
+
+    public RestorationProfile? BeginProfile() => Profiler = Profile ? new RestorationProfile() : null;
+
+    internal static string[] FfmpegLog(RestorationMetrics? metrics) =>
+        metrics?.Profiler is null ? ["-v", "error"] : ["-v", "info", "-benchmark_all", "-nostats"];
+
+    internal static Task<string> Watch(Process process, RestorationMetrics? metrics, string stage, bool ffmpeg = false) =>
+        metrics?.Profiler?.WatchAsync(process, stage, ffmpeg) ?? process.StandardError.ReadToEndAsync();
+
+    public void ResetEncodeProgress()
+    {
+        OutputFrames = _firstFrames = 0;
+        _firstOutput = _lastOutput = TimeSpan.Zero;
+    }
+
     public void ObserveFrames(int frames)
     {
         if (frames <= OutputFrames) return;
@@ -71,6 +87,7 @@ internal sealed class RestorationMetrics(bool profile = false)
 
     public void Complete(double duration)
     {
+        Profiler?.Complete();
         Total = _clock.Elapsed;
         OutputDuration = duration;
     }

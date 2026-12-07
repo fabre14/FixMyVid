@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## v0.3.0-beta.4 — Desktop beta candidate
+
+- Added source-fragment GPU encoder probes and a software retry if encoding fails after the hardware probe.
+- Added optional mild deblocking and denoising before SDR upscaling or frame interpolation.
+- Added multi-section black-bar detection and optional crop, including verified HDR10 output.
+- Added two-pass EBU R128 loudness normalization for one or all audio tracks.
+
+- Added restoration benchmark profiles with native model initialization, inference, FFmpeg processing and finalization, and sampled per-stage RAM and dedicated GPU memory.
+
+- Added native Real-ESRGAN streaming for film and animation, with or without RIFE, using the existing verified model package and CLI fallback.
+
+- Added native Real-CUGAN streaming in standalone and RIFE jobs, with the three denoise modes and the original CLI fallback.
+
+- Added a native SPAN worker for standalone upscaling and RIFE + SPAN, using the existing verified model package and streaming raw frames without PNG intermediates.
 
 - Streamlined the desktop workflow around Recommended fix, Advanced conversion, Choose tracks and Subtitle tools.
 - Added real Dolby Vision conversion to HDR10 or SDR and strengthened conversion progress reporting.
@@ -9,7 +22,7 @@
 - Added HDR metadata, frame cadence and fallback regression checks, plus a repeatable SPAN and Real-CUGAN benchmark.
 - Moved build and packaging commands into `scripts/` and documented the current desktop workflow.
 
-## v0.3.0-beta.4 — HDR correction from Fix compatibility
+### HDR correction from Fix compatibility
 
 - Enabled the primary fix action for HDR10 even when analysis returns OK / NONE. The button now opens the same explicit color-correction choices as Choose conversion.
 - Added SDR HEVC Main10 / CRF 18 at original resolution and frame rate. Kept H.264 4K and 1080p alternatives. Ordinary SDR-only encodes are hidden for HDR selections.

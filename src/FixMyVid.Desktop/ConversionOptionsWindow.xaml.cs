@@ -19,6 +19,7 @@ public partial class ConversionOptionsWindow : Window
         foreach (System.Windows.Controls.ComboBoxItem item in ActionCombo.Items)
         {
             var type = item.Tag?.ToString();
+            if (type is "CROP_BARS" or "NORMALIZE_R128" && totalCount != 1) item.Visibility = Visibility.Collapsed;
             if (type?.StartsWith("HDR10_SDR", StringComparison.Ordinal) == true && !hdr10Selection) item.Visibility = Visibility.Collapsed;
             if (dvCount == 0 && type is "DOVI_HDR10" or "DOVI_SDR") item.Visibility = Visibility.Collapsed;
             if ((containsHdr || hdr10Selection || dvCount > 0) && type is "VIDEO" or "VIDEO_NO_SUBS") item.Visibility = Visibility.Collapsed;
@@ -31,9 +32,17 @@ public partial class ConversionOptionsWindow : Window
     {
         if (ActionDescription is null) return;
         var type = (ActionCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag?.ToString();
+        var specialized = type is "CROP_BARS" or "NORMALIZE_R128";
+        if (PreviewButton is not null) PreviewButton.IsEnabled = !specialized;
+        if (ContinueButton is not null) ContinueButton.Content = type switch
+        {
+            "CROP_BARS" => "Review crop",
+            "NORMALIZE_R128" => "Choose audio tracks",
+            _ => "Continue"
+        };
         var dolby = type is "DOVI_HDR10" or "DOVI_SDR";
         if (DolbyQualityPanel is not null) DolbyQualityPanel.Visibility = dolby ? Visibility.Visible : Visibility.Collapsed;
-        if (ScopeText is not null) ScopeText.Text = dolby
+        if (ScopeText is not null) ScopeText.Text = specialized ? "Applies to the selected video." : dolby
             ? $"Applies to {_dvCount} Dolby Vision file(s) out of {_totalCount} selected."
             : type?.StartsWith("HDR10_SDR", StringComparison.Ordinal) == true
             ? $"Applies to {_hdrCount} HDR10 file(s). {_totalCount - _hdrCount} other selected file(s) will remain unchanged. HDR is converted to SDR; resolution is retained unless you choose 1080p."
@@ -46,6 +55,8 @@ public partial class ConversionOptionsWindow : Window
             "HDR10_SDR" => "For HDR10 that looks dim or washed out: adjusts HDR brightness and wide-gamut colors to SDR BT.709. Keeps the original resolution (4K stays 4K). Creates an 8-bit H.264 MKV, converts all audio to AC3 (up to 5.1) and copies subtitles.\n\n4K H.264 playback depends on the TV model. If necessary, use the 1080p option. A full film can take a long time and significant disk space. Originals stay unchanged.",
             "HDR10_SDR_1080" => "Tone maps HDR10 to SDR BT.709 and fits the picture within 1920x1080 without stretching or enlarging it. Creates an 8-bit H.264 MKV, converts all audio to AC3 (up to 5.1) and copies subtitles.\n\nUse this if your playback device struggles with 4K H.264. This converts the full video; HDR highlights and 4K detail are reduced. Originals stay unchanged.",
             "VIDEO" or "VIDEO_NO_SUBS" => "For SDR sources. For HDR10 or Dolby Vision, choose the SDR conversion for the detected HDR format.",
+            "CROP_BARS" => "Sample the picture for persistent black bars. Review the proposed rectangle and generate a sample or convert a cropped copy.",
+            "NORMALIZE_R128" => "Measure and normalize one or all audio tracks to −23 LUFS. Creates an MKV with normalized audio and copies the video and other streams.",
             "REMUX_CONTAINER" => "Copies the video, audio and subtitles into a new container without re-encoding. Preserves original HDR and video quality exactly. Useful for container problems; it will not change HDR brightness or colors.",
             _ => "Every selected file is checked before conversion starts. Review the output paths and commands in the next window. Choose an SDR conversion to adjust HDR colors."
         };

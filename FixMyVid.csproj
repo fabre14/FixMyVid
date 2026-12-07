@@ -25,6 +25,9 @@
     <None Include="tools/restoration/rife-stream-win-x64/**/*"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
           Condition="Exists('tools/restoration/rife-stream-win-x64/fixmyvid-rife.exe')" />
+    <None Include="tools/restoration/span-stream-win-x64/**/*"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="Exists('tools/restoration/span-stream-win-x64/fixmyvid-span.exe')" />
     <!-- Optional developer tool paths; installer excludes per-user settings. -->
 
     <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\settings.json')" />

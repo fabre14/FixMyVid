@@ -6,6 +6,7 @@ namespace FixMyVid.Next;
 
 internal enum DeinterlaceMode { Automatic, KeepFrameRate }
 internal enum CleanupMode { Noise, CompressionBlocks, Banding }
+internal enum PreCleanupMode { Off, CompressionBlocks, Noise }
 internal enum RestorationEncoder { Software, Automatic }
 internal enum RestorationCodec { H264, Hevc }
 
@@ -68,11 +69,22 @@ internal sealed partial class RestorationEngine
         _ => "hqdn3d=1.5:1.0:3:2"
     };
 
+    internal static bool SupportsPreCleanup(RestorationMode mode, bool preserveHdr) =>
+        !preserveHdr && mode != RestorationMode.Clean && !RestorationTools.IsAudio(mode);
+
+    private static string PreCleanupFilter(PreCleanupMode mode) => mode switch
+    {
+        PreCleanupMode.CompressionBlocks => CleanupFilter(CleanupMode.CompressionBlocks),
+        PreCleanupMode.Noise => CleanupFilter(CleanupMode.Noise),
+        _ => throw new InvalidOperationException("Choose a supported pre-cleanup filter.")
+    };
+
     private static string[] Encode(string name, params string[] settings) =>
         ["-c:v", name, ..settings, "-pix_fmt", "yuv420p", "-threads:v", "4"];
 
     private async Task<string[]> SelectEncoderAsync(RestorationRequest request, int width, int height, string fps,
-        IProgress<RestorationProgress> progress, CancellationToken token)
+        IProgress<RestorationProgress> progress, CancellationToken token,
+        Func<string[], CancellationToken, Task>? verifySource = null)
     {
         var hdr = request.PreserveHdr;
         var hevc = hdr || request.Codec == RestorationCodec.Hevc;
@@ -104,15 +116,39 @@ internal sealed partial class RestorationEngine
                     await RunAsync(ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                         $"testsrc2=s={width}x{height}:r={rate}", "-frames:v", "3", ..candidate, "-f", "null", "-"],
                         timeout.Token).ConfigureAwait(false);
+                    if (verifySource is not null)
+                    {
+                        progress.Report(new($"Testing {label} on the source · {candidate[1]}…"));
+                        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                        await verifySource(candidate, timeout.Token).ConfigureAwait(false);
+                    }
                     progress.Report(new($"Output encoder · {candidate[1]}", Backend: candidate[1]));
                     return candidate;
                 }
-                catch (InvalidOperationException) { token.ThrowIfCancellationRequested(); }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (Exception ex) when (!token.IsCancellationRequested && ex is InvalidOperationException or InvalidDataException or OperationCanceledException) { }
             }
         }
         progress.Report(new($"Output encoder · {software[1]}", Backend: software[1]));
         return software;
+    }
+
+    private sealed class HardwareEncodingException(string message, Exception inner) : InvalidOperationException(message, inner);
+
+    private static bool IsHardwareEncoder(string name) =>
+        name.EndsWith("_nvenc", StringComparison.Ordinal) || name.EndsWith("_qsv", StringComparison.Ordinal) ||
+        name.EndsWith("_amf", StringComparison.Ordinal);
+
+    private static bool IsHardwareEncodeFailure(string[] args, string log)
+    {
+        var option = Array.IndexOf(args, "-c:v");
+        if (option < 0 || !IsHardwareEncoder(args[option + 1])) return false;
+        var encoder = args[option + 1];
+        return log.Split('\n').Any(line =>
+            line.Contains("error while opening encoder", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("could not open encoder", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains(encoder, StringComparison.OrdinalIgnoreCase) &&
+                new[] { "error", "fail", "not supported", "no capable", "device lost", "cannot" }
+                    .Any(marker => line.Contains(marker, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string[] PngInput(string fps) =>
@@ -193,7 +229,12 @@ internal sealed partial class RestorationEngine
             using (writer)
                 await produce(writer, cancel.Token).ConfigureAwait(false);
         }
-        await AwaitStagesAsync(cancel, WriteAsync(), consume(reader, cancel.Token)).ConfigureAwait(false);
+        var sink = consume(reader, cancel.Token);
+        try { await AwaitStagesAsync(cancel, WriteAsync(), sink).ConfigureAwait(false); }
+        catch when (!token.IsCancellationRequested && sink.Exception?.InnerException is HardwareEncodingException)
+        {
+            await sink.ConfigureAwait(false);
+        }
     }
 
     private static async Task<(PipeStream Reader, PipeStream Writer)> OpenFramePipeAsync(CancellationToken token)
@@ -242,11 +283,19 @@ internal sealed partial class RestorationEngine
         var paneHeight = Math.Max(2, (int)Math.Round(Math.Min(720, 960 / restored.Aspect) / 2) * 2);
         var paneWidth = Math.Max(2, (int)Math.Round(paneHeight * restored.Aspect / 2) * 2);
         var normalise = $"setpts=PTS-STARTPTS,fps={restored.Fps},scale={paneWidth}:{paneHeight}:flags=lanczos,setsar=1,format=yuv420p";
+        var before = normalise;
+        if (request.Crop is not null)
+        {
+            var beforeWidth = Math.Max(2, (int)Math.Round(Math.Min(paneWidth, paneHeight * prepared.Aspect) / 2) * 2);
+            var beforeHeight = Math.Max(2, (int)Math.Round(Math.Min(paneHeight, paneWidth / prepared.Aspect) / 2) * 2);
+            before = $"setpts=PTS-STARTPTS,fps={restored.Fps},scale={beforeWidth}:{beforeHeight}:flags=lanczos,setsar=1,format=yuv420p," +
+                $"pad={paneWidth}:{paneHeight}:(ow-iw)/2:(oh-ih)/2";
+        }
         var path = Path.Combine(Path.GetDirectoryName(sample)!, $"comparison-{Guid.NewGuid():N}.mp4");
         try
         {
             await RunFfmpegAsync(["-ss", Number(start), "-i", request.Source, "-i", sample, "-t", Number(restored.Duration),
-                "-filter_complex", $"[0:V:0]{filter}{normalise}[before];[1:v:0]{(request.PreserveHdr ? HdrToSdr : "")}{normalise}[after];[before][after]hstack=shortest=1[out]",
+                "-filter_complex", $"[0:V:0]{filter}{before}[before];[1:v:0]{(request.PreserveHdr ? HdrToSdr : "")}{normalise}[after];[before][after]hstack=shortest=1[out]",
                 "-map", "[out]", "-map_chapters", "-1", ..EncodeVideo, ..ColorTags(prepared, limited: false),
                 "-movflags", "+faststart", path], 0, null, null, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

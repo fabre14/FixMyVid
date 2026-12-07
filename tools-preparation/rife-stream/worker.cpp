@@ -8,8 +8,11 @@
 
 #include "gpu.h"
 #include "rife.h"
+#include "../frame-profile.h"
 
 namespace {
+
+FrameProfile profile;
 
 bool write_frame(const void* pixels, std::size_t size)
 {
@@ -37,6 +40,7 @@ int interpolate(int width, int height, const std::filesystem::path& models, int 
     std::vector<unsigned char> next(bytes);
     ncnn::Mat midpoint(width, height, std::size_t{3}, 3);
     bool has_previous = false;
+    profile.ready();
     while (true)
     {
         // A byte before each BGR24 frame tells the worker whether to hold at a scene cut.
@@ -64,7 +68,7 @@ int interpolate(int width, int height, const std::filesystem::path& models, int 
             {
                 ncnn::Mat first(width, height, previous.data(), std::size_t{3}, 3);
                 ncnn::Mat second(width, height, next.data(), std::size_t{3}, 3);
-                if (rife.process(first, second, 0.5f, midpoint) != 0 || midpoint.empty())
+                if (!profile.process([&] { return rife.process(first, second, 0.5f, midpoint) == 0 && !midpoint.empty(); }))
                 {
                     std::fputs("RIFE frame interpolation failed.\n", stderr);
                     return 6;
@@ -93,6 +97,7 @@ int wmain(int argc, wchar_t** argv)
         status = probe ? 0 : interpolate(width, height, argv[3], ncnn::get_default_gpu_index());
     else
         std::fputs("RIFE needs a Vulkan GPU.\n", stderr);
+    if (!probe && status == 0) profile.report();
     ncnn::destroy_gpu_instance();
     return status;
 }

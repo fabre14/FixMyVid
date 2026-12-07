@@ -24,6 +24,10 @@ internal static partial class Program
             "The guide starts with a usable recommendation for a low-resolution AVI");
         goal.SelectedIndex = 1;
         Check(title.Text == "Recommended · Lanczos", "Fast upscale selects the CPU resize");
+        var preCleanup = (ComboBox)window.FindName("PreCleanupCombo");
+        var preCleanupOptions = (FrameworkElement)window.FindName("PreCleanupOptions");
+        Check(preCleanup.SelectedIndex == 0 && preCleanup.Items.Count == 3 && preCleanupOptions.Visibility == Visibility.Visible,
+            "The upscale dialog offers two optional pre-cleanup filters with Off as the default");
         var combine = (CheckBox)window.FindName("DoubleFpsCheck");
         combine.IsChecked = true;
         combine.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -43,7 +47,8 @@ internal static partial class Program
             "The animation cleanup goal exposes its noise controls");
         goal.SelectedIndex = 4;
         Check(title.Text == "Recommended · Picture cleanup" &&
-            ((FrameworkElement)window.FindName("CleanupOptions")).Visibility == Visibility.Visible,
+            ((FrameworkElement)window.FindName("CleanupOptions")).Visibility == Visibility.Visible &&
+            preCleanupOptions.Visibility == Visibility.Collapsed,
             "The 1× goal exposes picture cleanup at the current resolution");
         goal.SelectedIndex = 5;
         Check(custom.Visibility == Visibility.Visible && methods.Items.Count == 6 && title.Visibility == Visibility.Collapsed,
@@ -54,11 +59,41 @@ internal static partial class Program
             "Manual ESPCN exposes its processing device");
         ((RadioButton)window.FindName("AudioTab")).IsChecked = true;
         goal.SelectedIndex = 0;
-        Check(title.Text == "Recommended · RNNoise" && ((FrameworkElement)window.FindName("AudioOptions")).Visibility == Visibility.Visible,
+        Check(title.Text == "Recommended · RNNoise" && ((FrameworkElement)window.FindName("AudioOptions")).Visibility == Visibility.Visible &&
+            preCleanupOptions.Visibility == Visibility.Collapsed,
             "Quick audio cleanup selects RNNoise and exposes the audio track");
         goal.SelectedIndex = 1;
         Check(title.Text == "Recommended · DeepFilterNet", "The stronger audio cleanup goal selects DeepFilterNet");
         ((RadioButton)window.FindName("VideoTab")).IsChecked = true;
+
+        var cropCheck = (CheckBox)window.FindName("ApplyCropCheck");
+        Check(cropCheck.IsChecked == false && !cropCheck.IsEnabled, "Restoration starts with the crop switched off");
+        var cropWindow = new RestorationWindow("Bars.mkv", engine, source, cropOnly: true);
+        Check(cropWindow.Title == "Crop black bars" && !((Button)cropWindow.FindName("StartButton")).IsEnabled &&
+            ((FrameworkElement)cropWindow.FindName("CropOptions")).Visibility == Visibility.Visible,
+            "Advanced crop conversion requires a detected and explicitly applied rectangle");
+        cropWindow.Close();
+        var singleConversion = new ConversionOptionsWindow();
+        var batchConversion = new ConversionOptionsWindow(totalCount: 2);
+        ComboBoxItem CropAction(ConversionOptionsWindow dialog) => ((ComboBox)dialog.FindName("ActionCombo"))
+            .Items.Cast<ComboBoxItem>().Single(item => item.Tag?.ToString() == "CROP_BARS");
+        Check(CropAction(singleConversion).Visibility == Visibility.Visible &&
+            CropAction(batchConversion).Visibility == Visibility.Collapsed,
+            "Advanced conversion offers bar cropping for one file at a time");
+        singleConversion.Close();
+        batchConversion.Close();
+
+        var normalizeOptions = (ComboBox)window.FindName("LoudnessCombo");
+        Check(normalizeOptions.SelectedIndex == 0 && normalizeOptions.Items.Count == 2,
+            "Restoration defaults to copying audio and offers its source track for optional R128");
+        var r128 = new RestorationWindow("Volume.mkv", engine, source, loudnessOnly: true);
+        var chooseAudio = (ComboBox)r128.FindName("LoudnessCombo");
+        var convertAudio = (Button)r128.FindName("StartButton");
+        Check(!convertAudio.IsEnabled && ((Button)r128.FindName("SampleButton")).Visibility == Visibility.Collapsed,
+            "Advanced R128 conversion waits for an explicit audio track choice");
+        chooseAudio.SelectedIndex = 1;
+        Check(convertAudio.IsEnabled, "An explicit track selection enables the R128 conversion");
+        r128.Close();
 
         var hd = source with { Width = 1920, Height = 1080, Aspect = 16d / 9, Fps = "60/1" };
         var hdWindow = new RestorationWindow("HD.mkv", engine, hd);

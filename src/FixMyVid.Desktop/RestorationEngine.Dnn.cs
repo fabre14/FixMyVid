@@ -119,10 +119,12 @@ internal sealed partial class RestorationEngine
                 await AwaitStagesAsync(pipeline, pending.ToArray()).ConfigureAwait(false);
                 if (metrics?.Profile == true) metrics.EncoderCpu = encoder.TotalProcessorTime;
             }
-            catch
+            catch (Exception ex)
             {
                 token.ThrowIfCancellationRequested();
                 var errors = new[] { await decoderErrors, await inferenceLog, await encoderErrors };
+                if (IsHardwareEncodeFailure(encode, errors[2]))
+                    throw new HardwareEncodingException(errors[2].Trim(), ex);
                 var detail = string.Join("\n", errors.SelectMany(log => log.Split('\n'))
                     .Where(line => line.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(5));
                 if (detail.Length > 0) throw new InvalidOperationException($"ESPCN processing failed. {detail.Trim()}");

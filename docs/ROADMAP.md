@@ -32,7 +32,22 @@ This document tracks the project toward a public GitHub release. It distinguishe
 - Local web workspace now also includes safe manual/TVmaze rename workflows, settings with user-owned OpenSubtitles credentials, and OpenSubtitles search/download.
 - Local incomplete-download recovery: readable sources can be copied into validated `_recovered.mkv` outputs with source-stability checks, disk-space preflight, progress/ETA, cancellation, and clear container-specific success guidance.
 
+- Native streaming for RIFE, SPAN, Real-CUGAN and Real-ESRGAN (film and animation). The existing model packages and CLI fallbacks are available.
+- Picture cleanup at original resolution and a side-by-side comparison for 20-second samples.
+- Automatic restoration encoder probes for NVENC, QSV and AMF with software fallback. HDR10 also verifies color metadata using a fragment of the source.
+
+- Opt-in restoration benchmark profiles for native worker initialization and inference, FFmpeg video decode/encode and finalization, CLI process duration, and sampled peak process RAM and dedicated GPU memory.
+
+- Restoration encoder tests on controlled source fragments cover automatic H.264 and HEVC SDR, HEVC HDR10, both audio tracks and their timestamps, and a single software retry from the source after a hardware encoding failure. NVENC was exercised on hardware. QSV and AMF candidate rejection was simulated.
+
+- Optional mild deblocking or denoising before SDR upscaling and RIFE. Pre-cleanup defaults to Off and is available in the sample workflow.
+
+- Optional multi-section black-bar detection and even crop review for single-file conversion and restoration, with aspect, cadence, audio and HDR10 regression coverage.
+
+- Optional two-pass EBU R128 normalization for one or all audio tracks in picture restoration and standalone single-file conversion.
+
 ## Next
+
 
 - Allow a configurable naming template, including title-only and episode-number-only variants.
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.

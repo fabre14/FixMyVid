@@ -47,6 +47,11 @@ internal static partial class Program
             Fields: FieldTreatment.InverseTelecine), telecineMedia, new InlineProgress(_ => { }), CancellationToken.None);
         Check((await engine.InspectAsync(recovered, CancellationToken.None)) is { Fps: "24000/1001", FieldOrder: "progressive" },
             "Inverse telecine recovers 23.976 FPS before restoration");
+        var telecineCleanup = await engine.RestoreAsync(new(telecine, RestorationMode.Lanczos, 720, 0, null,
+            Fields: FieldTreatment.InverseTelecine, PreCleanup: PreCleanupMode.CompressionBlocks),
+            telecineMedia, new InlineProgress(_ => { }), CancellationToken.None);
+        Check((await engine.InspectAsync(telecineCleanup, CancellationToken.None)) is { Fps: "24000/1001", FieldOrder: "progressive" },
+            "Deblocking after inverse telecine preserves 23.976 FPS");
 
         foreach (var hdr in new[] { false, true })
         {
@@ -65,6 +70,21 @@ internal static partial class Program
                 try { RestorationEngine.PrepareVideo(media, DeinterlaceMode.Automatic, false); }
                 catch (InvalidOperationException) { rejected = true; }
                 Check(rejected, "HDR10 tone mapping requires explicit opt-in");
+                try
+                {
+                    await engine.RestoreAsync(new(source, RestorationMode.Lanczos, 720, 0, 0,
+                        PreserveHdr: true, PreCleanup: PreCleanupMode.Noise), media, new InlineProgress(_ => { }), CancellationToken.None);
+                    throw new Exception("FAIL: Pre-cleanup ran in the HDR10 preservation path");
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("Pre-cleanup", StringComparison.Ordinal))
+                {
+                    Check(true, "Keep HDR10 rejects the SDR pre-cleanup option");
+                }
+                var toneMapped = await engine.RestoreAsync(new(source, RestorationMode.Lanczos, 720, 0, 0,
+                    ConvertHdr: true, PreCleanup: PreCleanupMode.Noise), media, new InlineProgress(_ => { }), CancellationToken.None);
+                Check((await engine.InspectAsync(toneMapped, CancellationToken.None)) is
+                    { Hdr: false, TenBit: false, Matrix: "bt709", Transfer: "bt709", Fps: "24/1" },
+                    "Pre-cleanup processes HDR10 after an explicit conversion to SDR");
                 foreach (var (preserveMode, device) in new[] { (RestorationMode.Lanczos, RestorationEncoder.Software), (RestorationMode.Clean, RestorationEncoder.Automatic) })
                 {
                     var keep = new RestorationRequest(source, preserveMode, 720, 0, 0, Encoder: device, PreserveHdr: true);

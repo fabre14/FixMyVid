@@ -8,6 +8,11 @@ public partial class MainWindow
     private async void Restoration_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || GetActionSelection() is not [var item]) return;
+        await OpenRestorationAsync(item);
+    }
+
+    private async Task OpenRestorationAsync(AnalysisItem item, bool cropOnly = false, bool loudnessOnly = false)
+    {
         var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
         if (script is null || _selectedFolder is null) return;
         try
@@ -21,7 +26,7 @@ public partial class MainWindow
                 throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
             var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
             var media = await engine.InspectAsync(item.FilePath, CancellationToken.None);
-            if (media.Width > 0)
+            if (!loudnessOnly && media.Width > 0)
             {
                 ActivityText.Text = "Checking the picture for interlacing…";
                 using var timeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(9));
@@ -37,7 +42,7 @@ public partial class MainWindow
             {
                 Hdr = media.Hdr || item.Hdr10 || item.DolbyVision,
                 DolbyVision = media.DolbyVision || item.DolbyVision
-            }) { Owner = this }.ShowDialog();
+            }, cropOnly, loudnessOnly) { Owner = this }.ShowDialog();
         }
         catch (Exception ex) { ActivityText.Text = $"Restoration could not open: {ex.Message}"; }
         finally { SetAnalysisBusy(false); }

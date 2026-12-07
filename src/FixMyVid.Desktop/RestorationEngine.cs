@@ -10,15 +10,16 @@ internal sealed record RestorationAudio(int Position, string Label, string Langu
 internal sealed record RestorationMedia(double Duration, int Width, int Height, double Aspect, string Fps,
     string FieldOrder, string Matrix, string Primaries, string Transfer, bool Hdr, bool TenBit, IReadOnlyList<RestorationAudio> Audio,
     string Range = "", bool DolbyVision = false, FieldDiagnosis Diagnosis = FieldDiagnosis.Uncertain,
-    string Codec = "", bool Hdr10Plus = false);
+    string Codec = "", bool Hdr10Plus = false, bool Rotated = false);
 internal sealed record RestorationRequest(string Source, RestorationMode Mode, int TargetHeight, int Track, double? SampleStart,
     int Denoise = 0, bool DoubleFps = false, DnnDevice DnnDevice = DnnDevice.Automatic,
     DeinterlaceMode Deinterlace = DeinterlaceMode.Automatic, bool ConvertHdr = false, CleanupMode Cleanup = CleanupMode.Noise,
     RestorationEncoder Encoder = RestorationEncoder.Software, RestorationCodec Codec = RestorationCodec.H264,
-    bool PreserveHdr = false, FieldTreatment Fields = FieldTreatment.Automatic);
+    bool PreserveHdr = false, FieldTreatment Fields = FieldTreatment.Automatic,
+    PreCleanupMode PreCleanup = PreCleanupMode.Off, VideoCrop? Crop = null, bool CropOnly = false, int? NormalizeAudioTrack = null);
 internal sealed record RestorationProgress(string Status, double? Percent = null, string? Backend = null);
 
-internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
+internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, Func<string?>? locateUpscaler = null)
 {
     private static readonly string[] EncodeVideo = ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads:v", "4"];
     private static readonly string[] CopyTracks = ["-map", "0:a?", "-map", "0:s?", "-map", "0:t?"];
@@ -55,18 +56,28 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         return new RestorationMedia(Numeric(Read(probe.RootElement.GetProperty("format"), "duration")), width, height,
             height > 0 ? (double)width / height * (sar > 0 ? sar : 1) : 0, fps, Read(video, "field_order"),
             Read(video, "color_space"), Read(video, "color_primaries"), transfer, hdr, tenBit, audio, Read(video, "color_range"), dolby,
-            Codec: Read(video, "codec_name"), Hdr10Plus: sideData.Contains("HDR10+", StringComparison.OrdinalIgnoreCase));
+            Codec: Read(video, "codec_name"), Hdr10Plus: sideData.Contains("HDR10+", StringComparison.OrdinalIgnoreCase),
+            Rotated: video.ValueKind == JsonValueKind.Object &&
+                ((video.TryGetProperty("side_data_list", out var matrix) && matrix.EnumerateArray().Any(item => Numeric(Read(item, "rotation")) % 360 != 0)) ||
+                 (video.TryGetProperty("tags", out var tags) && Numeric(Read(tags, "rotate")) % 360 != 0)));
     }
 
     public async Task<string> RestoreAsync(RestorationRequest request, RestorationMedia media,
         IProgress<RestorationProgress> progress, CancellationToken token, RestorationMetrics? metrics = null)
     {
+        await using var profiling = metrics?.BeginProfile();
         var sample = request.SampleStart.HasValue;
         var start = request.SampleStart ?? 0;
         if (start < 0 || (start > 0 && start >= media.Duration))
             throw new InvalidOperationException("The sample start must be inside the video.");
         var duration = sample ? Math.Min(20, media.Duration > 0 ? media.Duration - start : 20) : media.Duration;
         var audioMode = RestorationTools.IsAudio(request.Mode);
+        if (request.NormalizeAudioTrack is { } normalization)
+        {
+            if (sample || audioMode)
+                throw new InvalidOperationException("Choose full-file picture restoration to normalize its audio tracks.");
+            _ = LoudnessTracks(normalization, media.Audio.Count);
+        }
         var combined = request.DoubleFps && !audioMode && request.Mode != RestorationMode.Rife;
         if (audioMode && (request.Track < 0 || request.Track >= media.Audio.Count))
             throw new InvalidOperationException("Select an audio track.");
@@ -74,14 +85,30 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             throw new InvalidOperationException("Keep HDR10 supports HDR10 sources with Lanczos or picture cleanup. Choose SDR for AI or motion interpolation.");
         var (prepared, preparation) = audioMode ? (media, "") :
             PrepareVideo(media, request.Deinterlace, request.ConvertHdr, request.PreserveHdr, request.Fields);
-        var (width, height) = audioMode ? (0, 0) : GetDimensions(prepared, request.TargetHeight, request.Mode, request.PreserveHdr);
+        if (request.CropOnly && (request.Crop is null || request.Mode != RestorationMode.Lanczos || combined || request.PreCleanup != PreCleanupMode.Off))
+            throw new InvalidOperationException("Select a detected crop before converting.");
+        if (request.Crop is not null)
+        {
+            if (audioMode || !SupportsCrop(media))
+                throw new InvalidOperationException("Cropping requires a supported video source.");
+            var cropped = ApplyCrop(prepared, request.Crop);
+            prepared = cropped.Media;
+            preparation += cropped.Filter;
+        }
+        if (request.PreCleanup != PreCleanupMode.Off)
+        {
+            if (!SupportsPreCleanup(request.Mode, request.PreserveHdr))
+                throw new InvalidOperationException("Pre-cleanup requires SDR output and a video upscale or interpolation method.");
+            preparation += PreCleanupFilter(request.PreCleanup) + ",";
+        }
+        var (width, height) = audioMode ? (0, 0) : request.CropOnly ? (prepared.Width, prepared.Height) : GetDimensions(prepared, request.TargetHeight, request.Mode, request.PreserveHdr);
         var hdrMetadata = request.PreserveHdr ? await ReadHdrSideDataAsync(request.Source, token).ConfigureAwait(false) : null;
         if (hdrMetadata?.Dynamic == true)
             throw new InvalidOperationException("This source contains dynamic HDR metadata. Choose explicit SDR conversion or the dedicated compatibility tool.");
         if (combined) GetDimensions(prepared, request.TargetHeight, RestorationMode.Rife);
         if (request.Mode == RestorationMode.Cugan && request.Denoise is not (-1 or 0 or 3))
             throw new InvalidOperationException("Choose a supported Real-CUGAN noise level.");
-        if (!audioMode && (combined || RestorationTools.NeedsComponent(request.Mode)) && (media.Width > 1920 || media.Height > 1080))
+        if (!audioMode && (combined || RestorationTools.NeedsComponent(request.Mode)) && (prepared.Width > 1920 || prepared.Height > 1080))
             throw new InvalidOperationException("AI video restoration accepts sources up to 1920 × 1080.");
         if (RestorationTools.IsShader(request.Mode)) await RequireFilterAsync("libplacebo", token).ConfigureAwait(false);
         if (request.Mode == RestorationMode.RnNoise) await RequireFilterAsync("arnndn", token).ConfigureAwait(false);
@@ -110,6 +137,9 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             rife = await RestorationTools.InstallAsync(RestorationMode.Rife, token).ConfigureAwait(false);
         }
 
+        var nativeUpscaler = SupportsNativeUpscaler(request.Mode) && (!combined || worker is not null)
+            ? await ProbeUpscalerAsync(request, prepared, tool, width, height, token).ConfigureAwait(false) : null;
+
         var suffix = request.Mode switch
         {
             RestorationMode.AudioAi => "clean-audio",
@@ -125,9 +155,12 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             RestorationMode.Clean => "clean-picture",
             _ => $"lanczos-{request.TargetHeight}p"
         };
+        if (request.CropOnly) suffix = "cropped";
+        else if (request.Crop is not null) suffix += "_cropped";
         if (combined) suffix += "_rife-2x-fps";
         if (!audioMode && media.Hdr) suffix += request.PreserveHdr ? "_hdr10" : "_sdr";
         if (!audioMode && (request.PreserveHdr || request.Codec == RestorationCodec.Hevc)) suffix += "_hevc";
+        if (request.NormalizeAudioTrack.HasValue) suffix += "_r128";
         var directory = sample
             ? Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "FixMyVid", "Samples", Guid.NewGuid().ToString("N"))).FullName
             : Path.GetDirectoryName(request.Source)!;
@@ -152,7 +185,24 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
                 await RestoreAudioAsync(request, media, tool, input, limit, scratch, partial, sample, progress, token).ConfigureAwait(false);
             else
             {
-                var encoder = await SelectEncoderAsync(request, width, height, outputRate, progress, token).ConfigureAwait(false);
+                async Task ProbeSdrSourceAsync(string[] candidate, CancellationToken probeToken)
+                {
+                    var probeFile = Path.Combine(scratch, "probe-sdr.mkv");
+                    try
+                    {
+                        var probeRequest = request.Mode == RestorationMode.Clean ? request : request with { Mode = RestorationMode.Lanczos };
+                        await RestoreNativeVideoAsync(probeRequest, prepared, tool, input, [..limit, "-frames:v", "4"],
+                            scratch, probeFile, width, height, 0, preparation, true, progress, probeToken, candidate, null).ConfigureAwait(false);
+                        var probe = await InspectAsync(probeFile, probeToken).ConfigureAwait(false);
+                        if (probe.Width != width || probe.Height != height || probe.Duration <= 0 ||
+                            probe.Codec != (request.Codec == RestorationCodec.Hevc ? "hevc" : "h264"))
+                            throw new InvalidDataException("The hardware encoder did not produce the requested picture on the source fragment.");
+                    }
+                    finally { MediaBridge.TryDelete(probeFile); }
+                }
+
+                var encoder = await SelectEncoderAsync(request, width, height, outputRate, progress, token,
+                    hdrMetadata is null ? ProbeSdrSourceAsync : null).ConfigureAwait(false);
                 if (hdrMetadata is not null && encoder[1] == "hevc_nvenc")
                 {
                     // Probe actual metadata propagation before committing the full job to the GPU.
@@ -174,49 +224,89 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
                     }
                     finally { MediaBridge.TryDelete(probeFile); }
                 }
-                var targetMedia = combined ? prepared with { Fps = outputRate } : prepared;
-                var needsPng = request.Mode is RestorationMode.VideoAi or RestorationMode.AnimationAi or RestorationMode.Span or RestorationMode.Cugan;
-                Task RestorePicture(Stream? frames, CancellationToken jobToken)
+                async Task EncodePictureAsync(string[] encoder, string attemptScratch)
                 {
-                    var sourceArgs = frames is null ? input : worker is not null && !needsPng
-                        ? RifeRawInput(prepared, outputRate) : PngInput(outputRate);
-                    var sizeLimit = frames is null ? limit : [];
-                    var filter = frames is null ? preparation : "";
-                    return request.Mode switch
+                    var targetMedia = combined ? prepared with { Fps = outputRate } : prepared;
+                    var needsPng = nativeUpscaler is null && SupportsNativeUpscaler(request.Mode);
+                    Task RestorePicture(Stream? frames, CancellationToken jobToken)
                     {
-                        RestorationMode.Lanczos or RestorationMode.Clean or RestorationMode.Fsrcnnx or RestorationMode.Anime4K =>
-                            RestoreNativeVideoAsync(request, targetMedia, tool, sourceArgs, sizeLimit, scratch, partial, width, height,
-                                duration, filter, sample, progress, jobToken, encoder, frames, metrics),
-                        RestorationMode.Dnn =>
-                            RestoreDnnAsync(request, targetMedia, tool, sourceArgs, sizeLimit, partial, width, height,
-                                duration, filter, sample, progress, jobToken, encoder, frames, metrics),
-                        _ => RestoreVideoAiAsync(request, targetMedia, tool, sourceArgs, sizeLimit, scratch, partial, width, height,
-                            duration, filter, sample, progress, jobToken, encoder, frames, metrics)
-                    };
-                }
-                if (combined)
-                {
-                    Task Produce(Stream stream, CancellationToken jobToken)
-                    {
-                        if (worker is not null)
+                        var sourceArgs = frames is null ? input : worker is not null && !needsPng
+                            ? RifeRawInput(prepared, outputRate) : PngInput(outputRate);
+                        var sizeLimit = frames is null ? limit : [];
+                        var filter = frames is null ? preparation : "";
+                        if (nativeUpscaler is not null)
+                            return RestoreUpscalerAsync(request, targetMedia, nativeUpscaler, sourceArgs, sizeLimit,
+                                partial, width, height, duration, filter, sample, encoder, progress, jobToken, frames, metrics);
+                        return request.Mode switch
                         {
-                            Task ProduceRaw(Stream raw, CancellationToken ct) =>
-                                ProduceRifeRawAsync(worker, rife, prepared, input, limit, preparation, progress, raw, ct, metrics);
-                            return needsPng
-                                ? ChainFramesAsync(ProduceRaw, (raw, ct) => EncodeRifePngAsync(prepared, raw, stream, ct, metrics), jobToken)
-                                : ProduceRaw(stream, jobToken);
-                        }
-                        var stageDirectory = Directory.CreateDirectory(Path.Combine(scratch, "interpolation")).FullName;
-                        return ProduceAiFramesAsync(request with { Mode = RestorationMode.Rife }, prepared, rife,
-                            input, limit, stageDirectory, prepared.Width, prepared.Height, preparation, progress, jobToken, stream, metrics: metrics);
+                            RestorationMode.Lanczos or RestorationMode.Clean or RestorationMode.Fsrcnnx or RestorationMode.Anime4K =>
+                                RestoreNativeVideoAsync(request, targetMedia, tool, sourceArgs, sizeLimit, attemptScratch, partial, width, height,
+                                    duration, filter, sample, progress, jobToken, encoder, frames, metrics),
+                            RestorationMode.Dnn =>
+                                RestoreDnnAsync(request, targetMedia, tool, sourceArgs, sizeLimit, partial, width, height,
+                                    duration, filter, sample, progress, jobToken, encoder, frames, metrics),
+                            _ => RestoreVideoAiAsync(request, targetMedia, tool, sourceArgs, sizeLimit, attemptScratch, partial, width, height,
+                                duration, filter, sample, progress, jobToken, encoder, frames, metrics)
+                        };
                     }
-                    await ChainFramesAsync(Produce,
-                        (stream, jobToken) => RestorePicture(stream, jobToken), token).ConfigureAwait(false);
+                    if (combined)
+                    {
+                        Task Produce(Stream stream, CancellationToken jobToken)
+                        {
+                            if (worker is not null)
+                            {
+                                Task ProduceRaw(Stream raw, CancellationToken ct) =>
+                                    ProduceRifeRawAsync(worker, rife, prepared, input, limit, preparation, progress, raw, ct, metrics);
+                                return needsPng
+                                    ? ChainFramesAsync(ProduceRaw, (raw, ct) => EncodeRifePngAsync(prepared, raw, stream, ct, metrics), jobToken)
+                                    : ProduceRaw(stream, jobToken);
+                            }
+                            var stageDirectory = Directory.CreateDirectory(Path.Combine(attemptScratch, "interpolation")).FullName;
+                            return ProduceAiFramesAsync(request with { Mode = RestorationMode.Rife }, prepared, rife,
+                                input, limit, stageDirectory, prepared.Width, prepared.Height, preparation, progress, jobToken, stream, metrics: metrics);
+                        }
+                        await ChainFramesAsync(Produce,
+                            (stream, jobToken) => RestorePicture(stream, jobToken), token).ConfigureAwait(false);
+                    }
+                    else if (worker is not null)
+                        await RestoreRifeStreamAsync(request, prepared, worker, tool, input, limit, preparation, partial,
+                            outputRate, duration, sample, encoder, progress, token, metrics).ConfigureAwait(false);
+                    else await RestorePicture(null, token).ConfigureAwait(false);
+
+                    if (hdrMetadata is not null)
+                    {
+                        var picture = await InspectAsync(partial, token).ConfigureAwait(false);
+                        try { await ValidateHdrRestorationAsync(partial, picture, request.Mode, hdrMetadata, token).ConfigureAwait(false); }
+                        catch (InvalidDataException ex) when (IsHardwareEncoder(encoder[1]))
+                        {
+                            throw new HardwareEncodingException(ex.Message, ex);
+                        }
+                    }
                 }
-                else if (worker is not null)
-                    await RestoreRifeStreamAsync(request, prepared, worker, tool, input, limit, preparation, partial,
-                        outputRate, duration, sample, encoder, progress, token, metrics).ConfigureAwait(false);
-                else await RestorePicture(null, token).ConfigureAwait(false);
+
+                try { await EncodePictureAsync(encoder, scratch).ConfigureAwait(false); }
+                catch (HardwareEncodingException) when (!token.IsCancellationRequested && IsHardwareEncoder(encoder[1]))
+                {
+                    File.Delete(partial);
+                    metrics?.ResetEncodeProgress();
+                    progress.Report(new("Hardware encoding failed. Restarting with software encoding…"));
+                    var software = await SelectEncoderAsync(request with { Encoder = RestorationEncoder.Software },
+                        width, height, outputRate, progress, token).ConfigureAwait(false);
+                    var retryScratch = Directory.CreateDirectory(Path.Combine(scratch, "software")).FullName;
+                    await EncodePictureAsync(software, retryScratch).ConfigureAwait(false);
+                }
+            }
+
+            if (request.NormalizeAudioTrack is { } normalize)
+            {
+                var normalized = LoudnessPartial(directory);
+                try
+                {
+                    await NormalizeAudioTracksAsync(partial, normalized, normalize, duration, progress, token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    File.Move(normalized, partial, overwrite: true);
+                }
+                finally { MediaBridge.TryDelete(normalized); }
             }
 
             progress.Report(new("Validating the output…", 99));
@@ -224,13 +314,11 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             if ((!audioMode && (result.Width != width || result.Height != height || (!sample && result.Audio.Count != media.Audio.Count))) ||
                 (audioMode && (result.Audio.Count != (sample ? 2 : media.Audio.Count + 1) ||
                     (!sample && (result.Width != media.Width || result.Height != media.Height)))) || result.Duration <= 0 ||
-                (!audioMode && (combined || request.Mode == RestorationMode.Rife || prepared.Fps != media.Fps) &&
+                (!audioMode && (request.CropOnly || combined || request.Mode == RestorationMode.Rife || prepared.Fps != media.Fps) &&
                     Math.Abs(Ratio(result.Fps, '/') - Ratio(outputRate, '/')) > 0.05) ||
                 (!audioMode && media.Hdr && !request.PreserveHdr && (result.Hdr || result.Matrix != "bt709" || result.Transfer != "bt709")) ||
                 (duration > 0 && Math.Abs(result.Duration - duration) > Math.Max(1, duration * 0.002)))
                 throw new InvalidDataException("The output dimensions, duration or audio tracks could not be verified.");
-            if (hdrMetadata is not null)
-                await ValidateHdrRestorationAsync(partial, result, request.Mode, hdrMetadata, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (sample)
             {
@@ -239,16 +327,10 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
                 progress.Report(new("Sample ready", 100));
                 return partial;
             }
-            for (var index = 1; ; index++)
-            {
-                var target = (index == 1 ? output : $"{output}_{index}") + extension;
-                if (File.Exists(target)) continue;
-                try { File.Move(partial, target); }
-                catch (IOException) when (File.Exists(target)) { continue; }
-                metrics?.Complete(result.Duration);
-                progress.Report(new("Ready", 100));
-                return target;
-            }
+            var target = PublishOutput(partial, output, extension);
+            metrics?.Complete(result.Duration);
+            progress.Report(new("Ready", 100));
+            return target;
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
@@ -260,6 +342,18 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             if (!keepSample) MediaBridge.TryDelete(partial);
             RestorationTools.CleanScratch(scratch);
             if (sample && !keepSample) RestorationTools.CleanScratch(directory);
+        }
+    }
+
+    private static string PublishOutput(string partial, string output, string extension)
+    {
+        for (var index = 1; ; index++)
+        {
+            var target = (index == 1 ? output : $"{output}_{index}") + extension;
+            if (File.Exists(target)) continue;
+            try { File.Move(partial, target); }
+            catch (IOException) when (File.Exists(target)) { continue; }
+            return target;
         }
     }
 
@@ -288,7 +382,7 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             filter += "format=yuv420p,hwupload,libplacebo=w=iw*2:h=ih*2:custom_shader_path=upscale.glsl:format=yuv420p,hwdownload,format=yuv420p,";
             label = mode == RestorationMode.Fsrcnnx ? "FSRCNNX" : "Anime4K";
         }
-        filter += mode == RestorationMode.Clean ? CleanupFilter(request.Cleanup) : $"scale={width}:{height}:flags=lanczos,setsar=1";
+        filter += request.CropOnly ? "null" : mode == RestorationMode.Clean ? CleanupFilter(request.Cleanup) : $"scale={width}:{height}:flags=lanczos,setsar=1";
         if (request.PreserveHdr)
         {
             filter += ",format=yuv420p10le,sidedata=mode=delete:type=DYNAMIC_HDR_PLUS";
@@ -390,10 +484,10 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         var from = Directory.CreateDirectory(Path.Combine(scratch, "input")).FullName;
         var to = Directory.CreateDirectory(Path.Combine(scratch, "output")).FullName;
         var interpolate = request.Mode == RestorationMode.Rife;
-        var requestedScale = Math.Clamp((int)Math.Ceiling(Math.Max((double)width / media.Width, (double)height / media.Height)), 2, 4);
+        var requestedScale = UpscaleFactor(media, width, height);
         var factor = request.Mode switch
         {
-            RestorationMode.Span => requestedScale <= 2 ? 2 : 4,
+            RestorationMode.Span => SpanScale(requestedScale),
             RestorationMode.AnimationAi or RestorationMode.Cugan => requestedScale,
             RestorationMode.Rife => 1,
             _ => 4
@@ -403,11 +497,11 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         var commonArgs = new[] { "-i", from, "-o", to, "-j", "1:1:2" };
         string[] modelArgs = request.Mode switch
         {
-            RestorationMode.Span => ["-m", Path.Combine(modelRoot, factor == 2 ? "models" : "custom_models"),
-                "-n", factor == 2 ? "spanx2_ch48" : "4xNomos8k_span_otf_medium"],
+            RestorationMode.Span => ["-m", Path.GetDirectoryName(SpanModel(tool, factor))!,
+                "-n", Path.GetFileName(SpanModel(tool, factor))],
             RestorationMode.Cugan => ["-m", Path.Combine(modelRoot, "models-se"), "-n", request.Denoise.ToString(CultureInfo.InvariantCulture)],
             RestorationMode.Rife => ["-m", Path.Combine(modelRoot, "rife-v4.6"), "-f", "%08d.png"],
-            _ => ["-m", Path.Combine(modelRoot, "models"), "-n", request.Mode == RestorationMode.AnimationAi ? "realesr-animevideov3" : "realesrgan-x4plus"]
+            _ => ["-m", Path.Combine(modelRoot, "models"), "-n", EsrganModelName(request.Mode)]
         };
         var toolArgs = interpolate ? [..commonArgs, ..modelArgs] : commonArgs.Concat(modelArgs)
             .Concat(["-s", factor.ToString(CultureInfo.InvariantCulture), "-t", "256", "-f", "png"]).ToArray();
@@ -416,14 +510,14 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         if (interpolate)
         {
             progress.Report(new("Checking for hard scene cuts…"));
-            cuts = await DetectSceneCutsAsync(input, limit, frameFilter, token).ConfigureAwait(false);
+            cuts = await DetectSceneCutsAsync(input, limit, frameFilter, token, metrics).ConfigureAwait(false);
             progress.Report(new("Interpolating frames with RIFE…"));
         }
-        using var decoder = framesFromRife is not null ? null : Start(ffmpeg, ["-v", "error", "-nostdin", ..input, ..limit,
+        using var decoder = framesFromRife is not null ? null : Start(ffmpeg, [..RestorationMetrics.FfmpegLog(metrics), "-nostdin", ..input, ..limit,
             "-map", "0:V:0", "-vf", frameFilter, "-pix_fmt", "rgb24", "-threads:v", "2", "-f", "image2pipe",
             "-c:v", "png", "-compression_level", "1", "pipe:1"]);
         using var cancellation = token.Register(() => { if (decoder is not null) Stop(decoder); });
-        var decoderErrors = decoder?.StandardError.ReadToEndAsync();
+        var decoderErrors = decoder is null ? null : RestorationMetrics.Watch(decoder, metrics, "Source decoder", ffmpeg: true);
         var inputFrames = framesFromRife ?? decoder!.StandardOutput.BaseStream;
         var frames = 0;
         var profile = metrics?.Profile == true && !interpolate;
@@ -453,7 +547,7 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
                 if (profile) metrics!.PngReadWriteWall += Stopwatch.GetElapsedTime(stagingStart);
                 var modelStart = Stopwatch.GetTimestamp();
                 if (!interpolate || batch.Count > 1)
-                    await RunAsync(tool, toolArgs, token).ConfigureAwait(false);
+                    await RunAsync(tool, toolArgs, token, metrics, interpolate ? "RIFE CLI" : "Upscaler CLI").ConfigureAwait(false);
                 if (profile)
                 {
                     metrics!.ModelCliWall += Stopwatch.GetElapsedTime(modelStart);
@@ -494,12 +588,12 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         finally { if (decoder is not null) Stop(decoder); }
     }
 
-    private async Task<HashSet<int>> DetectSceneCutsAsync(string[] input, string[] limit, string frameFilter, CancellationToken token)
+    private async Task<HashSet<int>> DetectSceneCutsAsync(string[] input, string[] limit, string frameFilter, CancellationToken token, RestorationMetrics? metrics)
     {
         var filter = frameFilter + ",select='gt(scene,0.35)',metadata=mode=print:key=lavfi.scene_score:file='pipe\\:1'";
         // Put the time limit on the input. A sparse scene detector must not scan the rest of a film for a preview.
-        var output = await RunAsync(ffmpeg, ["-v", "error", ..input[..^2], ..limit, ..input[^2..],
-            "-map", "0:V:0", "-vf", filter, "-an", "-f", "null", "-"], token).ConfigureAwait(false);
+        var output = await RunAsync(ffmpeg, [..RestorationMetrics.FfmpegLog(metrics), ..input[..^2], ..limit, ..input[^2..],
+            "-map", "0:V:0", "-vf", filter, "-an", "-f", "null", "-"], token, metrics, "Scene detection", mediaTool: true).ConfigureAwait(false);
         return System.Text.RegularExpressions.Regex.Matches(output, @"\bpts:\s*(\d+)")
             .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
     }
@@ -547,10 +641,10 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
         RestorationMetrics? metrics = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var process = Start(ffmpeg, ["-v", "error", "-nostdin", ..ProgressFrequency(metrics), "-progress", "pipe:1", "-n", ..args],
+        using var process = Start(ffmpeg, [..RestorationMetrics.FfmpegLog(metrics), "-nostdin", ..ProgressFrequency(metrics), "-progress", "pipe:1", "-n", ..args],
             pipeInput: feed is not null, workingDirectory: workingDirectory);
         using var cancellation = linked.Token.Register(() => Stop(process));
-        var errors = process.StandardError.ReadToEndAsync();
+        var errors = RestorationMetrics.Watch(process, metrics, "Final encoder", ffmpeg: true);
         if (stage is not null) progress?.Report(new(stage));
         var updates = ReadFfmpegProgressAsync(process, duration, stage, progress, linked.Token, metrics: metrics);
         var exit = CheckExitAsync(process, errors, linked.Token);
@@ -560,10 +654,12 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
             else await AwaitStagesAsync(linked, exit, updates, FeedAsync(process, feed, linked.Token)).ConfigureAwait(false);
             if (metrics?.Profile == true) metrics.EncoderCpu = process.TotalProcessorTime;
         }
-        catch (IOException) when (!token.IsCancellationRequested)
+        catch (Exception ex) when (!token.IsCancellationRequested && ex is InvalidOperationException or IOException)
         {
             var detail = (await errors.ConfigureAwait(false)).Trim();
-            if (detail.Length > 0) throw new InvalidOperationException(detail);
+            if (IsHardwareEncodeFailure(args, detail))
+                throw new HardwareEncodingException(detail, ex);
+            if (ex is IOException && detail.Length > 0) throw new InvalidOperationException(detail, ex);
             throw;
         }
     }
@@ -583,21 +679,23 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
 
     private static string[] ProgressFrequency(RestorationMetrics? metrics) => metrics is null ? [] : ["-stats_period", "0.1"];
 
-    private static async Task<string> RunAsync(string executable, string[] args, CancellationToken token)
+    private static async Task<string> RunAsync(string executable, string[] args, CancellationToken token,
+        RestorationMetrics? metrics = null, string stage = "", bool mediaTool = false)
     {
         token.ThrowIfCancellationRequested();
         using var process = Start(executable, args);
         using var cancellation = token.Register(() => Stop(process));
         var output = process.StandardOutput.ReadToEndAsync();
-        await CheckExitAsync(process, process.StandardError.ReadToEndAsync(), token).ConfigureAwait(false);
+        await CheckExitAsync(process, RestorationMetrics.Watch(process, metrics, stage, mediaTool), token).ConfigureAwait(false);
         return await output.ConfigureAwait(false);
     }
 
-    private static Process Start(string executable, IEnumerable<string> args, bool pipeInput = false, string? workingDirectory = null)
+    private static Process Start(string executable, IEnumerable<string> args, bool pipeInput = false, string? workingDirectory = null, bool profileNative = false)
     {
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = pipeInput };
         if (workingDirectory is not null) info.WorkingDirectory = workingDirectory;
+        if (profileNative) info.Environment["FIXMYVID_PROFILE_NATIVE"] = "1";
         foreach (var arg in args) info.ArgumentList.Add(arg);
         return Process.Start(info) ?? throw new InvalidOperationException($"Could not start {Path.GetFileName(executable)}.");
     }
@@ -605,10 +703,11 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe)
     private static async Task CheckExitAsync(Process process, Task<string> errors, CancellationToken token)
     {
         await process.WaitForExitAsync(token).ConfigureAwait(false);
+        var log = await errors.ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
         {
-            var detail = (await errors.ConfigureAwait(false)).Trim();
+            var detail = log.Trim();
             throw new InvalidOperationException($"Media tool failed ({process.ExitCode}). {detail}");
         }
     }
