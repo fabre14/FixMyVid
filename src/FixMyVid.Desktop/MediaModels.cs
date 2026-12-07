@@ -38,6 +38,9 @@ internal sealed class AnalysisItem
         public string VideoRange => DolbyVision ? "Dolby Vision" : Hdr10 ? "HDR10" : "";
         public string VideoSummary => string.IsNullOrEmpty(VideoRange) ? VideoDimensions : $"{VideoDimensions} · {VideoRange}";
         public string MediaSummary => new[] { AudioCodecs, SubtitleCodecs }.Where(value => !string.IsNullOrWhiteSpace(value)).DefaultIfEmpty("—").Aggregate((left, right) => $"{left} · {right}");
+        public string RecommendedOutput => Status == "ERROR" ? "—" : CanConvertDolbyVision ? "HDR10 copy" :
+            HasSafeAutomaticConversion && (!Hdr10 || SelectedConversionType is not ("VIDEO" or "VIDEO_NO_SUBS")) ? "Fixed copy" : "—";
+        public string RecommendedOutputHint => RecommendedOutput == "—" ? "No automatic output planned." : "Expected output for the recommended fix. Preview the command for its path.";
         public string DisplayStatus => Status switch
         {
             "OK" => "Compatible",

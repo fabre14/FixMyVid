@@ -1,11 +1,4 @@
-using System.Diagnostics;
-using System.IO;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace FixMyVid.Next;
 
@@ -14,27 +7,22 @@ public partial class MainWindow
     private void UpdateQuickActions()
     {
         var selected = GetActionSelection();
-        var targets = GetConversionTargets(selected, "RECOMMENDED");
-        ActionButtons.IsEnabled = !_busy && selected.Count > 0;
-        RestorationButton.IsEnabled = selected.Count == 1;
-        SelectedCountText.Text = selected.Any(item => item.SelectedForAction) ? $"{selected.Count} marked" : "";
-        ActionSummaryText.Text = targets.Count switch
-        {
-            0 => selected.Count == 0 ? "Select a video to see its actions." : "No automatic fix. Use the tools below for manual changes.",
-            1 when targets[0].CanConvertDolbyVision => "Dolby Vision → HDR10. Reuses an HDR10 base when possible.",
-            1 => targets[0].Action,
-            _ => "Applies the recommended fix to each eligible video."
-        };
-        if (targets.Count > 0 && targets.Count < selected.Count)
-            ActionSummaryText.Text += $" Applies to {targets.Count} of {selected.Count} selected videos.";
-        ConvertButton.IsEnabled = PreviewButton.IsEnabled = !_busy && targets.Count > 0;
-        ConvertButton.Content = targets.Count > 1 ? $"Recommended fix · {targets.Count} videos" : "Recommended fix";
+        var state = ConversionWorkspace.QuickActions(selected, _busy);
+        ActionButtons.IsEnabled = state.HasSelection;
+        RestorationButton.IsEnabled = state.SingleFile;
+        SelectedCountText.Text = state.CountLabel;
+        ActionSummaryText.Text = state.Summary;
+        PreviewButton.IsEnabled = state.CanFix;
+        var action = StudioWorkspace.Action(_workspaceArea, state, _busy);
+        ConvertButton.IsEnabled = action.Enabled;
+        ConvertButton.Content = action.Label;
+        OutputLocationText.Text = $"Output · {StudioWorkspace.OutputFolder(_workspaceArea, selected, _selectedFolder) ?? "—"}";
     }
 
     private async void QuickPreview_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        var targets = GetConversionTargets(GetActionSelection(), "RECOMMENDED");
+        var targets = ConversionWorkspace.GetTargets(GetActionSelection(), "RECOMMENDED");
         if (targets.Count > 0) await PreviewConversionAsync(targets, "RECOMMENDED", "18");
     }
 
@@ -58,9 +46,7 @@ public partial class MainWindow
 
     private async Task ShowConversionOptionsAsync(List<AnalysisItem> selected)
     {
-        var hdrCount = selected.Count(item => item.CanToneMap);
-        var dvCount = selected.Count(item => item.CanConvertDolbyVision);
-        var dialog = new ConversionOptionsWindow(hdrCount > 0, selected.Any(item => item.Hdr10 || item.DolbyVision), hdrCount, selected.Count, dvCount) { Owner = this };
+        var dialog = new ConversionOptionsWindow(ConversionScope.FromFiles(selected)) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         if (dialog.ConversionType == "CROP_BARS")
         {
@@ -72,18 +58,11 @@ public partial class MainWindow
             if (selected is [var item]) await OpenRestorationAsync(item, loudnessOnly: true);
             return;
         }
-        var targets = GetConversionTargets(selected, dialog.ConversionType);
+        var targets = ConversionWorkspace.GetTargets(selected, dialog.ConversionType);
         if (targets.Count == 0) { ActivityText.Text = "There is no automatic recommended action for those files. Choose a manual action or use Media tracks."; return; }
         if (dialog.PreviewOnly) { await PreviewConversionAsync(targets, dialog.ConversionType, dialog.DolbyQuality); return; }
         await ConvertSelectedAsync(targets, dialog.ConversionType, dialog.DolbyQuality);
     }
-
-    private static List<AnalysisItem> GetConversionTargets(List<AnalysisItem> selected, string? type) =>
-        type is "DOVI_HDR10" or "DOVI_SDR" ? selected.Where(item => item.CanConvertDolbyVision).ToList() :
-        type?.StartsWith("HDR10_SDR", StringComparison.Ordinal) == true ? selected.Where(item => item.CanToneMap).ToList() :
-        type == "RECOMMENDED" ? selected.Where(item => item.CanConvertDolbyVision || (item.HasSafeAutomaticConversion &&
-            (!item.Hdr10 || item.SelectedConversionType is not ("VIDEO" or "VIDEO_NO_SUBS")))).ToList() :
-        string.IsNullOrWhiteSpace(type) ? selected.Where(item => item.HasSafeAutomaticConversion).ToList() : selected;
 
     private async Task PreviewConversionAsync(List<AnalysisItem> selected, string? manualConversionType, string dolbyQuality)
     {
@@ -93,10 +72,8 @@ public partial class MainWindow
         {
             SetAnalysisBusy(true); ActivityText.Text = "Preparing the FFmpeg plan preview…";
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
-            var startInfo = MediaBridge.CreateRequest(script, "-BridgePreviewConvert", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
-            if (!string.IsNullOrWhiteSpace(manualConversionType)) { startInfo.ArgumentList.Add("-BridgeConversionType"); startInfo.ArgumentList.Add(manualConversionType); }
-            if (manualConversionType is "DOVI_HDR10" or "DOVI_SDR" or "RECOMMENDED") { startInfo.ArgumentList.Add("-BridgeDolbyQuality"); startInfo.ArgumentList.Add(dolbyQuality); }
-            startInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var path in selected.Select(item => item.FilePath)) startInfo.ArgumentList.Add(path);
+            var startInfo = ConversionWorkspace.PrepareConversion(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true,
+                selected, manualConversionType, dolbyQuality, preview: true);
             var preview = await MediaBridge.RunAsync<ConversionPreviewResponse>(startInfo);
             SetAnalysisBusy(false);
             new ConversionPreviewWindow(preview.Plans ?? []) { Owner = this }.ShowDialog();

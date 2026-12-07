@@ -37,6 +37,7 @@ public partial class MainWindow
             if (!string.IsNullOrWhiteSpace(dialog.Update.OmdbApiKey)) { saveInfo.ArgumentList.Add("-BridgeSetOmdbApiKey"); saveInfo.ArgumentList.Add("-BridgeOmdbApiKey"); saveInfo.ArgumentList.Add(dialog.Update.OmdbApiKey); }
             var saved = await MediaBridge.RunAsync<SettingsBridgeResponse>(saveInfo);
             ActivityText.Text = "Settings saved for this Windows user.";
+            _ = RefreshToolsAsync(saved);
         }
         catch (Exception ex) { ActivityText.Text = $"Settings could not be saved: {ex.Message}"; }
         finally { SetAnalysisBusy(false); }

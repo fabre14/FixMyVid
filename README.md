@@ -1,4 +1,4 @@
-# Fix My Vid
+# <img src="docs/images/fixmyvid-mark.png" width="36" height="36" alt=""> Fix My Vid
 
 **Make your videos playable again.** Fix My Vid is a Windows desktop app for checking media compatibility, fixing playback problems and restoring older videos. It processes files on your PC and saves new copies beside the originals.
 
@@ -34,6 +34,6 @@ Select a folder, choose a video and pick an action. Check the suggested output b
 
 Lanczos and native picture cleanup can preserve verified HDR10 in HEVC Main 10. The app probes hardware encoding and can retry in software. Vulkan AI workers process 8-bit SDR. The native RIFE, SPAN, Real-CUGAN and Real-ESRGAN workers stream frames in memory, with CLI fallback. Model and GPU choice affect processing time, so compare a short sample before committing to a full film. [Supported methods and hardware](docs/RESTORATION.md)
 
-[MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Security reporting](docs/SECURITY.md)
+[MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Security reporting](docs/SECURITY.md) · [Visual identity](docs/BRAND.md)
 
 Compatibility depends on the device and player. For a useful bug report, include the player or TV model, the media format and the action you tried. A short test clip or FFprobe summary is enough to start. [Issue templates](https://github.com/fabre14/FixMyVid/issues/new/choose)

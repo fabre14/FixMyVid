@@ -93,4 +93,3 @@ public partial class BatchProfileWindow : Window
 }
 
 public sealed record SavedBatchProfile(string Name, bool Spanish, bool English, bool OtherAudio, bool BestAudio, bool RemoveSubtitles = true, bool KeepAllSubtitles = false, bool SubtitleSpanish = false, bool SubtitleEnglish = false, bool OtherSubtitles = false, bool ConvertAudio = false);
-public sealed record BatchProfileSelection(bool Spanish, bool English, bool OtherAudio, bool BestAudio, bool RemoveSubtitles, bool KeepAllSubtitles, bool SubtitleSpanish, bool SubtitleEnglish, bool OtherSubtitles, bool ConvertAudio);

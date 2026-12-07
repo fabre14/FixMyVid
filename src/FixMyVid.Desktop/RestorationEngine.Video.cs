@@ -133,6 +133,19 @@ internal sealed partial class RestorationEngine
         return software;
     }
 
+    internal async Task<string> ProbeStudioEncoderAsync(CancellationToken token)
+    {
+        var encoder = await SelectEncoderAsync(new("", RestorationMode.Lanczos, 720, 0, null,
+            Encoder: RestorationEncoder.Automatic), 640, 360, "24", new Progress<RestorationProgress>(), token).ConfigureAwait(false);
+        return encoder[1] switch
+        {
+            "h264_nvenc" => "NVENC",
+            "h264_qsv" => "Quick Sync",
+            "h264_amf" => "AMF",
+            _ => "Software"
+        };
+    }
+
     private sealed class HardwareEncodingException(string message, Exception inner) : InvalidOperationException(message, inner);
 
     private static bool IsHardwareEncoder(string name) =>

@@ -9,11 +9,11 @@ Fix My Vid started its public beta with [v0.3.0-beta.4](https://github.com/fabre
 - Investigate the R128 timeline and stream-copy assertion that failed on FFmpeg 9.1 before updating the CI baseline.
 - Move remaining planning and validation logic from `MainWindow`, `RestorationWindow` and `ConversionOptionsWindow` into testable services or view models. Verify existing entry points with regression tests.
 
-## Phase 2 · Dark Studio interface (v0.5.0)
+## Phase 2 · Dark Studio interface (v0.5.0) · Complete
 
-- Unify contrast, spacing, vector icons and tabular numerals for time, resolution and performance metrics.
-- Organize inspection, conversion, restoration, queue and logs into focused views. Show job status and progress by stage where the engine reports it.
-- Add an interactive before-and-after slider and 1:1 zoom for synchronized preview frames.
+- Shared dark tokens, controls and monochrome icons unify contrast, spacing and tabular metrics. Restoration and conversion options use testable models outside the windows.
+- The desktop workspace provides Files, Conversion, Restoration, Queue and Logs, a contextual inspector, tool status and a compact execution bar. Queue and Logs show activity from the current session.
+- The built-in comparison plays two synchronized panes with a movable before-and-after divider, timeline seeking and 1:1 comparison-pixel zoom. The side-by-side file can also open in the system player.
 
 ## Phase 3 · Persistent workflow and automation (v0.7.0)
 

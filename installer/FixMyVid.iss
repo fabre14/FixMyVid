@@ -1,8 +1,9 @@
-#define MyAppName "Fix My Vid"
-#define MyAppVersion "0.3.0-beta.4"
-#define MyAppPublisher "Isaac Fabre"
+﻿#define MyAppName "Fix My Vid"
+#define MyAppVersion "0.3.0-beta.5"
+#define MyAppPublisher "Isaac Fàbregas"
 #define MyAppURL "https://github.com/fabre14/FixMyVid"
 #define MyAppExeName "FixMyVid.exe"
+#define MyAppUserModelId "Fabre14.FixMyVid.Desktop"
 
 #ifdef FrameworkDependent
   #define MyOutputSuffix "-desktop-framework-dependent"
@@ -26,11 +27,13 @@ OutputBaseFilename=FixMyVid-Setup-{#MyAppVersion}{#MyOutputSuffix}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\src\FixMyVid.Desktop\FixMyVid.ico
+WizardSmallImageFile=assets\FixMyVid-wizard.png
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=0.3.0.2
+VersionInfoVersion=0.3.0.4
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Fix My Vid desktop media toolkit
 VersionInfoProductName={#MyAppName}
@@ -57,8 +60,8 @@ Type: filesandordirs; Name: "{app}\Local"
 Type: filesandordirs; Name: "{app}\Desktop"
 
 [Icons]
-Name: "{group}\Fix My Vid"; Filename: "{app}\{#MyAppExeName}"; Components: desktop; Comment: "Local desktop media toolkit"
-Name: "{autodesktop}\Fix My Vid"; Filename: "{app}\{#MyAppExeName}"; Components: desktop; Tasks: desktopicon
+Name: "{group}\Fix My Vid"; Filename: "{app}\{#MyAppExeName}"; AppUserModelID: "{#MyAppUserModelId}"; Components: desktop; Comment: "Local desktop media toolkit"
+Name: "{autodesktop}\Fix My Vid"; Filename: "{app}\{#MyAppExeName}"; AppUserModelID: "{#MyAppUserModelId}"; Components: desktop; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked

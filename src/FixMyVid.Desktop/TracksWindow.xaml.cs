@@ -17,21 +17,16 @@ public partial class TracksWindow : Window
 
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
-        var video = VideoList.Items.Cast<TrackOption>().Where(track => track.IsSelected).Select(track => track.Position).ToList();
-        if (video.Count == 0) { MessageBox.Show("Conserva al menos una pista de vídeo.", "Pistas", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        Selection = new TrackSelection(video, AudioList.Items.Cast<TrackOption>().Where(track => track.IsSelected).Select(track => track.Position).ToList(), SubtitleList.Items.Cast<TrackOption>().Where(track => track.IsSelected).Select(track => track.Position).ToList(), ConvertAudioCheck.IsChecked == true, ConvertVideoCheck.IsChecked == true);
+        Selection = TrackSelection.FromOptions(VideoList.Items.Cast<TrackOption>(), AudioList.Items.Cast<TrackOption>(),
+            SubtitleList.Items.Cast<TrackOption>(), ConvertAudioCheck.IsChecked == true, ConvertVideoCheck.IsChecked == true);
+        if (Selection is null)
+        {
+            MessageBox.Show("Conserva al menos una pista de vídeo.", "Pistas", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         DialogResult = true;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
     private void Languages_Click(object sender, RoutedEventArgs e) { ChooseByLanguage = true; DialogResult = false; }
 }
-
-public sealed class TrackOption
-{
-    public TrackOption(int position, string label) { Position = position; Label = label; }
-    public int Position { get; }
-    public string Label { get; }
-    public bool IsSelected { get; set; } = true;
-}
-public sealed record TrackSelection(IReadOnlyList<int> VideoPositions, IReadOnlyList<int> AudioPositions, IReadOnlyList<int> SubtitlePositions, bool ConvertAudio, bool ConvertVideo);

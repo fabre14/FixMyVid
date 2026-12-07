@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FixMyVid</AssemblyName>
-    <Version>0.3.0-beta.4</Version>
-    <AssemblyVersion>0.3.0.3</AssemblyVersion>
-    <FileVersion>0.3.0.3</FileVersion>
+    <Version>0.3.0-beta.5</Version>
+    <AssemblyVersion>0.3.0.4</AssemblyVersion>
+    <FileVersion>0.3.0.4</FileVersion>
     <ApplicationIcon>src\FixMyVid.Desktop\FixMyVid.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
@@ -17,6 +17,7 @@
     <Compile Include="src\FixMyVid.Desktop\**\*.cs" />
     <ApplicationDefinition Include="src\FixMyVid.Desktop\App.xaml" />
     <Page Include="src\FixMyVid.Desktop\**\*.xaml" Exclude="src\FixMyVid.Desktop\App.xaml" />
+    <Resource Include="$(ApplicationIcon)" />
     <None Include="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="tools/restoration/dnn-win-x64/**/*"

@@ -14,7 +14,7 @@ public partial class MainWindow
     private async void Convert_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        var selected = GetConversionTargets(GetActionSelection(), "RECOMMENDED");
+        var selected = ConversionWorkspace.GetTargets(GetActionSelection(), "RECOMMENDED");
         if (selected.Count > 0) await ConvertSelectedAsync(selected, "RECOMMENDED");
     }
 
@@ -27,10 +27,8 @@ public partial class MainWindow
             SetAnalysisBusy(true);
             ActivityText.Text = $"Preparing conversion for {selected.Count} video(s)…";
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
-            var request = MediaBridge.CreateRequest(script, "-BridgeConvert", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
-            if (!string.IsNullOrWhiteSpace(manualConversionType)) { request.ArgumentList.Add("-BridgeConversionType"); request.ArgumentList.Add(manualConversionType); }
-            if (manualConversionType is "DOVI_HDR10" or "DOVI_SDR" or "RECOMMENDED") { request.ArgumentList.Add("-BridgeDolbyQuality"); request.ArgumentList.Add(dolbyQuality); }
-            request.ArgumentList.Add("-BridgeFilePath"); foreach (var item in selected) request.ArgumentList.Add(item.FilePath);
+            var request = ConversionWorkspace.PrepareConversion(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true,
+                selected, manualConversionType, dolbyQuality);
             var result = await RunBridgeWithTaskProgressAsync<ConversionResponse>(request);
             ActivityText.Text = $"Conversion completed: {result.Converted} _fixed file(s) created. Originals are unchanged.";
             OpenOutputFolderButton.Visibility = Visibility.Visible;
@@ -95,8 +93,6 @@ public partial class MainWindow
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed files before applying a batch media profile."; return; }
         var dialog = new BatchProfileWindow { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Selection is null) return;
-        var languages = new List<string>(); if (dialog.Selection.Spanish) languages.Add("spa"); if (dialog.Selection.English) languages.Add("eng");
-        var subtitleLanguages = new List<string>(); if (dialog.Selection.SubtitleSpanish) subtitleLanguages.Add("spa"); if (dialog.Selection.SubtitleEnglish) subtitleLanguages.Add("eng");
         var subtitleSummary = dialog.Selection.RemoveSubtitles ? "remove all subtitles" : dialog.Selection.KeepAllSubtitles ? "keep all subtitles" : $"keep only selected subtitle languages{(dialog.Selection.OtherSubtitles ? " plus other languages" : "")}";
         var summary = $"The profile will inspect each file independently, keep {(dialog.Selection.BestAudio ? "the best" : "all")} matching audio track(s), {subtitleSummary}{(dialog.Selection.ConvertAudio ? ", and convert retained audio to AC3 640k 5.1" : "")}. Originals remain unchanged.";
         if (MessageBox.Show(summary + "\n\nContinue?", "Confirm batch media profile", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -106,16 +102,8 @@ public partial class MainWindow
         {
             SetAnalysisBusy(true); ActivityText.Text = $"Applying language-aware profile to {selected.Count} file(s)…";
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
-            var startInfo = MediaBridge.CreateRequest(script, "-BridgeApplyLanguageProfile", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
-            if (languages.Count > 0) { startInfo.ArgumentList.Add("-BridgeAudioLanguage"); foreach (var language in languages) startInfo.ArgumentList.Add(language); }
-            if (dialog.Selection.OtherAudio) startInfo.ArgumentList.Add("-BridgeKeepOtherAudio");
-            if (dialog.Selection.BestAudio) startInfo.ArgumentList.Add("-BridgeKeepBestAudio");
-            if (dialog.Selection.RemoveSubtitles) startInfo.ArgumentList.Add("-BridgeRemoveAllSubtitles");
-            if (dialog.Selection.KeepAllSubtitles) startInfo.ArgumentList.Add("-BridgeKeepAllSubtitles");
-            if (subtitleLanguages.Count > 0) { startInfo.ArgumentList.Add("-BridgeProfileSubtitleLanguage"); foreach (var language in subtitleLanguages) startInfo.ArgumentList.Add(language); }
-            if (dialog.Selection.OtherSubtitles) startInfo.ArgumentList.Add("-BridgeKeepOtherSubtitles");
-            if (dialog.Selection.ConvertAudio) startInfo.ArgumentList.Add("-BridgeConvertAudio");
-            startInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var filePath in selected.Select(item => item.FilePath)) startInfo.ArgumentList.Add(filePath);
+            var startInfo = ConversionWorkspace.PrepareLanguageProfile(script, _selectedFolder, profileId,
+                IncludeSubfoldersCheck.IsChecked == true, selected, dialog.Selection);
             var result = await RunBridgeWithTaskProgressAsync<ConversionResponse>(startInfo);
             ActivityText.Text = $"Batch audio profile completed: {result.Converted} _fixed file(s) created.";
             OpenOutputFolderButton.Visibility = Visibility.Visible;

@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _conversionProgressTimer.Tick += ConversionProgressTimer_Tick;
         LoadProfiles();
+        InitializeWorkspace();
         UpdateConversionAvailability();
         Closing += (_, e) =>
         {
@@ -187,7 +188,11 @@ public partial class MainWindow : Window
         UpdateConversionAvailability();
     }
 
-    private void FocusSearch_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e) => SearchText.Focus();
+    private void FocusSearch_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
+    {
+        if (_workspaceArea is WorkspaceArea.Queue or WorkspaceArea.Logs) WorkspaceNavigation.SelectedIndex = 0;
+        SearchText.Focus();
+    }
 
     private void OpenMenu_Click(object sender, RoutedEventArgs e)
     {
@@ -209,12 +214,8 @@ public partial class MainWindow : Window
         UpdateConversionAvailability();
     }
 
-    private List<AnalysisItem> GetActionSelection()
-    {
-        var checkedItems = _allResults.Where(item => item.SelectedForAction && item.Status != "ERROR").ToList();
-        if (checkedItems.Count > 0) return checkedItems;
-        return FilesGrid?.SelectedItem is AnalysisItem { Status: not "ERROR" } focused ? [focused] : [];
-    }
+    private List<AnalysisItem> GetActionSelection() =>
+        ConversionWorkspace.SelectFiles(_allResults, FilesGrid?.SelectedItem as AnalysisItem);
 
     private void ClearSelection_Click(object sender, RoutedEventArgs e)
     {
@@ -326,12 +327,6 @@ public partial class MainWindow : Window
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();
     }
-
-    private void CopyActivity_Click(object sender, RoutedEventArgs e)
-    {
-        try { Clipboard.SetText(ActivityText.Text); } catch (System.Runtime.InteropServices.COMException) { }
-    }
-
 
     private void ExportReport_Click(object sender, RoutedEventArgs e)
     {

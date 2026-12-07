@@ -73,9 +73,14 @@ internal static partial class Program
     {
         var app = new FixMyVid.Next.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
+        WorkspaceStateWorkflow();
+        StudioThemeWorkflow();
+        ComparisonLayoutWorkflow();
         var restoration = RestorationGuideWorkflow();
-        foreach (var window in new Window[] { new MainWindow(), restoration, new BatchProfileWindow(), new ConversionOptionsWindow(true), new TracksWindow(new[] { new TrackOption(0, "H.264 · 1080p") }, new[] { new TrackOption(0, "Spanish / AC3 / 5.1") }, new[] { new TrackOption(0, "Spanish / SRT") }), new SubtitlesWindow(), new AboutWindow(), new ManualRenameWindow("Test series"), new ConversionPreviewWindow(Array.Empty<ConversionPlanItem>()), new OpenSubtitlesResultsWindow(Array.Empty<OpenSubtitleResult>()), new RenamePreviewWindow(Array.Empty<RenamePreviewEntry>()), new TvmazeShowPickerWindow(Array.Empty<TvmazeShow>()), new SettingsWindow(new SettingsInfo("ffmpeg", "ffprobe", "", "", false, false, false, false, false, true)), new SubtitleExtractWindow(new[] { new TrackOption(0, "Spanish / SRT") }) })
+        foreach (var window in new Window[] { new MainWindow(), restoration, new ComparisonWindow(Path.Combine(work, "comparison.mp4")), new BatchProfileWindow(), new ConversionOptionsWindow(true), new TracksWindow(new[] { new TrackOption(0, "H.264 · 1080p") }, new[] { new TrackOption(0, "Spanish / AC3 / 5.1") }, new[] { new TrackOption(0, "Spanish / SRT") }), new SubtitlesWindow(), new AboutWindow(), new ManualRenameWindow("Test series"), new ConversionPreviewWindow(Array.Empty<ConversionPlanItem>()), new OpenSubtitlesResultsWindow(Array.Empty<OpenSubtitleResult>()), new RenamePreviewWindow(Array.Empty<RenamePreviewEntry>()), new TvmazeShowPickerWindow(Array.Empty<TvmazeShow>()), new SettingsWindow(new SettingsInfo("ffmpeg", "ffprobe", "", "", false, false, false, false, false, true)), new SubtitleExtractWindow(new[] { new TrackOption(0, "Spanish / SRT") }) })
         {
+            if (window is MainWindow or RestorationWindow or ComparisonWindow or ConversionOptionsWindow)
+                Check(window.Icon is not null, $"{window.GetType().Name} uses the bundled Windows icon");
             if (window is ConversionOptionsWindow options)
             {
                 var combo = (System.Windows.Controls.ComboBox)options.FindName("ActionCombo");
@@ -104,7 +109,7 @@ internal static partial class Program
                 list.Add(hdr); Invoke("ApplyFilter"); grid.SelectedItem = hdr;
                 Check(!fix.IsEnabled, "Compatible HDR10 waits for an explicit action in Advanced conversion");
                 Invoke("SetAnalysisBusy", true); Check(!fix.IsEnabled, "HDR fix remains locked during active work"); Invoke("SetAnalysisBusy", false);
-                var targets = (System.Collections.IList)typeof(MainWindow).GetMethod("GetConversionTargets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, new object[] { field.GetValue(main)!, "HDR10_SDR_HEVC" })!;
+                var targets = ConversionWorkspace.GetTargets(list.Cast<AnalysisItem>().ToList(), "HDR10_SDR_HEVC");
                 Check(targets.Count == 1 && ReferenceEquals(targets[0], hdr), "Mixed selection targets only the HDR files stated in the dialog");
                 var dv = JsonSerializer.Deserialize("""{"RelativePath":"Yellowjackets S03E04.mkv","DolbyVision":true,"VideoCodec":"hevc","Resolution":"3840x2160","Container":"mkv","AudioCodecs":"eac3","SubtitleCodecs":"subrip","Status":"REVISAR","SelectedConversionType":"AUDIO","Reasons":["Dolby Vision detected. Convert to HDR10 if playback fails or colors look purple."]}""", itemType)!;
                 list.Add(dv);
@@ -115,8 +120,9 @@ internal static partial class Program
                 Check((string)fix.Content == "Recommended fix · 2 videos", "Mixed batches show how many videos have a recommended fix");
                 Invoke("ClearSelection_Click", main, new RoutedEventArgs());
                 grid.SelectedItem = dv;
-                var dvTargets = (System.Collections.IList)typeof(MainWindow).GetMethod("GetConversionTargets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, new object[] { list, "DOVI_HDR10" })!;
+                var dvTargets = ConversionWorkspace.GetTargets(list.Cast<AnalysisItem>().ToList(), "DOVI_HDR10");
                 Check(dvTargets.Count == 1 && ReferenceEquals(dvTargets[0], dv), "Dolby Vision conversion targets only Dolby Vision files in a mixed selection");
+                StudioNavigationWorkflow(main);
             }
             var content = (FrameworkElement)window.Content;
             if (content is System.Windows.Controls.Panel panel) panel.Background = window.Background;

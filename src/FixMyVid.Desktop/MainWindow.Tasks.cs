@@ -14,6 +14,8 @@ public partial class MainWindow
     private void SetAnalysisBusy(bool busy)
     {
         _busy = busy;
+        QueueStateText.Text = busy ? "Running" : "No active job";
+        if (!busy) WorkspaceEtaText.Text = "ETA · —";
         ChooseFolderButton.IsEnabled = !busy;
         SettingsButton.IsEnabled = !busy;
         BrandCombo.IsEnabled = !busy;
@@ -63,8 +65,8 @@ public partial class MainWindow
         var remaining = completedUnits > 0
             ? TimeSpan.FromSeconds((DateTimeOffset.Now - _conversionStartedAt).TotalSeconds / completedUnits * (progress.Total - completedUnits))
             : TimeSpan.Zero;
-        var etaText = completedUnits > 0 ? $" · ETA {FormatEta(remaining)}" : "";
-        ActivityText.Text = $"Working on {progress.Index} of {progress.Total}: {Path.GetFileName(progress.Path)} ({filePercent}%){etaText}";
+        WorkspaceEtaText.Text = completedUnits > 0 ? $"ETA · {FormatEta(remaining)}" : "ETA · —";
+        ActivityText.Text = $"Working on {progress.Index} of {progress.Total}: {Path.GetFileName(progress.Path)} ({filePercent}%)";
     }
 
     private static string FormatEta(TimeSpan eta) => eta.TotalHours >= 1 ? $"{(int)eta.TotalHours}h {eta.Minutes}m" : eta.TotalMinutes >= 1 ? $"{(int)eta.TotalMinutes}m {eta.Seconds}s" : $"{Math.Max(0, (int)eta.TotalSeconds)}s";
@@ -78,13 +80,7 @@ public partial class MainWindow
 
     private async Task<ConversionResponse> RunTrackApplyAsync(string script, string folder, string profileId, bool includeSubfolders, IEnumerable<string> filePaths, TrackSelection selection)
     {
-        var startInfo = MediaBridge.CreateRequest(script, "-BridgeApplyTracks", folder, profileId, includeSubfolders);
-        MediaBridge.AddPositions(startInfo, "-BridgeVideoPosition", selection.VideoPositions);
-        MediaBridge.AddPositions(startInfo, "-BridgeAudioPosition", selection.AudioPositions);
-        MediaBridge.AddPositions(startInfo, "-BridgeSubtitlePosition", selection.SubtitlePositions);
-        if (selection.ConvertAudio) startInfo.ArgumentList.Add("-BridgeConvertAudio");
-        if (selection.ConvertVideo) startInfo.ArgumentList.Add("-BridgeConvertVideo");
-        startInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var filePath in filePaths) startInfo.ArgumentList.Add(filePath);
+        var startInfo = ConversionWorkspace.PrepareTrackSelection(script, folder, profileId, includeSubfolders, filePaths, selection);
         return await RunBridgeWithTaskProgressAsync<ConversionResponse>(startInfo);
     }
 

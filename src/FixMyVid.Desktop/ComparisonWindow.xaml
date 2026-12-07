@@ -1,0 +1,59 @@
+<Window x:Class="FixMyVid.Next.ComparisonWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Before / after" Icon="FixMyVid.ico" Width="980" Height="680" MinWidth="580" MinHeight="410" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}"
+        FontFamily="{StaticResource UiFont}" Typography.NumeralAlignment="Tabular" UseLayoutRounding="True">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox x:Name="ActualSizeCheck" Content="1:1" Click="Zoom_Changed" ToolTip="One comparison pixel per screen pixel" VerticalAlignment="Center" />
+                <Button Content="Open in player" Style="{StaticResource SecondaryButton}" Click="OpenExternal_Click" Margin="12,0,0,0" />
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Before / after" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" />
+                <TextBlock x:Name="ComparisonStatus" Text="Opening comparison…" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Divider}" BorderThickness="1">
+            <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" SizeChanged="Viewport_SizeChanged">
+                <Grid x:Name="PreviewFrame" Width="0" Height="0" ClipToBounds="True" Cursor="SizeWE"
+                      MouseLeftButtonDown="Preview_DragStart" MouseMove="Preview_Drag" MouseLeftButtonUp="Preview_DragEnd">
+                    <Rectangle x:Name="BeforeFrame" />
+                    <Rectangle x:Name="AfterFrame" />
+                    <Border x:Name="SplitLine" Width="1" HorizontalAlignment="Left" Background="{StaticResource TextPrimary}"
+                            IsHitTestVisible="False" />
+                </Grid>
+            </ScrollViewer>
+        </Border>
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Before" Style="{StaticResource CompactLabel}" Margin="0,0,10,0" />
+            <Slider x:Name="SplitSlider" Style="{StaticResource StudioTimeline}" Grid.Column="1" Minimum="0" Maximum="1" Value=".5" SmallChange=".02" LargeChange=".1"
+                    ValueChanged="Split_Changed" VerticalAlignment="Center" IsMoveToPointEnabled="True"
+                    AutomationProperties.Name="Before and after divider" />
+            <TextBlock Grid.Column="2" Text="After" Style="{StaticResource CompactLabel}" Margin="10,0,0,0" />
+        </Grid>
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PlayButton" Content="Play" Style="{StaticResource PrimaryButton}" Click="Play_Click" IsEnabled="False" />
+            <Slider x:Name="SeekSlider" Style="{StaticResource StudioTimeline}" Grid.Column="1" ValueChanged="Seek_Changed" IsEnabled="False" SmallChange=".04" LargeChange="1"
+                    VerticalAlignment="Center" Margin="12,0" IsMoveToPointEnabled="True" AutomationProperties.Name="Comparison time" />
+            <TextBlock x:Name="TimeText" Grid.Column="2" Text="00:00.0 / 00:00.0" Style="{StaticResource NumericText}" VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
+</Window>

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0-beta.5 — Studio workspace
+
+- Added a dark workspace with file inspection, conversion, restoration, and session queue and logs.
+- Added an in-app synchronized comparison with a draggable divider and 1:1 zoom.
+- Added a seven-size Windows icon and consistent desktop and installer branding.
+- Stabilized simulated NVENC fallback and added Windows smoke CI.
+- Updated the MIT copyright notice and installer publisher to Isaac Fàbregas.
+
 ## v0.3.0-beta.4 — Desktop beta candidate
 
 - Added source-fragment GPU encoder probes and a software retry if encoding fails after the hardware probe.
