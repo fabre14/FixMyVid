@@ -2,9 +2,9 @@
 
 ## Alpha installer
 
-- [ ] Build the Release outputs with `Compilar_FixMyVid.ps1`.
-- [ ] Build the recommended Local framework-dependent installer through `Crear_Instalador.ps1 -FrameworkDependent -LocalOnly`.
-- [ ] Build the optional Complete framework-dependent installer through `Crear_Instalador.ps1 -FrameworkDependent`.
+- [ ] Build the Release outputs with `scripts/Compilar_FixMyVid.ps1`.
+- [ ] Build the recommended Local framework-dependent installer through `scripts/Crear_Instalador.ps1 -FrameworkDependent -LocalOnly`.
+- [ ] Build the optional Complete framework-dependent installer through `scripts/Crear_Instalador.ps1 -FrameworkDependent`.
 - [ ] Test **Fix My Vid Local only**: launcher starts, dashboard opens at `/app/`, pairing works, and a granted folder can be analysed.
 - [ ] Test **Complete**: optional Desktop shortcut starts and can analyse a folder.
 - [ ] Test uninstall removes shortcuts and installed files without touching media libraries or user-created `_fixed` outputs.
@@ -21,13 +21,13 @@
 - [ ] Build the Local installer:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release -LocalOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts/Crear_Instalador.ps1 -Configuration Release -LocalOnly
 ```
 
 - [ ] Build the Complete installer:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Crear_Instalador.ps1 -Configuration Release
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts/Crear_Instalador.ps1 -Configuration Release
 ```
 
 - [ ] Run the clean-install test for Local and Complete. Record the Windows version, SmartScreen result and FFmpeg source.

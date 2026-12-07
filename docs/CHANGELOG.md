@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+- Streamlined the desktop workflow around Recommended fix, Advanced conversion, Choose tracks and Subtitle tools.
+- Added real Dolby Vision conversion to HDR10 or SDR and strengthened conversion progress reporting.
+- Added guided video and audio restoration, AI scaling, combined RIFE interpolation and 20-second comparisons.
+- Added field-order detection and overrides, inverse telecine and HDR10 preservation for Lanczos and native cleanup.
+- Added HDR metadata, frame cadence and fallback regression checks, plus a repeatable SPAN and Real-CUGAN benchmark.
+- Moved build and packaging commands into `scripts/` and documented the current desktop workflow.
+
+## v0.3.0-beta.4 — HDR correction from Fix compatibility
+
+- Enabled the primary fix action for HDR10 even when analysis returns OK / NONE. The button now opens the same explicit color-correction choices as Choose conversion.
+- Added SDR HEVC Main10 / CRF 18 at original resolution and frame rate. Kept H.264 4K and 1080p alternatives. Ordinary SDR-only encodes are hidden for HDR selections.
+- HDR actions explicitly show how many HDR10 files they target in mixed selections; other files are unchanged. Container and track operations can preserve original HDR video.
+- Checked local FFmpeg capabilities: zscale, tonemap, libx264 and libx265 are already available; no additional encoder installation is necessary on this machine.
+- Regression tests cover the actual primary button dialog, compatible HDR detection, mixed selection routing and real 4K Main10 output, including SDR tags and removal of HDR side metadata.
+
+## v0.3.0-beta.3 — Explicit HDR10 to SDR conversion
+
+- Added HDR10 to SDR H.264 actions retaining source resolution (including 4K) or fitting within 1080p, with clear desktop guidance and previews.
+- Uses PQ linearization, Mobius tone mapping, BT.709 conversion and 8-bit dithering; removes HDR frame metadata after tone mapping. Converts audio to AC3 without upmixing mono/stereo and copies subtitles, attachments and chapters.
+- Validates input color metadata and FFmpeg capabilities before execution, and always validates the resulting SDR format before publishing the copy. Plain HDR encodes, Dolby Vision and unidentified color metadata remain guarded.
+- Verified real synthetic HEVC HDR10 4K conversions, both output sizes, stream retention, metadata removal, neutral-patch luminance, mixed-batch preflight and original preservation. The regression suite now passes 64 checks.
+- See [usage, processing details and limits](HDR10_SDR.md).
+
+## v0.3.0-beta.2 — Desktop cleanup
+
+- Split window orchestration by workflow and extracted engine response models.
+- Unified request construction and task progress/cancellation; removed duplicate error handling and unreachable migration UI.
+- Restricted desktop compilation to explicit source paths and stopped including the old Forms executable.
+- Formatted XAML, simplified section labels and labelled search. Rewrote the README around the current desktop product.
+- See [cleanup scope and boundaries](CLEANUP.md).
+
+## v0.3.0-beta.1 — Desktop reliability and workbench redesign
+
+- Replaced fragile PowerShell command-line arrays and booleans with typed JSON stdin transport; preserved Unicode and kept credentials out of process arguments.
+- Fixed batch-profile initialization crash and incorrect built-in subtitle defaults.
+- Added concrete conversion review before execution, manual actions on compatible media, consistent HDR safeguards, task locking and invalidation of stale analysis.
+- Selected-file operations no longer rescan the whole library. Subtitle outputs are temporary, validated and promoted only on success; cancellation remains responsive while waiting for FFmpeg progress.
+- Added graphite/amber styling, filename search, visible/season selection, scrolling inspector and copyable task status.
+- Added an executable smoke suite covering 13 WPF windows and real synthetic-media workflows. See [beta notes](BETA_0.3.md) for scope and remaining limitations.
+- Desktop build no longer depends on rebuilding the optional historical browser companions.
+
 ## v0.2.3-alpha — Explicit desktop control templates
 
 - Replaced the native WPF ComboBox template entirely, including its internal toggle surface and popup item template. The controls no longer inherit Windows' white selection surface regardless of system theme.

@@ -5,6 +5,7 @@ namespace FixMyVid.Next;
 public partial class TracksWindow : Window
 {
     public TrackSelection? Selection { get; private set; }
+    public bool ChooseByLanguage { get; private set; }
 
     public TracksWindow(IEnumerable<TrackOption> video, IEnumerable<TrackOption> audio, IEnumerable<TrackOption> subtitles)
     {
@@ -23,6 +24,7 @@ public partial class TracksWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Languages_Click(object sender, RoutedEventArgs e) { ChooseByLanguage = true; DialogResult = false; }
 }
 
 public sealed class TrackOption

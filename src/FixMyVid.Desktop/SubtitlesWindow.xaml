@@ -1,23 +1,29 @@
-<Window x:Class="FixMyVid.Next.SubtitlesWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Subtitle tools" Width="650" Height="505" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
+<Window x:Class="FixMyVid.Next.SubtitlesWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Subtitle tools" Width="650" Height="560" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
     <Grid Margin="24">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <StackPanel>
             <TextBlock Text="Subtitle tools" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
             <TextBlock Text="Choose an action for the selected files. Original videos are never overwritten." Margin="0,6,0,18" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
         </StackPanel>
         <StackPanel Grid.Row="1">
-            <Button Content="Embed SRT to single file" Click="EmbedSingle_Click" HorizontalContentAlignment="Left" Padding="14,10" Margin="0,0,0,10" />
-            <TextBlock Text="Add one local SRT to one selected video." Foreground="{StaticResource TextMuted}" FontSize="11" Margin="14,-6,0,12" />
-            <Button Content="Embed batch SRT to episodes" Click="EmbedBatch_Click" HorizontalContentAlignment="Left" Padding="14,10" Margin="0,0,0,10" />
-            <TextBlock Text="Find one SRT per episode by name or SxxExx; shows a preview and skips uncertain matches." Foreground="{StaticResource TextMuted}" FontSize="11" Margin="14,-6,0,12" />
+            <Button Content="Embed SRT to single file" Click="EmbedSingle_Click" HorizontalContentAlignment="Left" Padding="14,10" />
+            <TextBlock Text="Add one local SRT to one selected video." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="12,6,0,14" />
+            <Button Content="Embed batch SRT to episodes" Click="EmbedBatch_Click" HorizontalContentAlignment="Left" Padding="14,10" />
+            <TextBlock Text="Match SRT files by name or episode number, with a preview of the matches." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="12,6,0,14" />
             <Button Content="Extract subtitle tracks (batch)" Click="Extract_Click" HorizontalContentAlignment="Left" Padding="14,10" />
-            <TextBlock Text="Exports selected tracks next to the video and can convert text formats to SRT." Foreground="{StaticResource TextMuted}" FontSize="11" Margin="14,-6,0,12" />
+            <TextBlock Text="Export tracks next to the video, with optional conversion to SRT for text tracks." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="12,6,0,14" />
             <Button Content="Search OpenSubtitles (API key)" Click="SearchOpenSubtitles_Click" HorizontalContentAlignment="Left" Padding="14,10" />
-            <StackPanel Orientation="Horizontal" Margin="14,-4,0,0"><TextBlock Text="Search one selected video with your personal API key. Language:" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center" /><ComboBox x:Name="SearchLanguageCombo" Width="130" Margin="10,0,0,0" SelectedIndex="0"><ComboBoxItem Content="English (en)" Tag="en" /><ComboBoxItem Content="Spanish (es)" Tag="es" /></ComboBox></StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="12,8,0,0">
+                <TextBlock Text="Search one selected video with your personal API key. Language:" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center" />
+                <ComboBox x:Name="SearchLanguageCombo" Width="130" Margin="10,0,0,0" SelectedIndex="0">
+                    <ComboBoxItem Content="English (en)" Tag="en" />
+                    <ComboBoxItem Content="Spanish (es)" Tag="es" />
+                </ComboBox>
+            </StackPanel>
         </StackPanel>
         <Button Grid.Row="2" Content="Cancel" HorizontalAlignment="Right" Margin="0,18,0,0" Click="Cancel_Click" />
     </Grid>

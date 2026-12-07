@@ -36,7 +36,11 @@ This document tracks the project toward a public GitHub release. It distinguishe
 
 - Allow a configurable naming template, including title-only and episode-number-only variants.
 - Add a no-key Wikimedia/Wikidata lookup only as a search-assistance fallback; do not use it for automatic episode titles until its season/episode data is reliable enough.
-- Add editable per-episode names in the rename preview for manual corrections beyond the built-in offline templates.
+- Reassess episode renaming before bringing it back to the desktop interface. Test real libraries and review whether manual edits to previewed names are useful.
+- Evaluate RealBasicVSR for temporal restoration with real footage. Check seams across processing blocks, GPU memory, throughput, and Windows packaging before adding it. RIFE handles interpolation in the current app.
+- Compare APISR with Real-CUGAN on compressed animation and confirm the intended distribution terms for the APISR checkpoints. Assess SwinIR/HAT only if sample comparisons show a benefit for the added runtime.
+- Evaluate Anime4K for live player previews. Keep DeepFilterNet for dialogue cleanup and treat vocal separation or speech bandwidth restoration as separate audio tasks.
+- Evaluate a separate FFmpeg build for DNN only after selecting a compatible model. Confirm the dnn_processing filter and the desired backend, then validate tensor layout, pixel format, execution provider and throughput. Start with ONNX Runtime or OpenVINO and a lightweight 2× model. Compare with the existing shader path before adding a preset.
 - Add a reusable preview/export for rename plans before execution.
 - Closed-alpha packaging: the recommended lightweight Local installer runs the Launcher and Engine only for the active session; the Complete installer retains the optional native desktop app as a separate package choice. Both use the Windows .NET 8 Desktop Runtime.
 - Build a separate hosted landing/download experience that never processes media and does not call the local engine directly.

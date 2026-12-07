@@ -31,3 +31,4 @@ convertir_incompatibles_*.ps1
 VideoFixer.exe
 CompatibilityFixer.exe
 .wrangler/
+tests/artifacts/

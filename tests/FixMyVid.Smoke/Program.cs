@@ -1,0 +1,378 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using FixMyVid.Next;
+
+internal static partial class Program
+{
+    static string root = "", work = "", script = "", ffmpeg = "", ffprobe = "";
+    static int checks;
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try
+        {
+            if (args.Length > 0 && args[0].StartsWith('-') && Environment.GetEnvironmentVariable(HdrTestFfmpeg) is { } proxy)
+                return HdrEncoderTestChild(proxy, args);
+            root = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
+            work = Path.Combine(root, "tests", "artifacts", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            script = Path.Combine(root, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
+            var benchmark = args.Skip(1).Contains("--benchmark");
+            if (!benchmark) Ui();
+            using var settings = MediaBridge.RunAsync<JsonDocument>(Request(script, "-BridgeGetSettings")).GetAwaiter().GetResult();
+            ffmpeg = settings.RootElement.GetProperty("FfmpegDetected").GetString()!;
+            ffprobe = settings.RootElement.GetProperty("FfprobeDetected").GetString()!;
+            Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
+            if (benchmark)
+            {
+                RestorationBenchmarkAsync().GetAwaiter().GetResult();
+                return 0;
+            }
+            RestorationVideoWorkflow().GetAwaiter().GetResult();
+            RestorationRegressionWorkflow().GetAwaiter().GetResult();
+            DnnRestorationWorkflow().GetAwaiter().GetResult();
+            NativeRestorationWorkflow().GetAwaiter().GetResult();
+            RestorationCutWorkflow().GetAwaiter().GetResult();
+            Integration().GetAwaiter().GetResult();
+            QuickWorkflow();
+            RestorationWorkflow().GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {checks} checks. Artifacts: {work}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+    static void Check(bool condition, string name)
+    {
+        if (!condition) throw new Exception("FAIL: " + name);
+        checks++; Console.WriteLine("PASS: " + name);
+    }
+    static void Ui()
+    {
+        var app = new FixMyVid.Next.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.InitializeComponent();
+        var restoration = RestorationGuideWorkflow();
+        foreach (var window in new Window[] { new MainWindow(), restoration, new BatchProfileWindow(), new ConversionOptionsWindow(true), new TracksWindow(new[] { new TrackOption(0, "H.264 · 1080p") }, new[] { new TrackOption(0, "Spanish / AC3 / 5.1") }, new[] { new TrackOption(0, "Spanish / SRT") }), new SubtitlesWindow(), new AboutWindow(), new ManualRenameWindow("Test series"), new ConversionPreviewWindow(Array.Empty<ConversionPlanItem>()), new OpenSubtitlesResultsWindow(Array.Empty<OpenSubtitleResult>()), new RenamePreviewWindow(Array.Empty<RenamePreviewEntry>()), new TvmazeShowPickerWindow(Array.Empty<TvmazeShow>()), new SettingsWindow(new SettingsInfo("ffmpeg", "ffprobe", "", "", false, false, false, false, false, true)), new SubtitleExtractWindow(new[] { new TrackOption(0, "Spanish / SRT") }) })
+        {
+            if (window is ConversionOptionsWindow options)
+            {
+                var combo = (System.Windows.Controls.ComboBox)options.FindName("ActionCombo");
+                Check(((System.Windows.Controls.ComboBoxItem)combo.SelectedItem).Tag.ToString() == "HDR10_SDR_HEVC", "HDR10 selection defaults to explicit 10-bit HEVC tone mapping");
+                Check(combo.Items.Cast<System.Windows.Controls.ComboBoxItem>().Where(i => i.Tag.ToString() is "VIDEO" or "VIDEO_NO_SUBS").All(i => i.Visibility == Visibility.Collapsed), "HDR selection offers tone mapping instead of incompatible plain encodes");
+            }
+            if (window is MainWindow main)
+            {
+                var field = typeof(MainWindow).GetField("_allResults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                var list = (System.Collections.IList)field.GetValue(main)!;
+                var itemType = field.FieldType.GetGenericArguments()[0];
+                list.Add(JsonSerializer.Deserialize("""{"RelativePath":"Arrival (2016).mkv","VideoCodec":"hevc","Resolution":"3840x2160","AudioCodecs":"truehd, ac3","SubtitleCodecs":"subrip","Status":"AUDIO","SelectedConversionType":"AUDIO","Action":"Convert audio to AC3; copy the video unchanged."}""", itemType));
+                list.Add(JsonSerializer.Deserialize("""{"RelativePath":"Planet Earth S01E02.mkv","VideoCodec":"h264","Resolution":"1920x1080","AudioCodecs":"aac","SubtitleCodecs":"subrip","Status":"OK"}""", itemType));
+                void Invoke(string method, params object[] values) => typeof(MainWindow).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(main, values);
+                Invoke("UpdateDashboard"); Invoke("ApplyFilter");
+                var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid"); grid.SelectedIndex = 0;
+                var summary = (System.Windows.Controls.TextBlock)main.FindName("ActionSummaryText");
+                var fix = (System.Windows.Controls.Button)main.FindName("ConvertButton");
+                Check(fix.IsEnabled && (string)fix.Content == "Recommended fix", "A focused row enables its recommended action without a batch checkbox");
+                Invoke("SetAnalysisBusy", true);
+                Check(!((System.Windows.Controls.Button)main.FindName("ChooseFolderButton")).IsEnabled && !grid.IsEnabled, "Active jobs lock folder and selection changes");
+                Invoke("SetAnalysisBusy", false);
+                var search = (System.Windows.Controls.TextBox)main.FindName("SearchText"); search.Text = "Arrival";
+                Check(grid.Items.Count == 1, "Filename search filters the library"); search.Text = "";
+                var hdr = JsonSerializer.Deserialize("""{"RelativePath":"HDR10 compatible but dim.mkv","VideoCodec":"hevc","Resolution":"3840x2160","Hdr10":true,"Status":"OK","SelectedConversionType":"NONE"}""", itemType)!;
+                list.Add(hdr); Invoke("ApplyFilter"); grid.SelectedItem = hdr;
+                Check(!fix.IsEnabled, "Compatible HDR10 waits for an explicit action in Advanced conversion");
+                Invoke("SetAnalysisBusy", true); Check(!fix.IsEnabled, "HDR fix remains locked during active work"); Invoke("SetAnalysisBusy", false);
+                var targets = (System.Collections.IList)typeof(MainWindow).GetMethod("GetConversionTargets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, new object[] { field.GetValue(main)!, "HDR10_SDR_HEVC" })!;
+                Check(targets.Count == 1 && ReferenceEquals(targets[0], hdr), "Mixed selection targets only the HDR files stated in the dialog");
+                var dv = JsonSerializer.Deserialize("""{"RelativePath":"Yellowjackets S03E04.mkv","DolbyVision":true,"VideoCodec":"hevc","Resolution":"3840x2160","Container":"mkv","AudioCodecs":"eac3","SubtitleCodecs":"subrip","Status":"REVISAR","SelectedConversionType":"AUDIO","Reasons":["Dolby Vision detected. Convert to HDR10 if playback fails or colors look purple."]}""", itemType)!;
+                list.Add(dv);
+                Invoke("UpdateDashboard"); Invoke("ApplyFilter"); grid.SelectedItem = dv;
+                Check(fix.IsEnabled && summary.Text.Contains("Dolby Vision → HDR10", StringComparison.Ordinal), "Focused Dolby Vision explains its recommended HDR10 action");
+                Check(((System.Windows.Controls.Button)main.FindName("RestorationButton")).IsEnabled, "One selected video enables the restoration tool");
+                Invoke("SelectVisible_Click", main, new RoutedEventArgs());
+                Check((string)fix.Content == "Recommended fix · 2 videos", "Mixed batches show how many videos have a recommended fix");
+                Invoke("ClearSelection_Click", main, new RoutedEventArgs());
+                grid.SelectedItem = dv;
+                var dvTargets = (System.Collections.IList)typeof(MainWindow).GetMethod("GetConversionTargets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, new object[] { list, "DOVI_HDR10" })!;
+                Check(dvTargets.Count == 1 && ReferenceEquals(dvTargets[0], dv), "Dolby Vision conversion targets only Dolby Vision files in a mixed selection");
+            }
+            var content = (FrameworkElement)window.Content;
+            if (content is System.Windows.Controls.Panel panel) panel.Background = window.Background;
+            content.Measure(new Size(window.Width - 40, window.Height - 70));
+            content.Arrange(new Rect(0, 0, window.Width - 40, window.Height - 70)); content.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            content.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)window.Width - 40, (int)window.Height - 70, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(content);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(Path.Combine(work, window.GetType().Name + ".png")); encoder.Save(stream);
+            Check(true, window.GetType().Name + " construction and layout");
+            window.Close();
+        }
+    }
+    static void QuickWorkflow()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(work, "quick-workflow")).FullName;
+        var source = Path.Combine(folder, "Example.avi");
+        Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=12:d=1", "-c:v", "mpeg4", source).GetAwaiter().GetResult();
+        var previousContext = SynchronizationContext.Current;
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
+        var main = new MainWindow();
+        try
+        {
+            void WaitUntil(Func<bool> done)
+            {
+                var elapsed = Stopwatch.StartNew();
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+                timer.Tick += (_, _) => frame.Continue = !done() && elapsed.Elapsed < TimeSpan.FromSeconds(30);
+                timer.Start();
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                timer.Stop();
+                Check(done(), "Desktop operation completes without a confirmation dialog");
+            }
+
+            var open = typeof(MainWindow).GetMethod("OpenFolderAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var analysis = (Task)open.Invoke(main, new object[] { folder })!;
+            WaitUntil(() => analysis.IsCompleted);
+            analysis.GetAwaiter().GetResult();
+            var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid");
+            Check(grid.Items.Count == 1 && grid.SelectedItem is not null, "Opening a folder immediately shows and selects its video");
+            var convert = (System.Windows.Controls.Button)main.FindName("ConvertButton");
+            Check(convert.IsEnabled, "An inline action can be run on the focused video");
+            convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            WaitUntil(() => convert.IsEnabled);
+            Check(File.Exists(Path.Combine(folder, "Example_fixed.mkv")) && File.Exists(source), "Convert creates a playable copy beside the original in one click");
+            var probe = Run(ffprobe, "-v", "error", "-show_entries", "stream=codec_name", Path.Combine(folder, "Example_fixed.mkv"));
+            WaitUntil(() => probe.IsCompleted);
+            Check(probe.GetAwaiter().GetResult().Contains("codec_name=h264", StringComparison.Ordinal), "FFprobe reads the video produced by the desktop workflow");
+        }
+        finally
+        {
+            main.Close();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    static async Task RestorationWorkflow()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(work, "restoration")).FullName;
+        var source = Path.Combine(folder, "Ejemplo película.avi");
+        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x304:r=24:d=2.5",
+            "-f", "lavfi", "-i", "anoisesrc=a=0.1:d=2.5", "-c:v", "mpeg4", "-c:a", "libmp3lame", source);
+        var engine = new RestorationEngine(ffmpeg, ffprobe);
+        var media = await engine.InspectAsync(source, CancellationToken.None);
+        Check(RestorationEngine.GetDimensions(media, 1080) == (1920, 810), "Upscaling fits widescreen content without stretching");
+        var original = await File.ReadAllBytesAsync(source);
+        foreach (var mode in Enum.GetValues<RestorationMode>())
+        {
+            if (RestorationTools.NeedsComponent(mode) && RestorationTools.Find(mode) is null)
+            {
+                Console.WriteLine($"SKIP: optional component for {mode} is not installed");
+                continue;
+            }
+            foreach (double? sample in new double?[] { 0.3, null })
+            {
+                var elapsed = Stopwatch.StartNew();
+                var output = await engine.RestoreAsync(new(source, mode, 1080, 0, sample),
+                    media, new Progress<RestorationProgress>(), CancellationToken.None);
+                var seconds = elapsed.Elapsed.TotalSeconds;
+                var restored = await engine.InspectAsync(output, CancellationToken.None);
+                Check(mode switch
+                {
+                    RestorationMode.AudioAi or RestorationMode.RnNoise => restored.Audio.Count == 2 && restored.Width == (sample.HasValue ? 0 : 720),
+                    RestorationMode.Rife => restored.Width == 720 && restored.Height == 304 && restored.Fps == "48/1" &&
+                        restored.Audio.Count == (sample.HasValue ? 0 : 1),
+                    RestorationMode.Clean => restored.Width == 720 && restored.Height == 304 && restored.Audio.Count == (sample.HasValue ? 0 : 1),
+                    _ => restored.Width == 1920 && restored.Height == 810 && restored.Audio.Count == (sample.HasValue ? 0 : 1)
+                }, $"{mode} produces a valid {(sample.HasValue ? "sample" : "full output")} in {seconds:F2} s");
+                if (mode == RestorationMode.Rife && !sample.HasValue)
+                {
+                    var count = await Run(ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0",
+                        "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", output);
+                    var normalized = await Run(ffmpeg, "-v", "error", "-i", source, "-map", "0:V:0", "-vf", $"fps={media.Fps}:start_time=0", "-f", "framehash", "-");
+                    var expected = normalized.Split('\n').Count(line => line.Length > 0 && !line.StartsWith('#')) * 2;
+                    Check(int.Parse(count.Trim()) == expected, "RIFE preserves the normalized frames and their interpolated midpoints across batch boundaries");
+                }
+            }
+        }
+        Check(original.SequenceEqual(await File.ReadAllBytesAsync(source)), "Restoration preserves the original AVI");
+    }
+
+    static async Task NativeRestorationWorkflow()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(work, "native-restoration")).FullName;
+        var source = Path.Combine(folder, "Example.avi");
+        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=2.5",
+            "-f", "lavfi", "-i", "anoisesrc=a=0.1:d=2.5", "-c:v", "mpeg4", "-c:a", "libmp3lame", source);
+        var engine = new RestorationEngine(ffmpeg, ffprobe);
+        var media = await engine.InspectAsync(source, CancellationToken.None);
+        foreach (var mode in new[] { RestorationMode.Fsrcnnx, RestorationMode.Anime4K, RestorationMode.RnNoise })
+        {
+            if (RestorationTools.Find(mode) is null) continue;
+            var sample = await engine.RestoreAsync(new(source, mode, 720, 0, 0.25), media,
+                new Progress<RestorationProgress>(), CancellationToken.None);
+            var result = await engine.InspectAsync(sample, CancellationToken.None);
+            Check(RestorationTools.IsAudio(mode) ? result.Audio.Count == 2 : result.Width == 1280 && result.Height == 720,
+                $"Native {mode} produces a valid sample from a nonzero timestamp");
+        }
+        if (RestorationTools.Find(RestorationMode.Rife) is null && RestorationTools.FindRifeStream() is null) return;
+        foreach (var (mode, start) in new (RestorationMode, double?)[] { (RestorationMode.Lanczos, null), (RestorationMode.Fsrcnnx, 0.25), (RestorationMode.Span, null), (RestorationMode.Dnn, null) })
+        {
+            if (RestorationTools.NeedsComponent(mode) && RestorationTools.Find(mode) is null) continue;
+            var streamed = false;
+            var output = await engine.RestoreAsync(new(source, mode, 720, 0, start, DoubleFps: true),
+                media, new InlineProgress(value => { if (value.Backend == "RIFE · streaming") streamed = true; }), CancellationToken.None);
+            var result = await engine.InspectAsync(output, CancellationToken.None);
+            Check(result.Width == 1280 && result.Height == 720 && result.Fps == "48/1" && result.Audio.Count == (start.HasValue ? 0 : 1),
+                $"RIFE and {mode} produce one {$"{(start.HasValue ? "sample" : "full output")}"} at 1280 × 720 and 48 FPS");
+            if (mode == RestorationMode.Lanczos)
+            {
+                var count = await Run(ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0",
+                    "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", output);
+                var normalized = await Run(ffmpeg, "-v", "error", "-i", source, "-map", "0:V:0", "-vf",
+                    $"fps={media.Fps}:start_time=0", "-f", "framehash", "-");
+                var expected = normalized.Split('\n').Count(line => line.Length > 0 && !line.StartsWith('#')) * 2;
+                Check(int.Parse(count.Trim()) == expected, "The RIFE pipe transfers every normalized frame across batch boundaries");
+                if (RestorationTools.FindRifeStream() is not null)
+                    Check(streamed, "Combined restoration uses the bundled native RIFE streaming process");
+            }
+        }
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            await engine.RestoreAsync(new(source, RestorationMode.Lanczos, 720, 0, null, DoubleFps: true),
+                media, new InlineProgress(value => { if (value.Status == "Interpolating frames with RIFE…") cancel.Cancel(); }), cancel.Token);
+            throw new Exception("FAIL: cancelling a combined restore did not stop the pipe");
+        }
+        catch (OperationCanceledException)
+        {
+            Check(!Directory.EnumerateFiles(folder, ".fixmyvid-restoration-*").Any(), "Cancelling a combined restore closes the pipe and cleans the partial output");
+        }
+    }
+
+    static async Task RestorationCutWorkflow()
+    {
+        if (RestorationTools.Find(RestorationMode.Rife) is not null)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(work, "restoration-cut")).FullName;
+            var engine = new RestorationEngine(ffmpeg, ffprobe);
+            var cut = Path.Combine(folder, "hard-cut.mkv");
+            await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+                "color=black:s=128x72:r=2:d=1[dark];color=white:s=128x72:r=2:d=1[light];[dark][light]concat",
+                "-r", "2", "-c:v", "libx264", cut);
+            var cutMedia = await engine.InspectAsync(cut, CancellationToken.None);
+            var timing = new RestorationMetrics();
+            var restored = await engine.RestoreAsync(new(cut, RestorationMode.Rife, 1080, 0, null),
+                cutMedia, new Progress<RestorationProgress>(), CancellationToken.None, timing);
+            var luma = Path.Combine(folder, "luma.raw");
+            await Run(ffmpeg, "-v", "error", "-i", restored, "-vf", "crop=2:2,format=gray", "-f", "rawvideo", luma);
+            var pixels = await File.ReadAllBytesAsync(luma);
+            Check(pixels.Length == 32 && pixels[12] < 10 && pixels[16] > 240,
+                "RIFE holds the pre-cut frame for the midpoint and starts the next shot at the original timestamp");
+            Check(timing is { PreparedFps: 2, OutputFps: 4, OutputFrames: 8, RifeInterpolated: 2, RifeCutRepeats: 1, RifeEndRepeats: 1 },
+                "RIFE timing counts interpolated frames, hard-cut holds and the final duplicate separately");
+        }
+    }
+
+    static ProcessStartInfo Request(string target, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(); info.ArgumentList.Add("-File"); info.ArgumentList.Add(target);
+        foreach (var value in arguments) info.ArgumentList.Add(value);
+        return info;
+    }
+    static async Task<JsonDocument> Bridge(params string[] arguments)
+    {
+        var all = new List<string>(arguments) { "-Carpeta", work, "-FfmpegPath", ffmpeg, "-FfprobePath", ffprobe };
+        return await MediaBridge.RunAsync<JsonDocument>(Request(script, all.ToArray()));
+    }
+    static async Task<string> Run(string exe, params string[] args)
+    {
+        var info = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        using var process = Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new Exception(await error);
+        return await output;
+    }
+    static async Task Integration()
+    {
+        var echo = Path.Combine(work, "echo.ps1");
+        await File.WriteAllTextAsync(echo, "param([string[]]$Files,[int[]]$Positions,[bool]$Validate,[switch]$Enabled) @{Files=$Files; Positions=$Positions; Validate=$Validate; Enabled=[bool]$Enabled} | ConvertTo-Json -Compress");
+        using var typed = await MediaBridge.RunAsync<JsonDocument>(Request(echo, "-Files", "película [1].mkv", "O'Brien $file; test.mkv", "-Positions", "0", "2", "-Validate", "false", "-Enabled"));
+        Check(typed.RootElement.GetProperty("Files")[0].GetString() == "película [1].mkv" && typed.RootElement.GetProperty("Files").GetArrayLength() == 2, "Unicode and multiple filenames survive transport");
+        Check(typed.RootElement.GetProperty("Positions")[1].GetInt32() == 2 && !typed.RootElement.GetProperty("Validate").GetBoolean() && typed.RootElement.GetProperty("Enabled").GetBoolean(), "Integer arrays, false booleans and switches retain their types");
+        var srt = Path.Combine(work, "sample.srt");
+        await File.WriteAllTextAsync(srt, "1\n00:00:00,000 --> 00:00:01,800\nPrueba de subtítulos.\n");
+        var first = Path.Combine(work, "Prueba S01E01 [á].mkv"); var second = Path.Combine(work, "Prueba S01E02.mkv");
+        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=c=navy:s=160x90:r=12:d=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-i", srt, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-c:a", "aac", "-c:s", "srt", "-metadata:s:a:0", "language=spa", "-metadata:s:a:1", "language=eng", "-metadata:s:s:0", "language=spa", first);
+        File.Copy(first, second);
+        var original = await File.ReadAllBytesAsync(first);
+        using var analysis = await Bridge("-BridgeAnalyze", "-NoSubfolders");
+        Check(analysis.RootElement.GetProperty("Items").GetArrayLength() == 2, "Real two-file library analysis");
+        using var tracks = await Bridge("-BridgeInspectTracks", "-BridgeFilePath", first);
+        Check(tracks.RootElement.GetProperty("Items").GetArrayLength() == 4, "Video, two audio tracks and subtitle inspected");
+        using var preview = await Bridge("-BridgePreviewConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeFilePath", first, second);
+        Check(preview.RootElement.GetProperty("Plans").GetArrayLength() == 2, "Batch conversion preview");
+        using var conversion = await Bridge("-BridgeConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeFilePath", first, second);
+        Check(conversion.RootElement.GetProperty("Converted").GetInt32() == 2, "Real batch remux creates two copies");
+        var progressPath = Path.Combine(work, "progress.json");
+        using (var lockedProgress = new FileStream(progressPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        using (var lockedConversion = await Bridge("-BridgeConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeProgressPath", progressPath, "-BridgeFilePath", second))
+        {
+            Check(lockedConversion.RootElement.GetProperty("Converted").GetInt32() == 1, "An exclusively locked progress file cannot abort a conversion");
+        }
+        using var trackedConversion = await Bridge("-BridgeConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeProgressPath", progressPath, "-BridgeFilePath", second);
+        using var progress = JsonDocument.Parse(await File.ReadAllTextAsync(progressPath));
+        Check(trackedConversion.RootElement.GetProperty("Converted").GetInt32() == 1 && progress.RootElement.GetProperty("FilePercent").GetInt32() == 100,
+            "Published conversion reports 100 percent through the shared progress file");
+        using var selection = await Bridge("-BridgeApplyTracks", "-BridgeVideoPosition", "0", "-BridgeAudioPosition", "0", "1", "-BridgeFilePath", first, second);
+        Check(selection.RootElement.GetProperty("Converted").GetInt32() == 2, "Multiple exact audio tracks and no subtitles across batch");
+        using var languages = await Bridge("-BridgeApplyLanguageProfile", "-BridgeAudioLanguage", "spa", "eng", "-BridgeRemoveAllSubtitles", "-BridgeFilePath", first, second);
+        Check(languages.RootElement.GetProperty("Converted").GetInt32() == 2, "Spanish and English language batch");
+        using var embed = await Bridge("-BridgeEmbedSrt", "-BridgeSrtPath", srt, "-BridgeFilePath", first);
+        Check(embed.RootElement.GetProperty("Completed").GetInt32() == 1, "SRT embedding");
+        using var extract = await Bridge("-BridgeExtractSubtitles", "-BridgeSubtitlePosition", "0", "-BridgeFilePath", first, second);
+        Check(extract.RootElement.GetProperty("Completed").GetInt32() == 2, "Batch subtitle extraction");
+        using var audio = await Bridge("-BridgeConvert", "-BridgeConversionType", "AUDIO", "-BridgeFilePath", first);
+        Check(audio.RootElement.GetProperty("Converted").GetInt32() == 1, "Real AC3 audio conversion");
+        using var video = await Bridge("-BridgeConvert", "-BridgeConversionType", "VIDEO", "-BridgeFilePath", first);
+        Check(video.RootElement.GetProperty("Converted").GetInt32() == 1, "Real H.264 video conversion");
+        var invalidSrt = Path.Combine(work, "invalid.srt"); await File.WriteAllTextAsync(invalidSrt, "invalid subtitles");
+        try { using var ignored = await Bridge("-BridgeEmbedSrt", "-BridgeSrtPath", invalidSrt, "-BridgeFilePath", first); throw new Exception("Invalid subtitles were accepted"); }
+        catch (InvalidOperationException) { Check(!Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-")), "Failed subtitle job cleans partial files"); }
+        var cancel = Path.Combine(work, "cancel.signal"); await File.WriteAllTextAsync(cancel, "cancel");
+        try { using var ignored = await Bridge("-BridgeConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeCancelSignalPath", cancel, "-BridgeFilePath", first); throw new Exception("Cancellation was ignored"); }
+        catch (InvalidOperationException ex) { Check(ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase), "Cancellation returns controlled error"); }
+        var longVideo = Path.Combine(work, "cancel-input.mkv");
+        await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=8", "-c:v", "libx264", "-preset", "ultrafast", longVideo);
+        var activeCancel = Path.Combine(work, "active-cancel.signal");
+        var activeJob = Bridge("-BridgeConvert", "-BridgeConversionType", "VIDEO", "-BridgeCancelSignalPath", activeCancel, "-BridgeFilePath", longVideo);
+        var started = Stopwatch.StartNew();
+        while (!activeJob.IsCompleted && started.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            if (Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-"))) { await File.WriteAllTextAsync(activeCancel, "cancel"); break; }
+            await Task.Delay(10);
+        }
+        try { using var ignored = await activeJob; throw new Exception("Active cancellation was not observed"); }
+        catch (InvalidOperationException ex) { Check(ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase) && !Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-")), "Cancellation during encoding removes partial output"); }
+        await File.WriteAllTextAsync(Path.Combine(work, "broken.mkv"), "not media");
+        using var broken = await Bridge("-BridgeAnalyze");
+        Check(broken.RootElement.GetProperty("Items").EnumerateArray().Any(x => x.GetProperty("Status").GetString() == "ERROR"), "Corrupt media is an error row, not a crash");
+        Check(original.SequenceEqual(await File.ReadAllBytesAsync(first)), "Original media remains byte-for-byte intact");
+        using var exactProbe = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", Path.Combine(work, "Prueba S01E01 [á]_fixed_1.mkv")));
+        var exactStreams = exactProbe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Check(exactStreams.Count(x => x.GetProperty("codec_type").GetString() == "audio") == 2 && exactStreams.All(x => x.GetProperty("codec_type").GetString() != "subtitle"), "Exact stream selection matches the resulting media");
+        foreach (var output in Directory.GetFiles(work, "*_fixed*.mkv"))
+        {
+            using var probe = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", output));
+            Check(probe.RootElement.GetProperty("streams").GetArrayLength() > 0, "Readable output: " + Path.GetFileName(output));
+        }
+        await HdrIntegration(first);
+    }
+}

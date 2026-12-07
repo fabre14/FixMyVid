@@ -1,0 +1,25 @@
+# Restore and upscale
+
+Select one video and open **Restore and upscale**. Choose **Video** or **Audio**, then use **Goal** to get a recommendation with a short explanation. In Video, choose **Film and TV** or **Animation**. **Choose a method** opens the full list for that content type.
+
+**Generate 20 s sample** processes a short section from the selected timestamp. With enough measured picture frames, Fix My Vid projects processing time at the effective output frame rate and shows the measured startup and finish separately. Samples from distinct positions with matching settings and backends can establish a range of observed rates. RIFE counts frames synthesized between originals, holds at scene cuts and the final duplicate separately. The streaming process compares decoded frames to flag a low-motion sample. For picture samples, **Compare before / after** plays the same interval side by side at equal display sizes. The left side shows the source after any selected color or interlace preparation and fits it with Lanczos. The right side shows the restored sample. Audio samples contain two tracks for comparison. Samples use the user's temporary folder. Full outputs are written beside the source.
+
+- **Lanczos** fits video within 720p, 1080p or 2160p while keeping its proportions. It runs in FFmpeg without a model download.
+- **FSRCNNX** for film and **Anime4K** for animation use shaders in FFmpeg's Vulkan libplacebo filter. They render at the model's native 2× scale, then fit the chosen output size. The shader path does not write temporary frame images.
+- **ESPCN** is the lightweight recommendation for low-resolution film when the Windows x64 DNN bundle is included. Automatic mode tries DirectML and then the OpenVINO and ONNX Runtime CPU backends. See the [DNN bundle notes](../tools-preparation/dnn/README.md).
+- **Real-ESRGAN** offers separate film and animation models and uses a Vulkan-capable GPU. A full film can take hours.
+- **SPAN** uses a lightweight 2× model for modest enlargement and Nomos8k Medium for 4× inference. FFmpeg then fits the requested resolution.
+- **Real-CUGAN** offers animation upscaling with noise removal off, conservative or strong. Compare fine lines and motion in the sample.
+- **RIFE** doubles the frame rate at the original resolution, for example 24 → 48 FPS or 30 → 60 FPS. The bundled Windows x64 process loads RIFE 4.6 once per job and streams the pictures in memory. It holds the last frame of the preceding shot across hard cuts. The original CLI is available as a fallback. See the [RIFE streaming bundle notes](../tools-preparation/rife-stream/README.md).
+- **Clean picture · keep resolution** offers mild noise and grain reduction, compression-block cleanup or debanding. Each option uses a different FFmpeg filter at the original resolution.
+- **DeepFilterNet** reduces dialogue noise in a selected audio track on the CPU. The full copy adds a stereo AAC track and retains the original tracks, including HDR video. The audio sample includes the original stereo downmix and the cleaned version.
+- **RNNoise** uses FFmpeg's arnndn filter for dialogue cleanup. It adds a selectable stereo track to the full copy and provides both tracks in the sample.
+
+### Picture preparation and encoding
+
+- **Field order** checks three short samples for progressive video, consistent field parity or a repeated 3:2 pattern. A confident detection can correct a mislabeled track. **Field order** also offers manual overrides and explicit inverse telecine to 23.976 FPS. **Keep source frame rate** deinterlaces without doubling cadence. RIFE accepts prepared inputs up to 30 FPS.
+- **HDR output** offers **Keep HDR10** for Lanczos and native picture cleanup with verified limited-range PQ / BT.2020 input. It produces HEVC Main 10 and verifies the HDR signaling and available mastering metadata. Cleanup drops stale MaxCLL and MaxFALL values. HDR10 comparisons convert both panes to the same SDR preview. High-bit-depth SDR is dithered to 8 bits for the existing AI paths. Verified HDR10 can also be explicitly tone-mapped to BT.709 SDR. Dolby Vision, HDR10+ and HLG use their own compatibility paths where supported. See [HDR10 to SDR](HDR10_SDR.md).
+- **Output encoding** defaults to H.264 in MKV and also offers HEVC. Automatic SDR encoding tests NVENC, QSV and AMF at the requested size. Automatic HDR10 tests NVENC with a short portion of the source and uses libx265 when GPU encoding or metadata verification fails. Full picture outputs copy audio, subtitles and attachments from the source.
+- **Combined RIFE jobs** stream frames at source size to the next stage through a Windows pipe. The application tries a named pipe first and uses an anonymous pipe where Windows blocks it. The bundled RIFE process writes raw frames directly to Lanczos, native shaders and ESPCN. SPAN, Real-CUGAN and Real-ESRGAN still use bounded PNG batches. AI video methods accept source sizes up to 1920 × 1080 and use a constant processing frame rate.
+
+The app verifies optional AI component downloads. Media processing runs locally.

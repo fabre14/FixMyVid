@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Analyzes videos with ffprobe to detect TV/Plex/USB compatibility issues.
 
@@ -56,6 +56,8 @@ param(
     [string]$BridgeSeriesName,
     [string]$BridgeRenameFormat = 'NumberAndFileTitle',
     [string]$BridgeConversionType,
+    [ValidateSet(16, 18, 22)]
+    [int]$BridgeDolbyQuality = 18,
     [ValidateSet('low', 'balanced', 'fast')][string]$BridgeResourceMode = 'balanced',
     [string]$BridgeCancelSignalPath,
     [string]$BridgeProgressPath,
@@ -694,18 +696,19 @@ function Get-VideoFiles {
 function Invoke-FfprobeJson {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
-        [Parameter(Mandatory = $true)][string]$FfprobeExe
+        [Parameter(Mandatory = $true)][string]$FfprobeExe,
+        [switch]$SampleVideoFrames
     )
 
     $errFile = [IO.Path]::GetTempFileName()
     try {
-        $args = @(
-            "-v", "error",
-            "-show_format",
-            "-show_streams",
-            "-print_format", "json",
-            $FilePath
-        )
+        $args = @('-v', 'error', '-print_format', 'json')
+        if ($SampleVideoFrames) {
+            $args += @('-select_streams', 'v:0', '-read_intervals', '%+#32', '-show_entries', 'frame_side_data=side_data_type')
+        } else {
+            $args += @('-show_format', '-show_streams')
+        }
+        $args += $FilePath
 
         $jsonText = & $FfprobeExe @args 2> $errFile
         $exitCode = $LASTEXITCODE
@@ -776,6 +779,14 @@ function Test-StreamHasHdr10 {
     return $false
 }
 
+function Test-Hdr10HevcVideo {
+    param($Video)
+
+    return ($null -ne $Video -and $Video.codec_name -eq 'hevc' -and $Video.pix_fmt -eq 'yuv420p10le' -and
+        $Video.color_primaries -eq 'bt2020' -and $Video.color_transfer -eq 'smpte2084' -and
+        $Video.color_space -eq 'bt2020nc' -and $Video.color_range -eq 'tv')
+}
+
 function Join-CodecList {
     param($Streams)
 
@@ -804,7 +815,7 @@ function Get-PreferredOutputExtension {
         [Parameter(Mandatory = $true)][string]$ConversionType
     )
 
-    if ($ConversionType -in @("VIDEO", "STREAMS")) { return ".mkv" }
+    if ($ConversionType -in @("VIDEO", "STREAMS", "HDR10_SDR", "HDR10_SDR_1080", "HDR10_SDR_HEVC", "DOVI_SDR", "DOVI_HDR10")) { return ".mkv" }
     if ($ConversionType -eq "REMUX_HEVC_TAG") { return ".mp4" }
     if ($ConversionType -eq "REMUX_CONTAINER") { return ".mkv" }
 
@@ -1539,6 +1550,11 @@ function Get-ConversionChoiceLabel {
     )
 
     if ($Type -eq "STREAMS") { return "Custom streams (batch)" }
+    if ($Type -eq 'DOVI_SDR') { return 'Dolby Vision to SDR BT.709 / HEVC Main10: original resolution, audio and subtitles copied. Full NVIDIA video re-encode.' }
+    if ($Type -eq 'DOVI_HDR10') { return 'Dolby Vision to HDR10 / HEVC Main10: original resolution, audio and subtitles copied.' }
+    if ($Type -eq 'HDR10_SDR') { return 'HDR10 to SDR BT.709 / H.264: original resolution (4K stays 4K), audio to AC3, subtitles copied. Full CPU re-encode.' }
+    if ($Type -eq 'HDR10_SDR_1080') { return 'HDR10 to SDR BT.709 / H.264: fit within 1920x1080, audio to AC3, subtitles copied. Full CPU re-encode.' }
+    if ($Type -eq 'HDR10_SDR_HEVC') { return 'HDR10 to SDR BT.709 / HEVC Main10: original resolution and frame rate, 10-bit, CRF 18, audio to AC3, subtitles copied. Full CPU re-encode; HDR brightness range is reduced.' }
 
     foreach ($choice in @(Get-AvailableConversionChoices -Item $Item)) {
         if ($choice.Type -eq $Type) { return $choice.Label }
@@ -1882,13 +1898,65 @@ function Show-SubtitleBatchExtractDialog {
     return [pscustomobject]@{ Positions = @($list.CheckedIndices | ForEach-Object { [int]$_ }); ConvertToSrt = [bool]$convert.Checked }
 }
 
+function Get-Hdr10SdrFilter {
+    param([Parameter(Mandatory = $true)]$Item, [bool]$FullHd, [bool]$TenBit = $false)
+
+    $video = @(Get-StreamsOfType -Item $Item -Type 'video')[0]
+    if (Test-StreamHasDolbyVision -VideoStream $video) { throw 'This workflow supports HDR10, not Dolby Vision. A Dolby Vision base-layer workflow is required for this file.' }
+    $transfer = Get-PropertyValue -InputObject $video -Name 'color_transfer' -Default ''
+    $primaries = Get-PropertyValue -InputObject $video -Name 'color_primaries' -Default ''
+    $matrix = Get-PropertyValue -InputObject $video -Name 'color_space' -Default ''
+    $range = Get-PropertyValue -InputObject $video -Name 'color_range' -Default ''
+    if ($transfer -ne 'smpte2084' -or $primaries -ne 'bt2020' -or $matrix -notin @('bt2020nc', 'bt2020c') -or $range -notin @('tv', 'pc')) {
+        throw 'HDR10 to SDR requires identified PQ / BT.2020 video and a known color range. SDR, HLG or missing color metadata cannot be guessed safely.'
+    }
+    # zscale linearizes PQ at 100 nits; tonemap uses source peak metadata when
+    # available (FFmpeg falls back to 1000 nits), then encodes limited-range SDR.
+    # Delete HDR side data only AFTER tone mapping has consumed the peak metadata.
+    $pixelFormat = if ($TenBit) { 'yuv420p10le' } else { 'yuv420p' }
+    $filter = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:param=0.3:desat=2,zscale=t=bt709:m=bt709:r=limited:dither=error_diffusion,format=' + $pixelFormat
+    if ($FullHd) { $filter += ",scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos" }
+    $filter += ',sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL,sidedata=mode=delete:type=DYNAMIC_HDR_PLUS'
+    return $filter
+}
+
+function Assert-HdrToneMappingTools {
+    param([string]$FfmpegExe, [string]$Encoder = 'libx264', [switch]$DolbyVision, [switch]$CopyHdr10)
+    $capabilityKey = $FfmpegExe + '|' + $Encoder + '|' + $DolbyVision + '|' + $CopyHdr10
+    if ((Get-Variable -Name HdrToolsChecked -Scope Script -ErrorAction SilentlyContinue) -and $script:HdrToolsChecked -eq $capabilityKey) { return }
+    $queries = if ($CopyHdr10) { @('-bsfs') } else { @('-filters', '-encoders') }
+    foreach ($query in $queries) {
+        $info = New-Object Diagnostics.ProcessStartInfo
+        $info.FileName = $FfmpegExe
+        $info.Arguments = '-hide_banner ' + $query
+        $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
+            if (-not $process.WaitForExit(10000)) { $process.Kill(); throw 'FFmpeg did not respond to the HDR capability check.' }
+            $listing = $stdout.GetAwaiter().GetResult()
+            if ($process.ExitCode -ne 0) { throw 'FFmpeg capability check failed. Check the configured executable in Settings.' }
+            $required = if ($CopyHdr10) { @('dovi_rpu') } elseif ($DolbyVision) {
+                if ($query -eq '-filters') { @('hwupload', 'libplacebo', 'hwdownload', 'format', 'sidedata') } else { @($Encoder) }
+            } elseif ($query -eq '-filters') { @('zscale', 'tonemap', 'sidedata', 'scale', 'format') } else { @($Encoder, 'ac3') }
+            foreach ($name in $required) {
+                if ($listing -notmatch ('(?m)\s' + [regex]::Escape($name) + '\s')) { throw "HDR to SDR requires FFmpeg with $name support. Select a full FFmpeg build in Settings." }
+            }
+        } finally { $process.Dispose() }
+    }
+    $script:HdrToolsChecked = $capabilityKey
+}
+
 function New-ConversionPlan {
     param(
         [Parameter(Mandatory = $true)]$Item,
         [Parameter(Mandatory = $true)][string]$RootPath,
         [Parameter(Mandatory = $true)][string]$OutputRoot,
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
-        [string]$ConversionType
+        [string]$ConversionType,
+        [string]$FfprobeExe,
+        [int]$DolbyQuality = 18
     )
 
     if ([string]::IsNullOrWhiteSpace($ConversionType)) {
@@ -1897,11 +1965,88 @@ function New-ConversionPlan {
     }
     if ([string]::IsNullOrWhiteSpace($ConversionType) -or $ConversionType -eq "NONE") { return $null }
 
+    if (($ConversionType -in @('VIDEO', 'VIDEO_NO_SUBS') -or ($ConversionType -eq 'STREAMS' -and $Item.CustomConvertVideo)) -and ($Item.Flags.Hdr10 -or $Item.Flags.DolbyVision)) {
+        throw 'HDR video needs tone mapping. In Choose conversion, select the SDR conversion for the detected HDR format.'
+    }
+
     $outExt = Get-PreferredOutputExtension -Item $Item -ConversionType $ConversionType
     $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt
     $args = @("-hide_banner", "-n", "-i", $Item.FilePath)
+    $label = Get-ConversionChoiceLabel -Item $Item -Type $ConversionType
 
     switch ($ConversionType) {
+        { $_ -in @('DOVI_HDR10', 'DOVI_SDR') } {
+            if (-not $Item.Flags.DolbyVision) { throw 'This conversion requires a detected Dolby Vision video stream.' }
+            $videoStreams = @(Get-StreamsOfType -Item $Item -Type 'video')
+            $video = $videoStreams[0]
+            if (@($videoStreams | Select-Object -Skip 1 | Where-Object { Test-StreamHasDolbyVision -VideoStream $_ }).Count -gt 0) {
+                throw 'Multiple Dolby Vision video tracks were detected. Keep the desired video track before converting.'
+            }
+            $hdr10 = $ConversionType -eq 'DOVI_HDR10'
+            $dovi = (Get-PropertyValue -InputObject $video -Name 'side_data_list') | Where-Object { $_.side_data_type -match 'DOVI configuration record' } | Select-Object -First 1
+            if ([string]::IsNullOrWhiteSpace($FfprobeExe)) { throw 'Dolby Vision conversion needs FFprobe to verify decoded video metadata.' }
+            $sourceSample = Invoke-FfprobeJson -FilePath $Item.FilePath -FfprobeExe $FfprobeExe -SampleVideoFrames
+            $sourceSideData = @((Get-PropertyValue -InputObject $sourceSample -Name 'frames') | ForEach-Object { Get-PropertyValue -InputObject $_ -Name 'side_data_list' } | Where-Object { $_ })
+            $decodedDolby = @($sourceSideData | Where-Object { $_.side_data_type -eq 'Dolby Vision Metadata' })
+            $hasHdr10Plus = @($sourceSideData | Where-Object { $_.side_data_type -match 'HDR10\+|SMPTE2094-40' }).Count -gt 0
+            if ($hdr10 -and -not $hasHdr10Plus -and $decodedDolby.Count -gt 0 -and $null -ne $dovi -and $dovi.dv_profile -eq 8 -and $dovi.dv_bl_signal_compatibility_id -eq 1 -and $dovi.bl_present_flag -eq 1 -and $dovi.el_present_flag -eq 0 -and (Test-Hdr10HevcVideo $video)) {
+                Assert-HdrToneMappingTools -FfmpegExe $FfmpegExe -CopyHdr10
+                $copyArgs = @('-map', '0', '-c', 'copy', '-bsf:v:0', 'dovi_rpu=strip=1')
+                $mp4 = [IO.Path]::GetExtension($Item.FilePath) -in @('.mp4', '.m4v')
+                $muxer = if ($mp4) { 'mp4' } else { 'matroska' }
+                if ($mp4) { $copyArgs += @('-tag:v:0', 'hvc1', '-movflags', '+faststart') }
+                # Check that this build can write the stripped codec parameters into the target container.
+                $testPath = [IO.Path]::GetTempFileName()
+                try {
+                    $testArgs = @('-hide_banner', '-y', '-i', $Item.FilePath) + $copyArgs + @('-t', '0.25', '-f', $muxer, $testPath)
+                    $test = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan ([pscustomobject]@{ Arguments = $testArgs }) -Item $Item
+                } finally {
+                    Remove-Item -LiteralPath $testPath -Force -ErrorAction SilentlyContinue
+                }
+                if ($test.ExitCode -eq 0) {
+                    if ($mp4) { $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension '.mp4' }
+                    $args += $copyArgs + @($outputPath)
+                    $label = 'Keep the verified HDR10 base layer. Remove Dolby Vision metadata and copy all tracks without re-encoding.'
+                    break
+                }
+            }
+            if ($decodedDolby.Count -eq 0) {
+                throw 'FFprobe could not decode Dolby Vision color metadata from the first video packets. Conversion stopped to avoid incorrect colors.'
+            }
+            Assert-HdrToneMappingTools -FfmpegExe $FfmpegExe -Encoder 'hevc_nvenc' -DolbyVision
+            $colorOptions = if ($hdr10) { 'colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084' } else { 'colorspace=bt709:color_primaries=bt709:color_trc=bt709' }
+            $filter = "hwupload,libplacebo=apply_dolbyvision=true:${colorOptions}:range=tv:format=yuv420p10le,hwdownload,format=yuv420p10le,format=p010le"
+            $filter += ',sidedata=mode=delete:type=DYNAMIC_HDR_PLUS'
+            if (-not $hdr10) {
+                $filter += ',sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL'
+            }
+            $label += " Apply Dolby Vision colors and re-encode with NVIDIA (CQ $DolbyQuality)."
+            $args = @('-hide_banner', '-n', '-init_hw_device', 'vulkan=vk', '-filter_hw_device', 'vk', '-i', $Item.FilePath,
+                '-map', '0', '-c', 'copy', '-filter:v:0', $filter, '-c:v:0', 'hevc_nvenc', '-preset:v:0', 'p2',
+                '-tune:v:0', 'hq', '-profile:v:0', 'main10', '-rc:v:0', 'vbr', '-cq:v:0', "$DolbyQuality", '-b:v:0', '0', $outputPath)
+        }
+        { $_ -in @('HDR10_SDR', 'HDR10_SDR_1080', 'HDR10_SDR_HEVC') } {
+            $hevc = $ConversionType -eq 'HDR10_SDR_HEVC'
+            $encoder = if ($hevc) { 'libx265' } else { 'libx264' }
+            $pixelFormat = if ($hevc) { 'yuv420p10le' } else { 'yuv420p' }
+            $profile = if ($hevc) { 'main10' } else { 'high' }
+            $filter = Get-Hdr10SdrFilter -Item $Item -FullHd ($ConversionType -eq 'HDR10_SDR_1080') -TenBit $hevc
+            Assert-HdrToneMappingTools -FfmpegExe $FfmpegExe -Encoder $encoder
+            $args += @('-filter_threads', '2', '-map', '0:v:0', '-map', '0:a?', '-map', '0:s?', '-map', '0:t?', '-map_chapters', '0',
+                '-vf', $filter, '-c:v', $encoder, '-preset', 'medium', '-crf', '18', '-profile:v', $profile, '-pix_fmt', $pixelFormat,
+                '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
+                '-map_metadata:s:v:0', '-1', '-c:a', 'ac3', '-b:a', '640k', '-c:s', 'copy', '-c:t', 'copy')
+            # Bound x265's separate worker pool as well as FFmpeg's thread limit.
+            # Explicit SDR signaling prevents inherited HDR SEI in the encoded bitstream.
+            if ($hevc) { $args += @('-x265-params', 'pools=4:frame-threads=2:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:hdr10=0:hdr10-opt=0') }
+            # Preserve mono/stereo/5.1 channel counts; downmix wider layouts to 5.1.
+            $audio = @(Get-StreamsOfType -Item $Item -Type 'audio')
+            for ($a = 0; $a -lt $audio.Count; $a++) {
+                $channels = [int](Get-PropertyValue -InputObject $audio[$a] -Name 'channels' -Default 2)
+                $args += @("-ac:a:$a", [string][Math]::Min(6, [Math]::Max(1, $channels)))
+            }
+            $args += $outputPath
+        }
         "REMUX_HEVC_TAG" {
             $args += @("-map", "0", "-c", "copy", "-tag:v:0", "hvc1", "-movflags", "+faststart", $outputPath)
         }
@@ -1974,7 +2119,7 @@ function New-ConversionPlan {
 
     [pscustomobject]@{
         Type       = $ConversionType
-        Label      = Get-ConversionChoiceLabel -Item $Item -Type $ConversionType
+        Label      = $label
         OutputPath = $outputPath
         Arguments  = $args
         Command    = New-CommandLine -ExePath $FfmpegExe -Arguments $args
@@ -2078,7 +2223,7 @@ function New-CompatibilityItem {
                 "supported" { $motivos.Add("Dolby Vision detected; this profile supports it, subject to the exact stream profile and app.") }
                 "unsupported" {
                     $flags.ReviewIssue = $true
-                    $motivos.Add("Dolby Vision detected; this profile does not target Dolby Vision. Test the HDR10/SDR fallback before converting.")
+                    $motivos.Add("Dolby Vision detected. If playback fails or colors look purple, choose Dolby Vision to HDR10 or try SDR for wider compatibility.")
                 }
                 default {
                     $flags.ReviewIssue = $true
@@ -2318,11 +2463,21 @@ function Invoke-VideoAnalysis {
         $Profile,
         [scriptblock]$OnProgress,
         [scriptblock]$OnLog,
-        [scriptblock]$OnShouldCancel
+        [scriptblock]$OnShouldCancel,
+        [string[]]$SelectedPaths = $BridgeFilePath
     )
 
     $root = (Resolve-Path -LiteralPath $RootPath -ErrorAction Stop).Path
-    $files = @(Get-VideoFiles -RootPath $root -Extensions $Extensions -IncludeSubfolders $IncludeSubfolders)
+    if ($null -ne $SelectedPaths -and $SelectedPaths.Count -gt 0) {
+        $files = @(foreach ($selectedPath in ($SelectedPaths | Select-Object -Unique)) {
+            $file = Get-Item -LiteralPath $selectedPath -ErrorAction Stop
+            $prefix = $root.TrimEnd('\') + '\'
+            if ($file.PSIsContainer -or -not $file.FullName.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'A selected file is outside the current library.' }
+            $file
+        })
+    } else {
+        $files = @(Get-VideoFiles -RootPath $root -Extensions $Extensions -IncludeSubfolders $IncludeSubfolders)
+    }
     $results = New-Object System.Collections.Generic.List[object]
     $total = $files.Count
     $index = 0
@@ -2474,6 +2629,25 @@ function Export-ConversionScript {
     return $ScriptPath
 }
 
+function Write-BridgeProgress {
+    param([int]$Index, [int]$Total, [string]$Path, $FilePercent)
+
+    if ([string]::IsNullOrWhiteSpace($BridgeProgressPath)) { return }
+    $snapshot = [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = [int]$FilePercent } | ConvertTo-Json -Compress
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($snapshot)
+        $stream = [IO.File]::Open($BridgeProgressPath, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+        } finally {
+            $stream.Dispose()
+        }
+    }
+    catch [IO.IOException], [UnauthorizedAccessException] {
+        # Progress reporting is best effort. A locked snapshot must never abort the task.
+    }
+}
+
 function Invoke-FfmpegPlan {
     param(
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
@@ -2490,6 +2664,10 @@ function Invoke-FfmpegPlan {
     if ($ThreadLimit -gt 0 -and $progressArgs.Count -gt 0) {
         $last = $progressArgs.Count - 1
         $progressArgs = @($progressArgs[0..($last - 1)]) + @('-threads', "$ThreadLimit", $progressArgs[$last])
+        $x265Index = [Array]::IndexOf($progressArgs, '-x265-params')
+        if ($x265Index -ge 0) {
+            $progressArgs[$x265Index + 1] = $progressArgs[$x265Index + 1] -replace 'pools=\d+', "pools=$ThreadLimit" -replace 'frame-threads=\d+', ('frame-threads=' + [Math]::Min(2, $ThreadLimit))
+        }
     }
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $FfmpegExe
@@ -2514,6 +2692,7 @@ function Invoke-FfmpegPlan {
         [double]$duration = $Item.DurationSeconds
     }
 
+    $lastPercent = 0
     while ($true) {
         if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) {
             try {
@@ -2535,28 +2714,66 @@ function Invoke-FfmpegPlan {
             }
         }
 
-        $line = $process.StandardOutput.ReadLine()
+        # Keep cancellation responsive even when FFmpeg has not emitted progress.
+        $lineTask = $process.StandardOutput.ReadLineAsync()
+        while (-not $lineTask.Wait(200)) {
+            if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) {
+                try { if (-not $process.HasExited) { $process.Kill() } } catch { }
+                $process.WaitForExit()
+                return [pscustomobject]@{ ExitCode = $process.ExitCode; ErrorText = ''; Cancelled = $true }
+            }
+        }
+        $line = $lineTask.GetAwaiter().GetResult()
         if ($null -eq $line) {
             break
         }
 
-        if ($line -match "^out_time_ms=(\d+)") {
+        if ($line -match "^out_time_(?:us|ms)=(\d+)") {
             if ($duration -gt 0 -and $null -ne $OnFileProgress) {
                 $seconds = ([double]$Matches[1]) / 1000000.0
-                $percent = [Math]::Min(100, [Math]::Max(0, ($seconds / $duration) * 100))
-                & $OnFileProgress $percent
+                $percent = [int][Math]::Min(99, [Math]::Floor(($seconds / $duration) * 100))
+                if ($percent -gt $lastPercent) {
+                    $lastPercent = $percent
+                    & $OnFileProgress $percent
+                }
             }
         }
     }
 
     $process.WaitForExit()
     $stderr = $stderrTask.GetAwaiter().GetResult()
-    if ($null -ne $OnFileProgress) { & $OnFileProgress 100 }
+    if ($process.ExitCode -eq 0 -and $null -ne $OnFileProgress) { & $OnFileProgress 100 }
 
     return [pscustomobject]@{
         ExitCode = $process.ExitCode
         ErrorText = $stderr.Trim()
         Cancelled = $false
+    }
+}
+
+function Invoke-BridgeSubtitlePlan {
+    param([string]$FfmpegExe, [string]$FfprobeExe, $Plan, $Item, [int]$Index, [int]$Total)
+    $temporary = Join-Path (Split-Path -LiteralPath $Plan.OutputPath) ('.fixmyvid-part-' + [Guid]::NewGuid().ToString('N') + [IO.Path]::GetExtension($Plan.OutputPath))
+    $arguments = @($Plan.Arguments)
+    $arguments[$arguments.Count - 1] = $temporary
+    $temporaryPlan = [pscustomobject]@{ OutputPath = $temporary; Arguments = $arguments }
+    try {
+        $cancel = { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath) }
+        if (& $cancel) { throw 'Conversion cancelled by user.' }
+        $result = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan $temporaryPlan -Item $Item -OnShouldCancel $cancel -OnFileProgress {
+            param($percent)
+            Write-BridgeProgress $Index $Total $Item.FilePath $percent
+        }
+        if ($result.Cancelled) { throw 'Conversion cancelled by user.' }
+        if ($result.ExitCode -ne 0) { throw "Subtitle processing failed: $($result.ErrorText)" }
+        if (-not (Test-Path -LiteralPath $temporary) -or (Get-Item -LiteralPath $temporary).Length -eq 0) { throw 'FFmpeg produced no usable subtitle output.' }
+        $probe = Invoke-FfprobeJson -FilePath $temporary -FfprobeExe $FfprobeExe
+        if (@(Get-PropertyValue -InputObject $probe -Name 'streams' -Default @()).Count -eq 0) { throw 'The subtitle output could not be validated.' }
+        [IO.File]::Move($temporary, $Plan.OutputPath)
+        return $result
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -2567,6 +2784,7 @@ function Invoke-ConversionPlans {
         [Parameter(Mandatory = $true)][string]$OutputRoot,
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
         [string]$FfprobeExe,
+        [int]$DolbyQuality = 18,
         [bool]$ValidateOutput = $false,
         [int]$ThreadLimit = 0,
         [scriptblock]$OnProgress,
@@ -2576,7 +2794,7 @@ function Invoke-ConversionPlans {
 
     $plans = New-Object System.Collections.Generic.List[object]
     foreach ($item in $Items) {
-        $plan = New-ConversionPlan -Item $item -RootPath $RootPath -OutputRoot $OutputRoot -FfmpegExe $FfmpegExe
+        $plan = New-ConversionPlan -Item $item -RootPath $RootPath -OutputRoot $OutputRoot -FfmpegExe $FfmpegExe -FfprobeExe $FfprobeExe -DolbyQuality $DolbyQuality
         if ($null -ne $plan) {
             $plans.Add([pscustomobject]@{ Item = $item; Plan = $plan })
         }
@@ -2618,7 +2836,7 @@ function Invoke-ConversionPlans {
         $ffmpegResult = Invoke-FfmpegPlan -FfmpegExe $FfmpegExe -Plan $temporaryPlan -Item $item -OnFileProgress {
             param($FilePercent)
             if ($null -ne $OnProgress) {
-                & $OnProgress $index $total $item.FilePath $FilePercent
+                & $OnProgress $index $total $item.FilePath ([Math]::Min(99, $FilePercent))
             }
         } -ThreadLimit $ThreadLimit -OnShouldCancel $OnShouldCancel
         if ($ffmpegResult.Cancelled) {
@@ -2634,14 +2852,41 @@ function Invoke-ConversionPlans {
             try { if (Test-Path -LiteralPath $temporaryOutputPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryOutputPath -Force -ErrorAction Stop } } catch { }
             throw "Conversion failed: ffmpeg did not create a usable output for $($item.RelativePath)."
         }
-        if ($ValidateOutput) {
+        $isSdrOutput = $plan.Type -in @('HDR10_SDR', 'HDR10_SDR_1080', 'HDR10_SDR_HEVC', 'DOVI_SDR')
+        $isDolbyConversion = $plan.Type -in @('DOVI_HDR10', 'DOVI_SDR')
+        if ($ValidateOutput -or $isSdrOutput -or $isDolbyConversion) {
             if ([string]::IsNullOrWhiteSpace($FfprobeExe)) { throw 'Post-conversion validation needs FFprobe.' }
             $probe = Invoke-FfprobeJson -FilePath $temporaryOutputPath -FfprobeExe $FfprobeExe
             $outputStreams = @(Get-PropertyValue -InputObject $probe -Name 'streams' -Default @())
             if ($outputStreams.Count -eq 0) { throw "Validation failed: the output has no readable streams for $($item.RelativePath)." }
+            if ($isSdrOutput) {
+                $sdr = @($outputStreams | Where-Object { $_.codec_type -eq 'video' })[0]
+                $expectedCodec = if ($plan.Type -in @('HDR10_SDR_HEVC', 'DOVI_SDR')) { 'hevc' } else { 'h264' }
+                $expectedPixels = if ($expectedCodec -eq 'hevc') { 'yuv420p10le' } else { 'yuv420p' }
+                if ($sdr.codec_name -ne $expectedCodec -or $sdr.pix_fmt -ne $expectedPixels -or $sdr.color_transfer -ne 'bt709' -or $sdr.color_primaries -ne 'bt709' -or $sdr.color_space -ne 'bt709' -or $sdr.color_range -ne 'tv' -or (Test-StreamHasHdr10 -VideoStream $sdr) -or (Test-StreamHasDolbyVision -VideoStream $sdr)) {
+                    throw "SDR validation failed: expected $expectedCodec / $expectedPixels BT.709 limited-range video. The partial copy was not published."
+                }
+            }
+            if ($isDolbyConversion) {
+                $video = @($outputStreams | Where-Object { $_.codec_type -eq 'video' })[0]
+                if ($plan.Type -eq 'DOVI_HDR10' -and (-not (Test-Hdr10HevcVideo $video) -or (Test-StreamHasDolbyVision -VideoStream $video))) {
+                    throw 'HDR10 validation failed: expected HEVC 10-bit BT.2020/PQ video without Dolby Vision.'
+                }
+                $sourceVideo = @(Get-StreamsOfType -Item $item -Type 'video')[0]
+                if ($video.width -ne $sourceVideo.width -or $video.height -ne $sourceVideo.height) {
+                    throw 'Dolby Vision conversion changed the video dimensions unexpectedly.'
+                }
+                $sample = Invoke-FfprobeJson -FilePath $temporaryOutputPath -FfprobeExe $FfprobeExe -SampleVideoFrames
+                $frames = @(Get-PropertyValue -InputObject $sample -Name 'frames' | Where-Object { $null -ne $_ })
+                $dynamicSideData = @($frames | ForEach-Object { Get-PropertyValue -InputObject $_ -Name 'side_data_list' } | Where-Object { $_ -and $_.side_data_type -match 'Dolby Vision|DOVI|HDR10\+|SMPTE2094-40' })
+                if ($frames.Count -eq 0 -or $dynamicSideData.Count -gt 0) {
+                    throw 'Output validation failed: expected decodable frames without Dolby Vision or HDR10+ metadata.'
+                }
+            }
             if ($null -ne $OnLog) { & $OnLog ("Validated output: {0}" -f ([IO.Path]::GetFileName($finalOutputPath))) }
         }
-        Move-Item -LiteralPath $temporaryOutputPath -Destination $finalOutputPath -ErrorAction Stop
+        [IO.File]::Move($temporaryOutputPath, $finalOutputPath)
+        if ($null -ne $OnProgress) { & $OnProgress $index $total $item.FilePath 100 }
         }
         catch {
             try { if (Test-Path -LiteralPath $temporaryOutputPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryOutputPath -Force -ErrorAction Stop } } catch { }
@@ -5147,9 +5392,7 @@ if ($BridgeAnalyze) {
         if ($bridgeProfile.Count -eq 0) { $bridgeProfile = @($bridgeProfiles | Select-Object -First 1) }
         $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
             param($Index, $Total, $Path)
-            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) {
-                [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8
-            }
+            Write-BridgeProgress $Index $Total $Path 0
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         $safeItems = foreach ($item in $bridgeItems) {
             [pscustomobject]@{
@@ -5201,7 +5444,7 @@ if ($BridgeRecoverIncomplete) {
         $resolvedFfprobe = Resolve-ToolPath -ToolPath $bridgeFfprobePath -ToolName 'Ffprobe'
         $resolvedFfmpeg = Resolve-ToolPath -ToolPath $bridgeFfmpegPath -ToolName 'Ffmpeg'
         $paths = @($BridgeFilePath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { (Resolve-Path -LiteralPath $_ -ErrorAction Stop).Path })
-        $result = @(Invoke-RecoveryPlans -FilePaths $paths -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -OnProgress { param($Index, $Total, $Path, $FilePercent) if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 } } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
+        $result = @(Invoke-RecoveryPlans -FilePaths $paths -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         [pscustomobject]@{ Recovered = $result.Count; Items = $result } | ConvertTo-Json -Depth 6 -Compress
     }
     catch {
@@ -5231,12 +5474,28 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         foreach ($filePath in $BridgeFilePath) { if (-not [string]::IsNullOrWhiteSpace($filePath)) { [void]$wantedPaths.Add((Resolve-Path -LiteralPath $filePath -ErrorAction Stop).Path) } }
         $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
             param($Index, $Total, $Path)
-            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+            Write-BridgeProgress $Index $Total $Path 0
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         $selectedItems = @($bridgeItems | Where-Object { $wantedPaths.Contains($_.FilePath) })
-        if (-not [string]::IsNullOrWhiteSpace($BridgeConversionType)) {
+        if ($BridgeConversionType -eq 'RECOMMENDED') {
             foreach ($item in $selectedItems) {
-                $allowed = @((Get-AvailableConversionChoices -Item $item) | ForEach-Object { $_.Type })
+                if ($item.Status -eq 'ERROR') { throw "Cannot convert unreadable media: $($item.RelativePath)" }
+                if ($item.Flags.DolbyVision) { $item.SelectedConversionType = 'DOVI_HDR10' }
+                elseif ($item.Flags.Hdr10 -and $item.SelectedConversionType -in @('VIDEO', 'VIDEO_NO_SUBS')) { $item.SelectedConversionType = 'NONE' }
+            }
+            $selectedItems = @($selectedItems | Where-Object { $_.SelectedConversionType -notin @('', 'NONE') })
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($BridgeConversionType)) {
+            foreach ($item in $selectedItems) {
+                # Manual operations depend on available streams, not on whether
+                # the selected television profile already accepts this file.
+                $allowed = @('REMUX_CONTAINER')
+                if ($item.Status -eq 'ERROR') { throw "Cannot convert unreadable media: $($item.RelativePath)" }
+                if (@(Get-StreamsOfType -Item $item -Type 'audio').Count -gt 0) { $allowed += 'AUDIO' }
+                if (@(Get-StreamsOfType -Item $item -Type 'subtitle').Count -gt 0) { $allowed += 'SUBS'; if ('AUDIO' -in $allowed) { $allowed += 'AUDIO_SUBS' } }
+                if (@(Get-StreamsOfType -Item $item -Type 'video').Count -gt 0) { $allowed += @('VIDEO', 'HDR10_SDR', 'HDR10_SDR_1080', 'HDR10_SDR_HEVC'); if ('SUBS' -in $allowed) { $allowed += 'VIDEO_NO_SUBS' } }
+                if ($item.Flags.HevcMp4Hev1) { $allowed += 'REMUX_HEVC_TAG' }
+                if ($item.Flags.DolbyVision) { $allowed += @('DOVI_HDR10', 'DOVI_SDR') }
                 if ($BridgeConversionType -notin $allowed -or $BridgeConversionType -eq 'NONE') { throw "The manual action $BridgeConversionType is not safe for $($item.RelativePath). No files were converted." }
                 $item.SelectedConversionType = $BridgeConversionType
             }
@@ -5247,16 +5506,16 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         # Block only operations that would actually re-encode HDR/Dolby Vision video to H.264.
         $hdrUnsafeItems = @($selectedItems | Where-Object { (($_.SelectedConversionType -in @('VIDEO', 'VIDEO_NO_SUBS')) -or ($_.SelectedConversionType -eq 'STREAMS' -and $_.CustomConvertVideo)) -and ($_.Flags.Hdr10 -or $_.Flags.DolbyVision) })
         if ($hdrUnsafeItems.Count -gt 0) {
-            throw "HDR10 or Dolby Vision was detected in $($hdrUnsafeItems[0].RelativePath). Automatic H.264 conversion is blocked because HDR-to-SDR tone mapping must be chosen explicitly; preserve the source or use a dedicated HDR workflow."
+            throw "HDR was detected in $($hdrUnsafeItems[0].RelativePath). In Choose conversion, select the SDR conversion for the detected HDR format."
         }
         if ($BridgePreviewConvert) {
-            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg; [pscustomobject]@{ RelativePath = $item.RelativePath; OutputPath = $plan.OutputPath; Command = $plan.Command } })
+            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality; [pscustomobject]@{ RelativePath = $item.RelativePath; Description = $plan.Label; OutputPath = $plan.OutputPath; Command = $plan.Command } })
             [pscustomobject]@{ Plans = $plans } | ConvertTo-Json -Depth 5 -Compress
             return
         }
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
         $threadLimit = switch ($BridgeResourceMode) { 'low' { 1 } 'fast' { [Math]::Min(8, [Math]::Max(2, [Environment]::ProcessorCount - 1)) } default { [Math]::Min(4, [Math]::Max(2, [Environment]::ProcessorCount - 2)) } }
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 } } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
+        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount; Items = @($selectedItems | ForEach-Object { $_.RelativePath }) } | ConvertTo-Json -Depth 4 -Compress
     }
     catch {
@@ -5319,7 +5578,7 @@ if ($BridgeInspectTracks -or $BridgeApplyTracks) {
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
         $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -OnProgress {
             param($Index, $Total, $Path, $FilePercent)
-            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+            Write-BridgeProgress $Index $Total $Path $FilePercent
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Depth 3 -Compress
     }
@@ -5346,7 +5605,7 @@ if ($BridgeApplyLanguageProfile) {
         foreach ($filePath in $BridgeFilePath) { [void]$wantedPaths.Add((Resolve-Path -LiteralPath $filePath -ErrorAction Stop).Path) }
         $selectedItems = @((Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $profile[0] -OnProgress {
             param($Index, $Total, $Path)
-            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = 0 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+            Write-BridgeProgress $Index $Total $Path 0
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }) | Where-Object { $wantedPaths.Contains($_.FilePath) })
         if ($selectedItems.Count -ne $wantedPaths.Count) { throw 'One or more selected files could not be analyzed.' }
         foreach ($item in $selectedItems) {
@@ -5386,7 +5645,7 @@ if ($BridgeApplyLanguageProfile) {
         }
         $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput ([bool]$savedSettings.PostConversionValidation) -OnProgress {
             param($Index, $Total, $Path, $FilePercent)
-            if (-not [string]::IsNullOrWhiteSpace($BridgeProgressPath)) { [pscustomobject]@{ Index = $Index; Total = $Total; Path = $Path; FilePercent = if ($null -eq $FilePercent) { 0 } else { [int]$FilePercent } } | ConvertTo-Json -Compress | Set-Content -LiteralPath $BridgeProgressPath -Encoding UTF8 }
+            Write-BridgeProgress $Index $Total $Path $FilePercent
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Compress
     }
@@ -5412,7 +5671,7 @@ if ($BridgeEmbedSrt) {
         $completed = 0
         foreach ($item in $items) {
             $plan = New-SubtitleEmbedPlan -Item $item -SrtPath (Resolve-Path -LiteralPath $BridgeSrtPath).Path -Language $BridgeSubtitleLanguage -RemoveBitmapSubtitles $false -RemoveAllSubtitles ([bool]$BridgeReplaceAllSubtitles) -SubtitleTitle 'Imported SRT' -FfmpegExe $resolvedFfmpeg
-            $result = Invoke-FfmpegPlan -FfmpegExe $resolvedFfmpeg -Plan $plan -Item $item
+            $result = Invoke-BridgeSubtitlePlan -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -Plan $plan -Item $item -Index ($completed + 1) -Total $items.Count
             if ($result.ExitCode -ne 0) { throw "ffmpeg failed while embedding subtitles in $($item.RelativePath)." }
             $completed++
         }
@@ -5449,7 +5708,7 @@ if ($BridgeMatchSrtBatch -or $BridgeEmbedSrtBatch -or $BridgeExtractSubtitles) {
             $completed = 0
             foreach ($match in $matched) {
                 $plan = New-SubtitleEmbedPlan -Item $match.Item -SrtPath $match.SrtPath -Language $BridgeSubtitleLanguage -RemoveBitmapSubtitles $false -RemoveAllSubtitles ([bool]$BridgeReplaceAllSubtitles) -SubtitleTitle 'Imported batch SRT' -FfmpegExe $resolvedFfmpeg
-                $result = Invoke-FfmpegPlan -FfmpegExe $resolvedFfmpeg -Plan $plan -Item $match.Item
+                $result = Invoke-BridgeSubtitlePlan -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -Plan $plan -Item $match.Item -Index ($completed + 1) -Total $matched.Count
                 if ($result.ExitCode -ne 0) { throw "ffmpeg failed while embedding subtitles in $($match.Item.RelativePath)." }
                 $completed++
             }
@@ -5470,7 +5729,7 @@ if ($BridgeMatchSrtBatch -or $BridgeEmbedSrtBatch -or $BridgeExtractSubtitles) {
         }
         $completed = 0
         foreach ($job in $jobs) {
-            $result = Invoke-FfmpegPlan -FfmpegExe $resolvedFfmpeg -Plan $job.Plan -Item $job.Item
+            $result = Invoke-BridgeSubtitlePlan -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -Plan $job.Plan -Item $job.Item -Index ($completed + 1) -Total $jobs.Count
             if ($result.ExitCode -ne 0) { throw "ffmpeg failed while extracting subtitles from $($job.Item.RelativePath)." }
             $completed++
         }

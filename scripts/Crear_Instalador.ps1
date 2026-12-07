@@ -7,7 +7,7 @@ param(
     [switch]$LocalOnly
 )
 
-$baseDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$baseDir = Split-Path -Parent $PSScriptRoot
 $installerScript = Join-Path $baseDir 'installer\FixMyVid.iss'
 $outputDir = if ($LocalOnly) {
     Join-Path $baseDir 'installer\output\local'
@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
         & dotnet build (Join-Path $baseDir 'FixMyVid.csproj') -c $Configuration
         if ($LASTEXITCODE -ne 0) { throw "Fix My Vid desktop framework-dependent build failed with exit code $LASTEXITCODE." }
     } else {
-        & (Join-Path $baseDir 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration -LocalOnly:$LocalOnly
+        & (Join-Path $PSScriptRoot 'Publicar_Paquetes_Instalador.ps1') -Configuration $Configuration -LocalOnly:$LocalOnly
         if ($LASTEXITCODE -ne 0) { throw "Fix My Vid self-contained build failed with exit code $LASTEXITCODE." }
     }
 }

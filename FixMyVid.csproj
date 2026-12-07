@@ -3,32 +3,30 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <EnableDefaultItems>false</EnableDefaultItems>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FixMyVid</AssemblyName>
-    <Version>0.2.3</Version>
-    <AssemblyVersion>0.2.3.0</AssemblyVersion>
-    <FileVersion>0.2.3.0</FileVersion>
+    <Version>0.3.0-beta.4</Version>
+    <AssemblyVersion>0.3.0.3</AssemblyVersion>
+    <FileVersion>0.3.0.3</FileVersion>
     <ApplicationIcon>src\FixMyVid.Desktop\FixMyVid.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="FixMyVid.LocalEngine\**\*.cs" />
-    <EmbeddedResource Remove="FixMyVid.LocalEngine\**\*" />
-    <None Remove="FixMyVid.LocalEngine\**\*" />
-    <Compile Remove="FixMyVid.LocalLauncher\**\*.cs" />
-    <EmbeddedResource Remove="FixMyVid.LocalLauncher\**\*" />
-    <None Remove="FixMyVid.LocalLauncher\**\*" />
-    <ApplicationDefinition Remove="FixMyVid.LocalLauncher\App.xaml" />
-    <Page Remove="FixMyVid.LocalLauncher\**\*.xaml" />
-    <ApplicationDefinition Remove="src\FixMyVid.Desktop\App.xaml" />
-    <Page Remove="src\FixMyVid.Desktop\**\*.xaml" />
+    <InternalsVisibleTo Include="FixMyVid.Smoke" />
+    <Compile Include="src\FixMyVid.Desktop\**\*.cs" />
     <ApplicationDefinition Include="src\FixMyVid.Desktop\App.xaml" />
     <Page Include="src\FixMyVid.Desktop\**\*.xaml" Exclude="src\FixMyVid.Desktop\App.xaml" />
     <None Include="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" Link="FixMyVid.Legacy\analizar_pelis_mejorado.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="FixMyVid.Legacy\profiles.json" Link="FixMyVid.Legacy\profiles.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Per-user legacy settings and the optional Windows Forms fallback executable are deliberately not tracked. -->
-    <!-- Include them in a local distribution when present, but never make a clean CI build depend on them. -->
+    <None Include="tools/restoration/dnn-win-x64/**/*"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="Exists('tools/restoration/dnn-win-x64/ffmpeg-dnn.exe')" />
+    <None Include="tools/restoration/rife-stream-win-x64/**/*"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="Exists('tools/restoration/rife-stream-win-x64/fixmyvid-rife.exe')" />
+    <!-- Optional developer tool paths; installer excludes per-user settings. -->
+
     <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\settings.json')" />
-    <None Include="FixMyVid.Legacy\FixMyVid.exe" Link="FixMyVid.Legacy\FixMyVid.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\FixMyVid.exe')" />
   </ItemGroup>
 </Project>

@@ -27,9 +27,9 @@ public partial class BatchProfileWindow : Window
     {
         var builtIn = new List<SavedBatchProfile>
         {
-            new("Spanish — best audio, no subtitles", true, false, false, true, false, false, false, false, false, false),
-            new("Spanish + English — best audio, no subtitles", true, true, false, true, false, false, false, false, false, false),
-            new("Spanish — keep all tracks, no subtitles", true, false, false, false, false, false, false, false, false, false)
+            new("Spanish — best audio, no subtitles", true, false, false, true, RemoveSubtitles: true),
+            new("Spanish + English — best audio, no subtitles", true, true, false, true, RemoveSubtitles: true),
+            new("Spanish — keep all tracks, no subtitles", true, false, false, false, RemoveSubtitles: true)
         };
         try
         {
@@ -56,6 +56,7 @@ public partial class BatchProfileWindow : Window
     {
         var name = SaveNameText.Text.Trim();
         if (string.IsNullOrWhiteSpace(name)) { MessageBox.Show("Enter a name to save this profile.", "Save profile", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (_profiles.Take(3).Any(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))) { MessageBox.Show("Choose a different name to keep the built-in profiles available.", "Save profile", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var profile = BuildProfile(name);
         try
         {
@@ -82,7 +83,12 @@ public partial class BatchProfileWindow : Window
         DialogResult = true;
     }
     private void SubtitleModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSubtitleLanguageAvailability();
-    private void UpdateSubtitleLanguageAvailability() => SubtitleLanguagePanel.IsEnabled = SubtitleModeCombo.SelectedIndex == 1;
+    private void UpdateSubtitleLanguageAvailability()
+    {
+        // SelectionChanged also fires during InitializeComponent, before the panel exists.
+        if (SubtitleLanguagePanel is not null && SubtitleModeCombo is not null)
+            SubtitleLanguagePanel.IsEnabled = SubtitleModeCombo.SelectedIndex == 1;
+    }
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 }
 

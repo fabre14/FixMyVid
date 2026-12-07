@@ -5,7 +5,7 @@ param(
     [switch]$LocalOnly
 )
 
-$baseDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$baseDir = Split-Path -Parent $PSScriptRoot
 $stagingRoot = Join-Path $baseDir 'installer\staging'
 $desktopOutput = Join-Path $stagingRoot 'Desktop'
 $launcherOutput = Join-Path $stagingRoot 'Local'

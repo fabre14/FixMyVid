@@ -38,7 +38,14 @@ jobs:
 
       - name: Build desktop, engine and launcher
         shell: pwsh
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Compilar_FixMyVid.ps1 -Configuration Release
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts/Compilar_FixMyVid.ps1 -Configuration Release -IncludeCompanions
+
+      - name: Upload Fix My Vid desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FixMyVid-Desktop
+          path: bin/Release/net8.0-windows/
+          if-no-files-found: error
 
       - name: Upload local launcher artifact
         uses: actions/upload-artifact@v4

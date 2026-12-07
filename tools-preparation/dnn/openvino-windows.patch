@@ -1,0 +1,16 @@
+--- a/libavfilter/dnn/dnn_backend_openvino.c
++++ b/libavfilter/dnn/dnn_backend_openvino.c
+@@ -33,7 +33,13 @@
+ #include "libavutil/detection_bbox.h"
+ #include "safe_queue.h"
+ #if HAVE_OPENVINO2
++#if defined(_WIN32)
++#include <windows.h>
++#endif
+ #include <openvino/c/openvino.h>
++#if defined(_WIN32)
++#undef BOOLEAN
++#endif
+ #else
+ #include <c_api/ie_c_api.h>
+ #endif
