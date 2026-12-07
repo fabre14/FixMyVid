@@ -23,7 +23,7 @@ jobs:
       - name: Install FFmpeg and FFprobe
         shell: pwsh
         run: |
-          choco install ffmpeg --yes --no-progress
+          choco install ffmpeg --version=8.1.2 --allow-downgrade --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ffmpeg -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
