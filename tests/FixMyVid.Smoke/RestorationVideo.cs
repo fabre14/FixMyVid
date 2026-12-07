@@ -9,7 +9,7 @@ internal static partial class Program
         var engine = new RestorationEngine(ffmpeg, ffprobe);
         var interlaced = Path.Combine(folder, "Interlaced.mkv");
         await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=50:d=1.5",
-            "-vf", "tinterlace=mode=interleave_top", "-c:v", "libx264", "-flags", "+ilme+ildct", "-top", "1", interlaced);
+            "-vf", "tinterlace=mode=interleave_top,setfield=tff", "-c:v", "ffv1", interlaced);
         var fields = await engine.InspectAsync(interlaced, CancellationToken.None);
         Check(RestorationEngine.IsInterlaced(fields) && fields.Fps == "25/1", "The interlaced fixture contains 25 frames and 50 fields per second");
         var request = new RestorationRequest(interlaced, RestorationMode.Clean, 720, 0, 0.2, Cleanup: CleanupMode.CompressionBlocks);
