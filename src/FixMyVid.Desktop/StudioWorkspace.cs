@@ -2,20 +2,11 @@ using System.IO;
 
 namespace FixMyVid.Next;
 
-internal enum WorkspaceArea { Files, Conversion, Restoration, Queue, Logs }
+internal enum WorkspaceArea { Conversion, Restoration, Queue, Logs }
 internal sealed record WorkspaceLogEntry(DateTime Time, string Message);
-internal sealed record StudioAction(string Label, bool Enabled);
 
 internal static class StudioWorkspace
 {
-    public static StudioAction Action(WorkspaceArea area, QuickActionState state, bool busy) => area switch
-    {
-        WorkspaceArea.Conversion => new("Advanced conversion", state.HasSelection),
-        WorkspaceArea.Restoration => new("Restore and upscale", !busy && state.SingleFile),
-        WorkspaceArea.Files => new(state.FixLabel, state.CanFix),
-        _ => new("", false)
-    };
-
     public static bool IsSameProgress(string previous, string current)
     {
         if (!previous.StartsWith("Working on ", StringComparison.Ordinal) || !current.StartsWith("Working on ", StringComparison.Ordinal))

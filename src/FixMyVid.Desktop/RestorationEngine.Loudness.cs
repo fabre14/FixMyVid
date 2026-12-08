@@ -14,10 +14,11 @@ internal sealed partial class RestorationEngine
     private sealed record AudioFormat(int Channels, string Layout, string SampleRate, string Language, string Title,
         string Disposition, string StartTime);
 
-    public async Task<string> NormalizeAudioAsync(string source, int track, IProgress<RestorationProgress> progress, CancellationToken token)
+    public async Task<string> NormalizeAudioAsync(string source, int track, IProgress<RestorationProgress> progress, CancellationToken token,
+        string? outputDirectory = null)
     {
         var media = await InspectAsync(source, token).ConfigureAwait(false);
-        var directory = Path.GetDirectoryName(source)!;
+        var directory = outputDirectory ?? Path.GetDirectoryName(source)!;
         var partial = LoudnessPartial(directory);
         try
         {

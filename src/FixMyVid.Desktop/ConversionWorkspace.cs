@@ -12,7 +12,7 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
 
     public bool Offers(string? type) => type switch
     {
-        "CROP_BARS" or "NORMALIZE_R128" => TotalCount == 1,
+        "CROP_BARS" or "NORMALIZE_R128" or "SCENE_CHAPTERS" or "SEGMENTS" => TotalCount == 1,
         "DOVI_HDR10" or "DOVI_SDR" => DolbyVisionCount > 0,
         "VIDEO" or "VIDEO_NO_SUBS" => !ContainsHdr && HdrCount == 0 && DolbyVisionCount == 0,
         _ when ConversionWorkspace.IsHdrToSdr(type) => HdrCount > 0,
@@ -22,7 +22,7 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
     public ConversionActionState Describe(string? type)
     {
         var dolby = ConversionWorkspace.IsDolbyAction(type);
-        var specialized = type is "CROP_BARS" or "NORMALIZE_R128";
+        var specialized = type is "CROP_BARS" or "NORMALIZE_R128" or "SEGMENTS";
         var scope = specialized ? "1 selected video" : dolby
             ? $"{DolbyVisionCount} of {TotalCount} selected · Dolby Vision"
             : ConversionWorkspace.IsHdrToSdr(type) ? $"{HdrCount} of {TotalCount} selected · HDR10" : $"{TotalCount} selected";
@@ -36,6 +36,7 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
             "VIDEO" or "VIDEO_NO_SUBS" => "H.264 video for SDR sources.",
             "CROP_BARS" => "Detect persistent black bars and review the proposed crop.",
             "NORMALIZE_R128" => "Two-pass EBU R128 · −23 LUFS. Select one or all audio tracks.",
+            "SCENE_CHAPTERS" => "Detect scene changes and write a separate MKV with new chapter markers and copied streams.",
             "REMUX_CONTAINER" => "Changes the container and copies the original streams.",
             _ => "Review output paths and stream changes before converting."
         };

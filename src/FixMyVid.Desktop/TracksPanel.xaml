@@ -1,4 +1,4 @@
-<Window x:Class="FixMyVid.Next.TracksWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Media tracks and batch action" Width="900" Height="600" MinWidth="760" MinHeight="500" WindowStartupLocation="CenterOwner" Typography.NumeralAlignment="Tabular" Background="{StaticResource AppBackground}">
+<local:StudioToolPanel x:Class="FixMyVid.Next.TracksPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FixMyVid.Next" Typography.NumeralAlignment="Tabular" Background="{StaticResource Surface}">
     <Grid Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -65,4 +65,4 @@
             </StackPanel>
         </Grid>
     </Grid>
-</Window>
+</local:StudioToolPanel>

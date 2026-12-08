@@ -9,7 +9,7 @@ namespace FixMyVid.Next;
 public partial class MainWindow
 {
     private readonly ObservableCollection<WorkspaceLogEntry> _workspaceLog = [];
-    private WorkspaceArea _workspaceArea;
+    private WorkspaceArea _workspaceArea = WorkspaceArea.Conversion;
     private bool _workspaceReady;
     private int _toolRefresh;
 
@@ -20,6 +20,8 @@ public partial class MainWindow
         activityProperty.AddValueChanged(ActivityText, RecordActivity);
         Closed += (_, _) => activityProperty.RemoveValueChanged(ActivityText, RecordActivity);
         Loaded += async (_, _) => await RefreshToolsAsync();
+        Loaded += async (_, _) => await RefreshHardwareAsync();
+        InitializeEditors();
         _workspaceReady = true;
         RenderWorkspace();
     }
@@ -31,35 +33,33 @@ public partial class MainWindow
         RenderWorkspace();
     }
 
-    private void RenderWorkspace()
+    private void NavigateTo(WorkspaceArea area)
     {
-        var files = _workspaceArea is WorkspaceArea.Files or WorkspaceArea.Conversion or WorkspaceArea.Restoration;
-        FileWorkspace.Visibility = FileInspector.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.Width = new GridLength(files ? 340 : 0);
-        InspectorGap.Width = new GridLength(files ? 12 : 0);
-        WorkspaceTitle.Text = _workspaceArea.ToString();
-        InspectorTitle.Text = _workspaceArea switch
-        {
-            WorkspaceArea.Conversion => "Conversion settings",
-            WorkspaceArea.Restoration => "Restoration source",
-            _ => "Inspector"
-        };
-        QueueWorkspace.Visibility = _workspaceArea == WorkspaceArea.Queue ? Visibility.Visible : Visibility.Collapsed;
-        LogWorkspace.Visibility = _workspaceArea == WorkspaceArea.Logs ? Visibility.Visible : Visibility.Collapsed;
-        ConversionTools.Visibility = _workspaceArea == WorkspaceArea.Restoration ? Visibility.Collapsed : Visibility.Visible;
-        RestorationButton.Visibility = _workspaceArea == WorkspaceArea.Conversion ? Visibility.Collapsed : Visibility.Visible;
-        ConvertButton.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
-        UpdateQuickActions();
+        foreach (ListBoxItem item in WorkspaceNavigation.Items)
+            if (Equals(item.Tag, area.ToString())) { WorkspaceNavigation.SelectedItem = item; break; }
     }
 
-    private void WorkspaceAction_Click(object sender, RoutedEventArgs e)
+    private void RenderWorkspace()
     {
-        switch (_workspaceArea)
+        var files = _workspaceArea is WorkspaceArea.Conversion or WorkspaceArea.Restoration;
+        var showingTool = InlineToolPane.Visibility == Visibility.Visible;
+        FileWorkspace.Visibility = FileInspector.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        InspectorColumn.Width = new GridLength(files && !showingTool ? 266 : 0);
+        InspectorGap.Width = new GridLength(files && !showingTool ? 12 : 0);
+        WorkspaceTitle.Text = _workspaceArea == WorkspaceArea.Restoration ? "Restoration library" : "Video library";
+        InspectorTitle.Text = "Source";
+        QueueWorkspace.Visibility = _workspaceArea == WorkspaceArea.Queue && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        LogWorkspace.Visibility = _workspaceArea == WorkspaceArea.Logs && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        ContextTools.Visibility = _workspaceArea == WorkspaceArea.Conversion && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceContext.Text = _workspaceArea switch
         {
-            case WorkspaceArea.Files: Convert_Click(sender, e); break;
-            case WorkspaceArea.Conversion: Conversion_Click(sender, e); break;
-            case WorkspaceArea.Restoration: Restoration_Click(sender, e); break;
-        }
+            WorkspaceArea.Restoration => "Video and audio restoration · one source at a time",
+            WorkspaceArea.Queue => "Set order, retry jobs or pause dispatch",
+            WorkspaceArea.Logs => "Activity from this session",
+            _ => ""
+        };
+        ConvertButton.Visibility = DispatchMode.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        UpdateQuickActions();
     }
 
     private void RecordActivity(object? sender, EventArgs e)

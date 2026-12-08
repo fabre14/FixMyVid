@@ -5,12 +5,12 @@ using System.Windows.Controls;
 
 namespace FixMyVid.Next;
 
-public partial class BatchProfileWindow : Window
+public partial class BatchProfilePanel : StudioToolPanel
 {
     private readonly List<SavedBatchProfile> _profiles;
     private bool _loading;
 
-    public BatchProfileWindow()
+    public BatchProfilePanel()
     {
         InitializeComponent();
         _profiles = LoadProfiles();
@@ -55,8 +55,8 @@ public partial class BatchProfileWindow : Window
     private void SaveProfile_Click(object sender, RoutedEventArgs e)
     {
         var name = SaveNameText.Text.Trim();
-        if (string.IsNullOrWhiteSpace(name)) { MessageBox.Show("Enter a name to save this profile.", "Save profile", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        if (_profiles.Take(3).Any(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))) { MessageBox.Show("Choose a different name to keep the built-in profiles available.", "Save profile", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (string.IsNullOrWhiteSpace(name)) { Report("Enter a name to save this profile."); return; }
+        if (_profiles.Take(3).Any(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))) { Report("Choose a different name to keep the built-in profiles available."); return; }
         var profile = BuildProfile(name);
         try
         {
@@ -64,9 +64,9 @@ public partial class BatchProfileWindow : Window
             var custom = _profiles.Skip(3).Where(item => !string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)).Append(profile).ToList();
             File.WriteAllText(ProfilePath, JsonSerializer.Serialize(custom, new JsonSerializerOptions { WriteIndented = true }));
             _profiles.RemoveAll(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)); _profiles.Add(profile); ProfileCombo.Items.Refresh(); ProfileCombo.SelectedItem = profile;
-            MessageBox.Show("Profile saved for this Windows user.", "Save profile", MessageBoxButton.OK, MessageBoxImage.Information);
+            Report("Profile saved for this Windows user.");
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Unable to save profile", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { Report(ex.Message); }
     }
 
     private SavedBatchProfile BuildProfile(string name)
@@ -76,11 +76,11 @@ public partial class BatchProfileWindow : Window
     }
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
-        if (SpanishCheck.IsChecked != true && EnglishCheck.IsChecked != true && OtherAudioCheck.IsChecked != true) { MessageBox.Show("Keep at least one audio language.", "Batch audio profile", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (SpanishCheck.IsChecked != true && EnglishCheck.IsChecked != true && OtherAudioCheck.IsChecked != true) { Report("Keep at least one audio language."); return; }
         var profile = BuildProfile("");
-        if (!profile.RemoveSubtitles && !profile.KeepAllSubtitles && !profile.SubtitleSpanish && !profile.SubtitleEnglish && !profile.OtherSubtitles) { MessageBox.Show("Choose at least one subtitle language, or use Remove all / Keep all.", "Batch audio profile", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!profile.RemoveSubtitles && !profile.KeepAllSubtitles && !profile.SubtitleSpanish && !profile.SubtitleEnglish && !profile.OtherSubtitles) { Report("Choose at least one subtitle language, or use Remove all / Keep all."); return; }
         Selection = new BatchProfileSelection(profile.Spanish, profile.English, profile.OtherAudio, profile.BestAudio, profile.RemoveSubtitles, profile.KeepAllSubtitles, profile.SubtitleSpanish, profile.SubtitleEnglish, profile.OtherSubtitles, profile.ConvertAudio);
-        DialogResult = true;
+        Complete(true);
     }
     private void SubtitleModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSubtitleLanguageAvailability();
     private void UpdateSubtitleLanguageAvailability()
@@ -89,7 +89,7 @@ public partial class BatchProfileWindow : Window
         if (SubtitleLanguagePanel is not null && SubtitleModeCombo is not null)
             SubtitleLanguagePanel.IsEnabled = SubtitleModeCombo.SelectedIndex == 1;
     }
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Complete(false);
 }
 
 public sealed record SavedBatchProfile(string Name, bool Spanish, bool English, bool OtherAudio, bool BestAudio, bool RemoveSubtitles = true, bool KeepAllSubtitles = false, bool SubtitleSpanish = false, bool SubtitleEnglish = false, bool OtherSubtitles = false, bool ConvertAudio = false);

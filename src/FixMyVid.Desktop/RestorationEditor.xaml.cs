@@ -2,12 +2,30 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using static FixMyVid.Next.RestorationWorkspace;
 
 namespace FixMyVid.Next;
 
-public partial class RestorationWindow : Window
+public partial class RestorationEditor : UserControl
 {
+    internal Action<RestorationRequest?, int?>? QueueRequested { get; set; }
+    internal event Action? ActionStateChanged;
+    internal bool CanRun { get; private set; }
+    internal bool IsWorking => _job is not null;
+    internal Task RunFullAsync() => RunAsync(null);
+    internal void Cancel() => _job?.Cancel();
+
+    private void SetCanRun(bool canRun)
+    {
+        CanRun = SampleButton.IsEnabled = canRun;
+        ActionStateChanged?.Invoke();
+    }
+
+    internal Func<bool>? CanStartImmediately { get; set; }
+    internal Action<Func<WorkflowPreset?>>? WorkflowRequested { get; set; }
+    internal void EnablePresets() => PresetsButton.Visibility = Visibility.Visible;
+    internal Action<bool>? ForegroundChanged { get; set; }
     private readonly string _source;
     private readonly RestorationEngine _engine;
     private readonly RestorationMedia _media;
@@ -22,7 +40,7 @@ public partial class RestorationWindow : Window
     private bool _ready;
     private bool _changingMethods;
     private string? _recommendation;
-    internal RestorationWindow(string source, RestorationEngine engine, RestorationMedia media, bool cropOnly = false, bool loudnessOnly = false)
+    internal RestorationEditor(string source, RestorationEngine engine, RestorationMedia media, bool cropOnly = false, bool loudnessOnly = false)
     {
         _source = source;
         _engine = engine;
@@ -31,20 +49,20 @@ public partial class RestorationWindow : Window
         InitializeComponent();
         LoudnessCombo.ItemsSource = _workspace.GetLoudnessOptions();
         LoudnessCombo.SelectedIndex = 0;
+        if (!cropOnly && !loudnessOnly) Height = 358;
         if (loudnessOnly)
         {
-            Title = WindowHeading.Text = "Normalize audio loudness";
-            StartButton.Content = "Convert normalized copy";
-            SampleButton.Visibility = Visibility.Collapsed;
+            WindowHeading.Text = "Normalize audio loudness";
+            EditorNavigation.Visibility = SampleButton.Visibility = SampleTime.Visibility = OptionSummary.Visibility = Visibility.Collapsed;
+            CropOptions.Visibility = Visibility.Collapsed;
         }
         if (cropOnly)
         {
-            Title = WindowHeading.Text = "Crop black bars";
-            StartButton.Content = "Convert cropped copy";
-            MediaKindOptions.Visibility = GoalOptions.Visibility = ContentOptions.Visibility = Visibility.Collapsed;
+            WindowHeading.Text = "Crop black bars";
+            EditorNavigation.Visibility = GoalOptions.Visibility = Visibility.Collapsed;
         }
-        SourceText.Text = Path.GetFileName(source);
-        SourceText.ToolTip = source;
+        SourceNameText.Text = Path.GetFileName(source);
+        SourceNameText.ToolTip = source;
         SourceFormatText.Text = _workspace.SourceSummary;
         if (_workspace.InitialHeight == 2160) SizeCombo.SelectedIndex = 2;
         TrackCombo.ItemsSource = media.Audio;
@@ -53,7 +71,7 @@ public partial class RestorationWindow : Window
         KeepHdrOption.IsEnabled = _workspace.CanKeepHdr;
         if (!KeepHdrOption.IsEnabled) HdrCombo.SelectedIndex = 1;
         TelecineOption.IsEnabled = _workspace.CanRecoverTelecine;
-        FieldDiagnosisText.Text = media.Diagnosis switch
+        FieldCombo.ToolTip = media.Diagnosis switch
         {
             FieldDiagnosis.TopFirst => "Sampled picture · top field first",
             FieldDiagnosis.BottomFirst => "Sampled picture · bottom field first",
@@ -62,21 +80,23 @@ public partial class RestorationWindow : Window
             _ when RestorationEngine.IsInterlaced(media) => "Sampling was inconclusive. Automatic uses the track's interlace flags.",
             _ => "Sampling was inconclusive. Select a field order if you see combing in the preview."
         };
-        FieldOptions.Header = media.Diagnosis switch
-        {
-            FieldDiagnosis.TopFirst => "Field order · top first detected",
-            FieldDiagnosis.BottomFirst => "Field order · bottom first detected",
-            FieldDiagnosis.Telecine => "Field order · telecine detected",
-            _ => "Field order"
-        };
         _ready = true;
         UpdateMethods();
-        Closing += (_, args) =>
-        {
-            if (_job is null) return;
-            args.Cancel = true;
-            _job.Cancel();
-        };
+    }
+
+    internal void ShowHardwareAdvice(HardwareProfile? profile)
+    {
+        var mode = SelectedMethod?.Mode;
+        var relevant = !_workspace.CropOnly && !_workspace.LoudnessOnly && mode is { } selected &&
+            !RestorationTools.IsAudio(selected) && (DoubleFpsCheck.IsChecked == true || selected is not (RestorationMode.Lanczos or RestorationMode.Clean));
+        HardwareAdvice.Visibility = Show(relevant);
+        if (!relevant) return;
+        var target = ReadOptions().TargetHeight;
+        var height = mode == RestorationMode.Rife ? _media.Height : Math.Max(_media.Height, target);
+        var width = mode == RestorationMode.Rife ? _media.Width : Math.Max(_media.Width, height * 16 / 9);
+        var limit = profile?.RecommendConcurrency(width, height, heavy: true) ?? 1;
+        HardwareAdvice.Text = profile?.FreeVramMiB is null ? $"Queue limit · {limit} (VRAM unknown)" : $"Suggested queue limit · {limit}";
+        HardwareAdvice.ToolTip = "Change the limit in Queue or Settings. Test a short sample before running heavy jobs.";
     }
 
     private MethodOption? SelectedMethod => ModeCombo.SelectedItem as MethodOption;
@@ -109,7 +129,8 @@ public partial class RestorationWindow : Window
 
     private void Group_Changed(object sender, RoutedEventArgs e)
     {
-        if (_ready) UpdateMethods();
+        if (!_ready) return;
+        UpdateMethods();
     }
 
     private void Goal_Changed(object sender, RoutedEventArgs e)
@@ -165,12 +186,13 @@ public partial class RestorationWindow : Window
     {
         if (_workspace.LoudnessOnly)
         {
-            foreach (UIElement option in Options.Children)
-                option.Visibility = option == LoudnessOptions ? Visibility.Visible : Visibility.Collapsed;
+            foreach (UIElement field in Fields.Children)
+                field.Visibility = Show(field == LoudnessOptions);
+            LoudnessHint.Visibility = Visibility.Visible;
             LoudnessHint.Text = _media.Audio.Count > 0
                 ? "EBU R128 · −23 LUFS · selected audio encoded as FLAC. The other streams are copied to MKV."
                 : "This file has no audio tracks.";
-            StartButton.IsEnabled = _workspace.HasLoudnessTrack(LoudnessTrack);
+            SetCanRun(_workspace.HasLoudnessTrack(LoudnessTrack));
             return;
         }
 
@@ -178,13 +200,12 @@ public partial class RestorationWindow : Window
         var mode = _workspace.CropOnly ? RestorationMode.Lanczos : options.Mode;
         var state = _workspace.Evaluate(options, RestorationTools.Find(RestorationMode.Dnn) is not null);
         VideoOptions.Visibility = Show(!state.Audio && !state.FixedSize);
-        InterpolationText.Visibility = Show(state.FixedSize);
         CleanupOptions.Visibility = Show(mode == RestorationMode.Clean);
         PreCleanupOptions.Visibility = Show(state.ShowPreCleanup);
         DeinterlaceOptions.Visibility = Show(state.Interlaced);
         HdrOptions.Visibility = Show(!state.Audio && _workspace.CanChooseHdr);
-        FieldOptions.Visibility = VideoEncodingOptions.Visibility = CropOptions.Visibility = Show(!state.Audio);
-        CodecCombo.Visibility = Show(!state.PreserveHdr);
+        FieldOptions.Visibility = EncoderOptions.Visibility = CropOptions.Visibility = Show(!state.Audio);
+        CodecOptions.Visibility = Show(!state.PreserveHdr);
         NoiseOptions.Visibility = Show(mode == RestorationMode.Cugan);
         DnnOptions.Visibility = Show(mode == RestorationMode.Dnn);
         AudioOptions.Visibility = Show(state.Audio);
@@ -197,6 +218,8 @@ public partial class RestorationWindow : Window
         var dimensions = state.OutputSummary.Length > 0 ? state.OutputSummary : state.Error;
         if (state.FixedSize) InterpolationText.Text = dimensions;
         else DimensionsText.Text = dimensions;
+        DimensionsText.Visibility = Show(!state.Audio && !state.FixedSize && state.CanRun);
+        InterpolationText.Visibility = Show(state.FixedSize && !_workspace.CropOnly);
         StatusText.Text = state.Error ?? "";
         if (_recommendation is not null)
             GuideTitle.Text = state.CanRun ? $"Recommended · {SelectedMethod?.Name}" : SelectedMethod?.Name;
@@ -206,7 +229,7 @@ public partial class RestorationWindow : Window
         DescriptionText.Text = _workspace.CropOnly ? "Review the crop before converting." :
             !state.Audio && _workspace.StartOnAudio ? "Picture restoration supports SDR and verified HDR10." :
             _workspace.DescribeMethod(mode, _recommendation, available);
-        SampleButton.IsEnabled = StartButton.IsEnabled = state.CanRun;
+        SetCanRun(state.CanRun);
     }
 
     private async void Sample_Click(object sender, RoutedEventArgs e)
@@ -219,11 +242,44 @@ public partial class RestorationWindow : Window
         await RunAsync(start);
     }
 
-    private async void Start_Click(object sender, RoutedEventArgs e) => await RunAsync(null);
+    internal void Enqueue()
+    {
+        if (_job is not null || QueueRequested is null) return;
+        var state = _workspace.LoudnessOnly ? null :
+            _workspace.Evaluate(ReadOptions(), RestorationTools.Find(RestorationMode.Dnn) is not null);
+        if (_workspace.LoudnessOnly ? !_workspace.HasLoudnessTrack(LoudnessTrack) : state?.Request is null) return;
+        QueueRequested(state?.Request, LoudnessTrack);
+    }
+
+    private void Presets_Click(object sender, RoutedEventArgs e)
+    {
+        if (_job is not null) return;
+        WorkflowRequested?.Invoke(() =>
+        {
+            if (_workspace.LoudnessOnly)
+                return _workspace.HasLoudnessTrack(LoudnessTrack)
+                    ? new WorkflowPreset(Guid.Empty, "", "", JobKind.Loudness, AudioTrack: LoudnessTrack) : null;
+            var options = ReadOptions();
+            var state = _workspace.Evaluate(options, RestorationTools.Find(RestorationMode.Dnn) is not null);
+            if (state.Request is not { } request) return null;
+            return new WorkflowPreset(Guid.Empty, "", "", JobKind.Restoration, options with
+            {
+                Mode = request.Mode,
+                PreCleanup = request.PreCleanup,
+                DoubleFps = request.DoubleFps,
+                ApplyDetectedCrop = request.Crop is not null
+            }, CropOnly: _workspace.CropOnly);
+        });
+    }
 
     private async Task RunAsync(double? sample)
     {
         if (_job is not null) return;
+        if (CanStartImmediately?.Invoke() == false)
+        {
+            StatusText.Text = "The queue is running. Wait for the active jobs or add this restoration to the queue.";
+            return;
+        }
         var loudness = LoudnessTrack;
         var state = _workspace.LoudnessOnly ? null :
             _workspace.Evaluate(ReadOptions(), RestorationTools.Find(RestorationMode.Dnn) is not null, sample);
@@ -235,12 +291,13 @@ public partial class RestorationWindow : Window
         }
         using var job = new CancellationTokenSource();
         _job = job;
-        Options.IsEnabled = SampleButton.IsEnabled = StartButton.IsEnabled = false;
+        ForegroundChanged?.Invoke(true);
+        Options.IsEnabled = PresetsButton.IsEnabled = false;
+        SetCanRun(false);
         OpenButton.Visibility = Visibility.Collapsed;
         CompareButton.Visibility = Visibility.Collapsed;
         _comparison = null;
         _sampleRequest = null;
-        CancelButton.Content = "Cancel job";
         ProgressBar.Visibility = Visibility.Visible;
         ProgressBar.IsIndeterminate = true;
         StatusText.Text = "Preparing restoration…";
@@ -296,8 +353,8 @@ public partial class RestorationWindow : Window
         finally
         {
             _job = null;
-            Options.IsEnabled = true;
-            CancelButton.Content = "Close";
+            ForegroundChanged?.Invoke(false);
+            Options.IsEnabled = PresetsButton.IsEnabled = true;
             ProgressBar.Visibility = Visibility.Collapsed;
             UpdateOptions();
         }
@@ -317,8 +374,9 @@ public partial class RestorationWindow : Window
         if (_job is not null || _sampleRequest is null || _result is null) return;
         using var job = new CancellationTokenSource();
         _job = job;
-        Options.IsEnabled = SampleButton.IsEnabled = StartButton.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = false;
-        CancelButton.Content = "Cancel job";
+        Options.IsEnabled = PresetsButton.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = false;
+        ForegroundChanged?.Invoke(true);
+        SetCanRun(false);
         ProgressBar.Visibility = Visibility.Visible;
         ProgressBar.IsIndeterminate = true;
         var status = "Comparison ready.";
@@ -328,24 +386,19 @@ public partial class RestorationWindow : Window
             if (_comparison is null || !File.Exists(_comparison))
                 _comparison = await _engine.CompareSampleAsync(_sampleRequest, _media, _result, job.Token);
             job.Token.ThrowIfCancellationRequested();
-            new ComparisonWindow(_comparison) { Owner = this }.ShowDialog();
+            new ComparisonWindow(_comparison) { Owner = Window.GetWindow(this) }.ShowDialog();
         }
         catch (Exception) when (job.IsCancellationRequested) { status = "Comparison cancelled."; }
         catch (Exception ex) { status = ex.Message; }
         finally
         {
             _job = null;
-            Options.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = true;
-            CancelButton.Content = "Close";
+            ForegroundChanged?.Invoke(false);
+            Options.IsEnabled = PresetsButton.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = true;
             ProgressBar.Visibility = Visibility.Collapsed;
             UpdateOptions();
             StatusText.Text = status;
         }
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e)
-    {
-        if (_job is null) Close();
-        else _job.Cancel();
-    }
 }

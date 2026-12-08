@@ -1,0 +1,13 @@
+# Persistent desktop queue
+
+Configure the conversion, restoration, crop or EBU R128 in the studio. Choose **Add to queue** in the bottom bar, then press **Enqueue**. **Settings** sets the default dispatch for new sessions and shares the parallel-job limit with **Queue**. Conversion batches create one job per source file so a retry affects only that file. Samples and command previews remain interactive.
+
+The **Queue** view shows the source, operation, status, progress, ETA when available and output. A completed restoration shows the output file. A completed legacy conversion shows its destination folder. Move pending jobs up or down to change priority. Retry failed, cancelled or interrupted jobs individually. Clearing completed jobs removes their queue records.
+
+**Pause queue** keeps active jobs running and stops dispatching new ones until resumed. Cancellation of an active job uses the underlying engine's cancellation mechanism. The limit defaults to one active job across the queue and can be set from one to four. Jobs targeting the same output folder run sequentially. Lowering the limit takes effect as running jobs finish.
+
+The queue lives at `%LOCALAPPDATA%\FixMyVid\queue.json`. The app holds a Windows file lock for the life of the queue, writes a versioned JSON snapshot to a temporary file in the same directory, flushes it, and replaces the previous snapshot. Parameters, paths, order, pause state, concurrency and available progress estimates persist. The app checkpoints progress about every two seconds.
+
+On close, Fix My Vid requests cancellation of its active queue jobs and waits for them to finish cleanup. Jobs left running in the last snapshot after an unexpected exit are marked **Interrupted** on next launch. Check the destination before retrying an interrupted job, particularly if the app closed just as an output was being saved. Pending jobs resume on startup if the queue was running.
+
+The smoke suite includes a simulated interrupted snapshot, controlled concurrency and retry tests, plus a real queued remux and restoration through the production engines.

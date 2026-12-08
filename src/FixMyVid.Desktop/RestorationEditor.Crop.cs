@@ -2,7 +2,7 @@ using System.Windows;
 
 namespace FixMyVid.Next;
 
-public partial class RestorationWindow
+public partial class RestorationEditor
 {
     private async void DetectCrop_Click(object sender, RoutedEventArgs e)
     {
@@ -11,8 +11,9 @@ public partial class RestorationWindow
         _job = job;
         ApplyCropCheck.IsChecked = false;
         _workspace.DetectedCrop = null;
-        Options.IsEnabled = SampleButton.IsEnabled = StartButton.IsEnabled = false;
-        CancelButton.Content = "Cancel job";
+        ForegroundChanged?.Invoke(true);
+        Options.IsEnabled = PresetsButton.IsEnabled = false;
+        SetCanRun(false);
         CropHint.Text = "Checking three interior sections…";
         try
         {
@@ -24,8 +25,8 @@ public partial class RestorationWindow
         finally
         {
             _job = null;
-            Options.IsEnabled = true;
-            CancelButton.Content = "Close";
+            ForegroundChanged?.Invoke(false);
+            Options.IsEnabled = PresetsButton.IsEnabled = true;
             UpdateOptions();
         }
     }

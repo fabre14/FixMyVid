@@ -14,15 +14,16 @@ public partial class MainWindow
     private void SetAnalysisBusy(bool busy)
     {
         _busy = busy;
-        QueueStateText.Text = busy ? "Running" : "No active job";
+        _queue?.ForegroundBusy(busy);
         if (!busy) WorkspaceEtaText.Text = "ETA · —";
-        ChooseFolderButton.IsEnabled = !busy;
+        WorkspaceNavigation.IsEnabled = !busy && !HasInlineTool;
+        ChooseFolderButton.IsEnabled = !busy && !HasInlineTool;
         SettingsButton.IsEnabled = !busy;
         BrandCombo.IsEnabled = !busy;
         ProfileCombo.IsEnabled = !busy;
         IncludeSubfoldersCheck.IsEnabled = !busy;
         SelectionTools.IsEnabled = !busy;
-        FilesGrid.IsEnabled = !busy;
+        FilesGrid.IsEnabled = SearchText.IsEnabled = FilterCombo.IsEnabled = FileFilters.IsEnabled = !busy;
         AnalyzeButton.IsEnabled = !busy;
         UpdateConversionAvailability();
         AnalysisProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -30,6 +31,18 @@ public partial class MainWindow
 
     private void CancelConversion_Click(object sender, RoutedEventArgs e)
     {
+        if (_healthScan is { } health)
+        {
+            health.Cancel();
+            CancelConversionButton.IsEnabled = false;
+            return;
+        }
+        if (ActiveRestoration is { IsWorking: true } restoration)
+        {
+            restoration.Cancel();
+            CancelConversionButton.IsEnabled = false;
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_conversionCancelSignalPath)) return;
         try { File.WriteAllText(_conversionCancelSignalPath, "cancel"); }
         catch (Exception ex) { ActivityText.Text = $"Cancellation could not be requested: {ex.Message}"; return; }

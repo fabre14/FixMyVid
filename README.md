@@ -11,7 +11,7 @@
 | Task | Where to start |
 | --- | --- |
 | A video will not play in Plex or on your TV | Open its folder and select **Recommended fix** for the suggested remux or conversion. |
-| Dolby Vision plays with purple colors | Use **Recommended fix** to convert supported Dolby Vision to HDR10. Use **Advanced conversion** for SDR when needed. |
+| Dolby Vision plays with purple colors | In **Conversion**, use the recommended action to convert supported Dolby Vision to HDR10. Select **Dolby Vision to SDR** when needed. |
 | Keep selected audio or subtitles | Use **Choose tracks** to select what goes into the new file. **Subtitle tools** imports or extracts subtitles and converts supported text tracks to SRT. Image subtitles need a separate OCR step. |
 | Restore a low-resolution video or animation | Open **Restore and upscale** and choose a goal. Try Lanczos, lightweight shaders or a dedicated AI model and compare a 20-second sample. |
 | Clean up a DVD, TV recording or noisy dialogue | Detect or override field order, recover film cadence, clean the picture at its original size or add a cleaned audio track. |

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased · v1.0.0 candidate
+
+- Added a persistent job queue with pause, retry, priority and a configurable concurrency limit, plus reusable JSON presets and opt-in watch folders.
+- Moved conversion and restoration into the studio. The fixed-height restoration panel groups controls under Video and Audio. Settings now includes queue preferences and model-cache diagnostics.
+- Added quick and deep library integrity scans, per-file findings, filters and JSON export.
+- Added scene chapter generation and segment selection from existing chapters or scene changes. Export by stream copy or queue each segment with a conversion or restoration preset.
+- Added available-memory diagnostics and concurrency guidance for heavy restoration. VRAM availability depends on the adapter and driver, and the guidance is advisory.
+
+**Known limits.** Segment copying starts on a keyframe within the requested range. Packet boundaries can affect the final timing. AI modes may need downloaded models and Vulkan. The framework-dependent installer requires the .NET 8 Desktop Runtime and separately configured FFmpeg/FFprobe.
+
+This candidate is pending the checks in the [release checklist](RELEASE_CHECKLIST.md).
+
 ## v0.3.0-beta.5 — Studio workspace
 
 - Added a dark workspace with file inspection, conversion, restoration, and session queue and logs.

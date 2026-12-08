@@ -13,11 +13,11 @@ public partial class MainWindow
 {
     private async void Subtitles_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || HasInlineTool) return;
         var selected = GetActionSelection();
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed videos to use subtitle tools."; return; }
-        var actionDialog = new SubtitlesWindow { Owner = this };
-        if (actionDialog.ShowDialog() != true || actionDialog.Action is null) return;
+        var actionDialog = new SubtitlesPanel();
+        if (!await ShowInlineToolAsync(actionDialog) || actionDialog.Action is null) return;
         switch (actionDialog.Action)
         {
             case SubtitleAction.EmbedSingle: await EmbedSingleSrtAsync(selected); break;
@@ -33,7 +33,6 @@ public partial class MainWindow
         {
             const string message = "OpenSubtitles searches one video at a time. Select exactly one file, then try again.";
             ActivityText.Text = message;
-            MessageBox.Show(message, "OpenSubtitles", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
@@ -48,11 +47,11 @@ public partial class MainWindow
             var search = await MediaBridge.RunAsync<OpenSubtitlesSearchResponse>(searchInfo);
             var results = search.Results ?? [];
             if (results.Count == 0) { ActivityText.Text = "OpenSubtitles returned no SRT results for this language."; return; }
-            var dialog = new OpenSubtitlesResultsWindow(results) { Owner = this };
+            var dialog = new OpenSubtitlesResultsPanel(results);
             SetAnalysisBusy(false);
-            if (dialog.ShowDialog() != true || dialog.SelectedResult is null) return;
+            if (!await ShowInlineToolAsync(dialog) || dialog.SelectedResult is null) return;
             var result = dialog.SelectedResult;
-            var confirmation = MessageBox.Show("The SRT will be saved beside the video. You can keep it as an external file or embed it in a new _fixed video afterwards. Continue?", "Confirm download", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var confirmation = await ChooseInlineAsync("Download subtitle", "The SRT will be saved beside the video.", "Download");
             if (confirmation != MessageBoxResult.Yes) return;
             SetAnalysisBusy(true); ActivityText.Text = "Downloading selected SRT…";
             var downloadInfo = MediaBridge.CreateRequest(script, "-BridgeDownloadOpenSubtitle", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
@@ -62,9 +61,9 @@ public partial class MainWindow
             downloadInfo.ArgumentList.Add("-BridgeFilePath"); downloadInfo.ArgumentList.Add(selected[0].FilePath);
             var download = await MediaBridge.RunAsync<OpenSubtitlesDownloadResponse>(downloadInfo);
             SetAnalysisBusy(false);
-            var embed = MessageBox.Show($"SRT saved to:\n{download.OutputPath}\n\nAlso embed it in a new _fixed video?", "Download complete", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var embed = await ChooseInlineAsync("Subtitle downloaded", $"SRT saved to {download.OutputPath}", "Embed in video", "Keep external");
             if (embed != MessageBoxResult.Yes) { ActivityText.Text = "SRT saved beside the video. The original video was not changed."; return; }
-            var replace = MessageBox.Show("Remove all existing subtitle tracks before embedding this SRT? Select No to keep them.", "Embed downloaded SRT", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var replace = await ChooseInlineAsync("Embed subtitles", "Choose which subtitle tracks to keep in the new copy.", "Replace existing", "Keep existing");
             if (replace == MessageBoxResult.Cancel) return;
             SetAnalysisBusy(true); ActivityText.Text = "Embedding downloaded SRT…";
             var embedInfo = MediaBridge.CreateRequest(script, "-BridgeEmbedSrt", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
@@ -79,7 +78,6 @@ public partial class MainWindow
         {
             var message = $"OpenSubtitles search could not be completed: {ex.Message}";
             ActivityText.Text = message;
-            MessageBox.Show(message + "\n\nAdd a personal OpenSubtitles API key in Settings before searching.", "OpenSubtitles", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
     }
@@ -88,11 +86,9 @@ public partial class MainWindow
     {
         if (selected.Count != 1) { ActivityText.Text = "Embed SRT to single file requires exactly one selected video."; return; }
         var picker = new OpenFileDialog { Title = "Choose an SRT file", Filter = "SRT subtitles (*.srt)|*.srt" };
-        if (picker.ShowDialog() != true) return;
-        var replace = MessageBox.Show("Remove all existing subtitle tracks before embedding this SRT? Select No to keep them.", "Embed SRT", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (picker.ShowDialog(this) != true) return;
+        var replace = await ChooseInlineAsync("Embed subtitles", "Choose which subtitle tracks to keep in the new copy.", "Replace existing", "Keep existing");
         if (replace == MessageBoxResult.Cancel) return;
-        var confirmation = MessageBox.Show("The SRT will be embedded as Spanish and a new _fixed video will be created. Continue?", "Confirm SRT embedding", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (confirmation != MessageBoxResult.Yes) return;
         var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
         if (script is null || string.IsNullOrWhiteSpace(_selectedFolder)) return;
         try
@@ -114,7 +110,7 @@ public partial class MainWindow
     private async Task EmbedBatchSrtsAsync(List<AnalysisItem> selected)
     {
         var folderPicker = new OpenFolderDialog { Title = "Choose the folder containing this season's SRT files" };
-        if (folderPicker.ShowDialog() != true) return;
+        if (folderPicker.ShowDialog(this) != true) return;
         var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
         if (script is null || string.IsNullOrWhiteSpace(_selectedFolder)) return;
         try
@@ -130,10 +126,11 @@ public partial class MainWindow
             var previewLines = matches.Take(12).Select(match => $"{match.RelativePath}: {match.Status}");
             var suffix = matches.Count > 12 ? $"\n… and {matches.Count - 12} more." : "";
             SetAnalysisBusy(false);
-            var confirmation = MessageBox.Show($"Safe matches: {matched.Count} of {selected.Count}.\n\n{string.Join("\n", previewLines)}{suffix}\n\nOnly safe matches will be processed. Embed these SRT files?", "Batch embedding preview", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var confirmation = await ChooseInlineAsync("Batch embedding preview",
+                $"Safe matches: {matched.Count} of {selected.Count}.\n\n{string.Join("\n", previewLines)}{suffix}", "Continue");
             if (confirmation != MessageBoxResult.Yes) { ActivityText.Text = "Batch embedding cancelled. No files were changed."; return; }
             if (matched.Count == 0) { ActivityText.Text = "There are no safe SRT matches to embed."; return; }
-            var replace = MessageBox.Show("Remove all existing subtitle tracks before embedding each SRT? Select No to keep them.", "Embed batch SRT files", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var replace = await ChooseInlineAsync("Embed subtitles", "Choose which subtitle tracks to keep in the new copy.", "Replace existing", "Keep existing");
             if (replace == MessageBoxResult.Cancel) return;
             SetAnalysisBusy(true); ActivityText.Text = $"Embedding SRT files in {matched.Count} video(s)…";
             var applyInfo = MediaBridge.CreateRequest(script, "-BridgeEmbedSrtBatch", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
@@ -159,11 +156,9 @@ public partial class MainWindow
             var inspect = await RunTrackInspectionAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true, selected[0].FilePath);
             var tracks = (inspect.Items ?? []).Where(track => track.Type == "subtitle").Select(track => new TrackOption(track.Position, track.Label)).ToList();
             if (tracks.Count == 0) { ActivityText.Text = "The reference file has no subtitle tracks."; return; }
-            var dialog = new SubtitleExtractWindow(tracks) { Owner = this };
+            var dialog = new SubtitleExtractPanel(tracks);
             SetAnalysisBusy(false);
-            if (dialog.ShowDialog() != true || dialog.Selection is null) return;
-            var confirmation = MessageBox.Show($"{dialog.Selection.Positions.Count} subtitle track(s) will be extracted from {selected.Count} video(s). Original videos will not be changed. Continue?", "Confirm extraction", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (confirmation != MessageBoxResult.Yes) return;
+            if (!await ShowInlineToolAsync(dialog) || dialog.Selection is null) return;
             SetAnalysisBusy(true); ActivityText.Text = "Extracting subtitles…";
             var startInfo = MediaBridge.CreateRequest(script, "-BridgeExtractSubtitles", _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
             MediaBridge.AddPositions(startInfo, "-BridgeSubtitlePosition", dialog.Selection.Positions);

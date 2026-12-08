@@ -19,6 +19,7 @@ public partial class ComparisonWindow : Window
     {
         _path = path;
         InitializeComponent();
+        SourceInitialized += (_, _) => DialogSizing.Constrain(this);
         _clock.Tick += (_, _) => RenderTime();
         _player.MediaOpened += (_, _) => OpenMedia();
         _player.MediaEnded += (_, _) => SetPlaying(false);

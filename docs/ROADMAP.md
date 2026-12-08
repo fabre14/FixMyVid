@@ -12,20 +12,26 @@ Fix My Vid started its public beta with [v0.3.0-beta.4](https://github.com/fabre
 ## Phase 2 · Dark Studio interface (v0.5.0) · Complete
 
 - Shared dark tokens, controls and monochrome icons unify contrast, spacing and tabular metrics. Restoration and conversion options use testable models outside the windows.
-- The desktop workspace provides Files, Conversion, Restoration, Queue and Logs, a contextual inspector, tool status and a compact execution bar. Queue and Logs show activity from the current session.
+- The desktop workspace provides Conversion, Restoration, Queue and Logs, a contextual inspector, tool status and a compact execution bar. Queue shows persisted jobs and Logs shows activity from the current session.
 - The built-in comparison plays two synchronized panes with a movable before-and-after divider, timeline seeking and 1:1 comparison-pixel zoom. The side-by-side file can also open in the system player.
 
 ## Phase 3 · Persistent workflow and automation (v0.7.0)
 
-- Persist pending jobs transactionally with SQLite or atomic JSON. Cover restart recovery, queue pause and resume, priority changes, individual retries and separate concurrency limits for GPU and copy or audio jobs.
-- Save, import and export reusable recipes combining crop detection, RIFE, upscaling, audio normalization and final encoding. Validate recipe compatibility before running.
-- Add watch folders with file type, codec and resolution rules. Wait for input writes to settle, avoid duplicate processing, and route validated outputs to the configured destination.
+- **Step 3A complete.** The desktop queue persists conversion and restoration jobs, recovers interrupted work, and supports pause, priority changes, retries, cancellation and a configurable shared concurrency limit. [Queue behavior and storage](QUEUE.md)
+- **Step 3B delivered.** Save and exchange JSON presets for advanced conversion, restoration, crop and audio normalization. Apply them to selected sources or use them with opt-in watch rules. Watch rules filter by extension, wait for files to settle, remember dispatched file revisions and write to a separate destination. [Presets and watch folders](WORKFLOWS.md)
+- Codec and resolution filters for watch rules remain backlog items.
 
-## Phase 4 · Library analysis and batch tools (v0.9.0 → v1.0)
+## Before Phase 4 · Studio workflow cleanup
 
-- Scan libraries for decode errors, damaged streams, timing anomalies, inconsistent track labels and incomplete HDR signaling. Export findings for review.
-- Detect scene changes or silence to suggest chapters and cuts. Copy streams when keyframes permit the requested boundaries and show when frame-accurate cuts require re-encoding.
-- Use GPU and memory capability checks to suggest tile sizes. Validate the settings against long 4K workloads and handle unavailable memory counters gracefully.
+- Configure conversion, restoration, crop and loudness below the video library. Use the same execution bar to run now or send work to the queue. Review commands, tracks, subtitles, presets and watch rules within the studio.
+- Settings now includes default job dispatch, the persistent queue limit and the model cache path alongside media tool diagnostics. Provider credential fields were removed from the desktop Settings.
+- The narrower source inspector shows FPS and pixel format from the scan when available. Settings fits its contents and both Settings and the sample comparator respect the available work area.
+
+## Phase 4 · Library analysis and batch tools (v0.9.0 → v1.0) · Complete
+
+- **Step 4A delivered.** The library health scan reports decode failures, track timing and silence warnings, unidentified codecs and inconsistent HDR signaling. Filter affected files and export JSON. [Library integrity](LIBRARY_HEALTH.md)
+- **Step 4B delivered.** Conversion detects hard scene changes and creates a separate MKV with chapter marks. Restoration shows a queue concurrency recommendation based on workload size and available memory. [Scene chapters and hardware guidance](SCENES_HARDWARE.md)
+- Follow-up ideas include range editing, silence-based chapters, and adaptive worker tiles with workload-specific validation.
 
 ## Delivered
 
@@ -39,11 +45,10 @@ Fix My Vid started its public beta with [v0.3.0-beta.4](https://github.com/fabre
 - WPF media-track workflow: choose retained video/audio/subtitle positions from a reference file, validate the batch, optionally transcode the retained audio/video, and create `_fixed` outputs.
 - WPF subtitle toolbox: embed one local SRT, safely match one SRT per episode across a selected batch with a preview, and extract selected subtitle tracks with optional text-to-SRT conversion.
 - WPF selected-file detail toolbox: shows container, video/audio/subtitle streams, detected issues, status, and the exact recommended conversion before execution.
-- WPF Settings: FFmpeg/FFprobe paths and diagnostics plus encrypted per-user OpenSubtitles key storage; the key never returns to the UI after saving.
+- Desktop Settings configures FFmpeg and FFprobe, output validation, job dispatch and the queue limit.
 - WPF OpenSubtitles search: candidate review, external SRT download, and optional post-download embedding.
 - WPF offline episode renaming: manual formats, SxxExx detection, collision-safe preview, and explicit batch confirmation.
 - WPF TVmaze episode renaming: public no-key series search, series selection, episode-title preview and collision-safe batch rename with the required attribution notice.
-- WPF provider settings: encrypted per-user OpenSubtitles, TMDb, TheTVDB (and optional PIN), and OMDb credential storage; stored values are not exposed after saving.
 - WPF conversion choice: per-file recommendations or a common manual audio/subtitle/video/remux action, preflight-validated across the selected batch.
 - WPF unified online renaming: TVmaze, TMDb, TheTVDB and OMDb use one provider selector, series picker, episode-title preview and collision-safe confirmation workflow.
 - WPF conversion preview and reporting: inspect the exact FFmpeg commands and destinations without execution, then export the current analysis as a portable JSON report.

@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly List<ProfileOption> _profiles = [];
     private bool _loadingProfileSelection;
     private bool _busy;
+    private UiPreferences _preferences = LoadUiPreferences();
     private string? _selectedFolder;
     private string? _conversionCancelSignalPath;
     private string? _conversionProgressPath;
@@ -35,6 +36,13 @@ public partial class MainWindow : Window
             e.Cancel = true;
             ActivityText.Text = "A task is still running. Cancel it or wait for it to finish before closing.";
         };
+        Loaded += (_, _) => OpenQueue();
+        Closed += (_, _) =>
+        {
+            _workspaceReady = false;
+            _sourceInspection?.Cancel();
+        };
+        Closing += CloseQueue;
     }
 
     private void LoadProfiles()
@@ -51,7 +59,7 @@ public partial class MainWindow : Window
                     profile.TryGetProperty("brand", out var brand) ? brand.GetString() ?? "Otros" : "Otros"))
                 .ToList());
             BrandCombo.ItemsSource = _profiles.Select(profile => profile.Brand).Distinct().OrderBy(brand => brand).ToList();
-            var savedProfileId = LoadUiPreferences().ProfileId;
+            var savedProfileId = _preferences.ProfileId;
             var initial = _profiles.FirstOrDefault(profile => profile.Id == savedProfileId) ?? _profiles.FirstOrDefault(profile => profile.Id == "samsung_tizen_qled") ?? _profiles.FirstOrDefault();
             _loadingProfileSelection = true;
             BrandCombo.SelectedItem = initial?.Brand;
@@ -80,11 +88,24 @@ public partial class MainWindow : Window
         if (_loadingProfileSelection || ProfileCombo.SelectedValue is not string profileId || string.IsNullOrWhiteSpace(profileId)) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(UiPreferencesPath)!);
-            File.WriteAllText(UiPreferencesPath, JsonSerializer.Serialize(new UiPreferences(profileId)));
+            SaveUiPreferences(_preferences with { ProfileId = profileId });
         }
         catch { /* Preference persistence should never interrupt media work. */ }
         if (_selectedFolder is not null) Analyze_Click(this, new RoutedEventArgs());
+    }
+
+    private void SaveUiPreferences(UiPreferences preferences)
+    {
+        var path = UiPreferencesPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(preferences));
+            File.Move(temporary, path, overwrite: true);
+            _preferences = preferences;
+        }
+        finally { MediaBridge.TryDelete(temporary); }
     }
 
     private static UiPreferences LoadUiPreferences()
@@ -103,7 +124,7 @@ public partial class MainWindow : Window
 
     private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || HasInlineTool) return;
         var dialog = new OpenFolderDialog { Title = "Choose your video library" };
         if (dialog.ShowDialog(this) != true) return;
         await OpenFolderAsync(dialog.FolderName);
@@ -111,13 +132,13 @@ public partial class MainWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = !_busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = !_busy && !HasInlineTool && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private async void Window_Drop(object sender, DragEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || HasInlineTool) return;
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
         var firstPath = paths[0];
         var folder = Directory.Exists(firstPath) ? firstPath : Path.GetDirectoryName(firstPath);
@@ -138,7 +159,7 @@ public partial class MainWindow : Window
 
     private async Task AnalyzeFolderAsync()
     {
-        if (_busy) return;
+        if (_busy || HasInlineTool) return;
         if (string.IsNullOrWhiteSpace(_selectedFolder) || !Directory.Exists(_selectedFolder))
         {
             ActivityText.Text = "Choose an existing folder before analysing.";
@@ -190,7 +211,8 @@ public partial class MainWindow : Window
 
     private void FocusSearch_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
     {
-        if (_workspaceArea is WorkspaceArea.Queue or WorkspaceArea.Logs) WorkspaceNavigation.SelectedIndex = 0;
+        if (HasInlineTool || _busy) return;
+        if (_workspaceArea is WorkspaceArea.Queue or WorkspaceArea.Logs) NavigateTo(WorkspaceArea.Conversion);
         SearchText.Focus();
     }
 
@@ -243,6 +265,9 @@ public partial class MainWindow : Window
             "Needs attention" => _allResults.Where(item => item.Status != "OK"),
             "Compatible" => _allResults.Where(item => item.Status == "OK"),
             "Errors" => _allResults.Where(item => item.Status == "ERROR"),
+            "Health issues" => _allResults.Where(item => item.Health is { Severity: > HealthSeverity.OK }),
+            "Health warnings" => _allResults.Where(item => item.Health?.Severity == HealthSeverity.Warning),
+            "Health errors" => _allResults.Where(item => item.Health?.Severity == HealthSeverity.Error),
             _ => _allResults
         };
         if (SearchText is not null && !string.IsNullOrWhiteSpace(SearchText.Text))
@@ -273,7 +298,7 @@ public partial class MainWindow : Window
 
     private void UpdateConversionAvailability()
     {
-        if (RestorationButton is null) return;
+        if (!_workspaceReady) return;
         UpdateQuickActions();
     }
 
@@ -289,11 +314,16 @@ public partial class MainWindow : Window
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         DetailsStatus.Text = item.DisplayStatus;
-        DetailsVideo.Text = item.VideoSummary;
+        HealthDetails.Text = item.Health is { } health ? $"{health.Severity} · {(health.Deep ? "Deep" : "Quick")}\n{health.Summary}" : "Not scanned";
+        DetailsTitle.ToolTip = item.FilePath;
+        DetailsVideo.Text = item.VideoDimensions;
+        var picture = string.Join(" · ", new[] { item.VideoRange, item.FrameRateLabel, item.PixelFormat }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        DetailsPicture.Text = picture.Length == 0 ? "—" : picture;
         DetailsContainer.Text = string.IsNullOrWhiteSpace(item.Container) ? "—" : item.Container.ToUpperInvariant();
         DetailsAudio.Text = string.IsNullOrWhiteSpace(item.AudioCodecs) ? "—" : item.AudioCodecs;
         DetailsSubtitles.Text = string.IsNullOrWhiteSpace(item.SubtitleCodecs) ? "—" : item.SubtitleCodecs;
-        DetailsReasons.Text = string.Join("\n\n", uniqueReasons);
+        DetailsReasons.Text = uniqueReasons.Count == 0 ? "No issues reported" : string.Join("\n", uniqueReasons);
     }
 
     private void SelectSeason_Click(object sender, RoutedEventArgs e)
@@ -322,7 +352,7 @@ public partial class MainWindow : Window
 
     private void SelectVisible_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || HasInlineTool) return;
         foreach (var item in FilesGrid.Items.OfType<AnalysisItem>().Where(item => item.Status != "ERROR")) item.SelectedForAction = true;
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();

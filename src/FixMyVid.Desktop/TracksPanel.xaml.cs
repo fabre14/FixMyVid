@@ -2,12 +2,12 @@ using System.Windows;
 
 namespace FixMyVid.Next;
 
-public partial class TracksWindow : Window
+public partial class TracksPanel : StudioToolPanel
 {
     public TrackSelection? Selection { get; private set; }
     public bool ChooseByLanguage { get; private set; }
 
-    public TracksWindow(IEnumerable<TrackOption> video, IEnumerable<TrackOption> audio, IEnumerable<TrackOption> subtitles)
+    public TracksPanel(IEnumerable<TrackOption> video, IEnumerable<TrackOption> audio, IEnumerable<TrackOption> subtitles)
     {
         InitializeComponent();
         VideoList.ItemsSource = video.ToList();
@@ -21,12 +21,12 @@ public partial class TracksWindow : Window
             SubtitleList.Items.Cast<TrackOption>(), ConvertAudioCheck.IsChecked == true, ConvertVideoCheck.IsChecked == true);
         if (Selection is null)
         {
-            MessageBox.Show("Conserva al menos una pista de vídeo.", "Pistas", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Report("Conserva al menos una pista de vídeo.");
             return;
         }
-        DialogResult = true;
+        Complete(true);
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
-    private void Languages_Click(object sender, RoutedEventArgs e) { ChooseByLanguage = true; DialogResult = false; }
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Complete(false);
+    private void Languages_Click(object sender, RoutedEventArgs e) { ChooseByLanguage = true; Complete(false); }
 }

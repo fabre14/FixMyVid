@@ -35,7 +35,7 @@ internal static class RestorationTools
     private static readonly Package RnNoise = new("rnnoise-bd", "bd.rnnn",
         "https://raw.githubusercontent.com/richardpl/arnndn-models/0fda24c46d78f0207d820bb970fbe85c1971b39c/bd.rnnn",
         "AE3F7411E1E6A884F839A4A145C394408398F09854DBC1216EE02FAAFC98A17B", false);
-    private static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FixMyVid", "Restoration");
+    internal static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FixMyVid", "Restoration");
     private static Package For(RestorationMode mode) => mode switch
     {
         RestorationMode.AudioAi => Audio,

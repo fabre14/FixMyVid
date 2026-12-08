@@ -45,6 +45,11 @@ internal static partial class Program
                 else RestorationBenchmarkAsync(args.Contains("--cugan") ? RestorationMode.Cugan : RestorationMode.Span).GetAwaiter().GetResult();
                 return 0;
             }
+            LibraryHealthWorkflow().GetAwaiter().GetResult();
+            SceneAndHardwareWorkflow().GetAwaiter().GetResult();
+            QuickWorkflow();
+            QueueWorkflow().GetAwaiter().GetResult();
+            AutomationWorkflow().GetAwaiter().GetResult();
             RestorationVideoWorkflow().GetAwaiter().GetResult();
             PreCleanupWorkflow().GetAwaiter().GetResult();
             CropWorkflow().GetAwaiter().GetResult();
@@ -57,7 +62,6 @@ internal static partial class Program
             CuganStreamingWorkflow().GetAwaiter().GetResult();
             EsrganStreamingWorkflow().GetAwaiter().GetResult();
             Integration().GetAwaiter().GetResult();
-            QuickWorkflow();
             RestorationWorkflow().GetAwaiter().GetResult();
             Console.WriteLine($"PASS: {checks} checks. Artifacts: {work}");
             return 0;
@@ -71,23 +75,45 @@ internal static partial class Program
     }
     static void Ui()
     {
-        var app = new FixMyVid.Next.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        // The smoke harness creates its own windows and uses isolated queue fixtures.
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        foreach (var theme in new[] { "Tokens", "Controls", "Icons" })
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri($"/FixMyVid;component/src/FixMyVid.Desktop/Themes/{theme}.xaml", UriKind.Relative)
+            });
         WorkspaceStateWorkflow();
+        SegmentSelectionWorkflow();
         StudioThemeWorkflow();
         ComparisonLayoutWorkflow();
         var restoration = RestorationGuideWorkflow();
-        foreach (var window in new Window[] { new MainWindow(), restoration, new ComparisonWindow(Path.Combine(work, "comparison.mp4")), new BatchProfileWindow(), new ConversionOptionsWindow(true), new TracksWindow(new[] { new TrackOption(0, "H.264 · 1080p") }, new[] { new TrackOption(0, "Spanish / AC3 / 5.1") }, new[] { new TrackOption(0, "Spanish / SRT") }), new SubtitlesWindow(), new AboutWindow(), new ManualRenameWindow("Test series"), new ConversionPreviewWindow(Array.Empty<ConversionPlanItem>()), new OpenSubtitlesResultsWindow(Array.Empty<OpenSubtitleResult>()), new RenamePreviewWindow(Array.Empty<RenamePreviewEntry>()), new TvmazeShowPickerWindow(Array.Empty<TvmazeShow>()), new SettingsWindow(new SettingsInfo("ffmpeg", "ffprobe", "", "", false, false, false, false, false, true)), new SubtitleExtractWindow(new[] { new TrackOption(0, "Spanish / SRT") }) })
+        var conversion = new ConversionEditor();
+        conversion.UpdateScope(new ConversionScope(1, 1, 0, true));
+        var combo = (System.Windows.Controls.ComboBox)conversion.FindName("ActionCombo");
+        Check(conversion.ConversionType == "RECOMMENDED" &&
+            combo.Items.Cast<System.Windows.Controls.ComboBoxItem>().Any(item => Equals(item.Tag, "HDR10_SDR_HEVC") && item.Visibility == Visibility.Visible),
+            "HDR10 keeps the recommended action selected and offers explicit HEVC tone mapping");
+        Check(combo.Items.Cast<System.Windows.Controls.ComboBoxItem>().Where(i => i.Tag.ToString() is "VIDEO" or "VIDEO_NO_SUBS").All(i => i.Visibility == Visibility.Collapsed),
+            "HDR selection offers tone mapping instead of incompatible plain encodes");
+        var settings = new SettingsWindow(new SettingsInfo("ffmpeg", "ffprobe", "", "", true, true, 3));
+        Check(settings.SizeToContent == SizeToContent.Height && settings.Icon is not null &&
+            ((System.Windows.Controls.ComboBox)settings.FindName("DefaultDispatch")).SelectedIndex == 1 &&
+            ((System.Windows.Controls.ComboBox)settings.FindName("ParallelJobs")).SelectedIndex == 2 &&
+            settings.FindName("OpenSubtitlesKeyBox") is null && settings.FindName("TmdbKeyBox") is null,
+            "Settings sizes to content and loads queue preferences without obsolete credential fields");
+        FrameworkElement[] views =
+        [
+            new MainWindow(), restoration, new ComparisonWindow(Path.Combine(work, "comparison.mp4")), new BatchProfilePanel(),
+            conversion, new TracksPanel([new(0, "H.264 · 1080p")], [new(0, "Spanish / AC3 / 5.1")], [new(0, "Spanish / SRT")]),
+            new SubtitlesPanel(), new AboutWindow(), new ManualRenameWindow("Test series"), new ConversionPreviewPanel([]),
+            new OpenSubtitlesResultsPanel([]), new RenamePreviewWindow([]), new TvmazeShowPickerWindow([]), settings,
+            new SubtitleExtractPanel([new(0, "Spanish / SRT")])
+        ];
+        foreach (var view in views)
         {
-            if (window is MainWindow or RestorationWindow or ComparisonWindow or ConversionOptionsWindow)
-                Check(window.Icon is not null, $"{window.GetType().Name} uses the bundled Windows icon");
-            if (window is ConversionOptionsWindow options)
-            {
-                var combo = (System.Windows.Controls.ComboBox)options.FindName("ActionCombo");
-                Check(((System.Windows.Controls.ComboBoxItem)combo.SelectedItem).Tag.ToString() == "HDR10_SDR_HEVC", "HDR10 selection defaults to explicit 10-bit HEVC tone mapping");
-                Check(combo.Items.Cast<System.Windows.Controls.ComboBoxItem>().Where(i => i.Tag.ToString() is "VIDEO" or "VIDEO_NO_SUBS").All(i => i.Visibility == Visibility.Collapsed), "HDR selection offers tone mapping instead of incompatible plain encodes");
-            }
-            if (window is MainWindow main)
+            if (view is MainWindow or ComparisonWindow)
+                Check(((Window)view).Icon is not null, $"{view.GetType().Name} uses the bundled Windows icon");
+            if (view is MainWindow main)
             {
                 var field = typeof(MainWindow).GetField("_allResults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
                 var list = (System.Collections.IList)field.GetValue(main)!;
@@ -97,11 +123,17 @@ internal static partial class Program
                 void Invoke(string method, params object[] values) => typeof(MainWindow).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(main, values);
                 Invoke("UpdateDashboard"); Invoke("ApplyFilter");
                 var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid"); grid.SelectedIndex = 0;
-                var summary = (System.Windows.Controls.TextBlock)main.FindName("ActionSummaryText");
+                var dock = (System.Windows.Controls.DockPanel)((System.Windows.Controls.ContentControl)main.FindName("EditorHost")).Content;
+                var editor = (ConversionEditor)dock.Children[0];
+                var summary = (System.Windows.Controls.TextBlock)editor.FindName("ActionDescription");
+                ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
                 var fix = (System.Windows.Controls.Button)main.FindName("ConvertButton");
-                Check(fix.IsEnabled && (string)fix.Content == "Recommended fix", "A focused row enables its recommended action without a batch checkbox");
+                Check(fix.IsEnabled && (string)fix.Content == "Run", "A focused row enables its recommended action without a batch checkbox");
                 Invoke("SetAnalysisBusy", true);
-                Check(!((System.Windows.Controls.Button)main.FindName("ChooseFolderButton")).IsEnabled && !grid.IsEnabled, "Active jobs lock folder and selection changes");
+                Check(!((System.Windows.Controls.Button)main.FindName("ChooseFolderButton")).IsEnabled && !grid.IsEnabled &&
+                    !((System.Windows.Controls.TextBox)main.FindName("SearchText")).IsEnabled &&
+                    !((System.Windows.Controls.ListBox)main.FindName("WorkspaceNavigation")).IsEnabled,
+                    "Active jobs lock folder, filters, navigation and selection changes");
                 Invoke("SetAnalysisBusy", false);
                 var search = (System.Windows.Controls.TextBox)main.FindName("SearchText"); search.Text = "Arrival";
                 Check(grid.Items.Count == 1, "Filename search filters the library"); search.Text = "";
@@ -115,27 +147,28 @@ internal static partial class Program
                 list.Add(dv);
                 Invoke("UpdateDashboard"); Invoke("ApplyFilter"); grid.SelectedItem = dv;
                 Check(fix.IsEnabled && summary.Text.Contains("Dolby Vision → HDR10", StringComparison.Ordinal), "Focused Dolby Vision explains its recommended HDR10 action");
-                Check(((System.Windows.Controls.Button)main.FindName("RestorationButton")).IsEnabled, "One selected video enables the restoration tool");
                 Invoke("SelectVisible_Click", main, new RoutedEventArgs());
-                Check((string)fix.Content == "Recommended fix · 2 videos", "Mixed batches show how many videos have a recommended fix");
+                Check(summary.Text.Contains("2 of 4 selected videos"), "Mixed batches show how many videos have a recommended fix");
                 Invoke("ClearSelection_Click", main, new RoutedEventArgs());
                 grid.SelectedItem = dv;
                 var dvTargets = ConversionWorkspace.GetTargets(list.Cast<AnalysisItem>().ToList(), "DOVI_HDR10");
                 Check(dvTargets.Count == 1 && ReferenceEquals(dvTargets[0], dv), "Dolby Vision conversion targets only Dolby Vision files in a mixed selection");
                 StudioNavigationWorkflow(main);
             }
-            var content = (FrameworkElement)window.Content;
-            if (content is System.Windows.Controls.Panel panel) panel.Background = window.Background;
-            content.Measure(new Size(window.Width - 40, window.Height - 70));
-            content.Arrange(new Rect(0, 0, window.Width - 40, window.Height - 70)); content.UpdateLayout();
-            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            var content = view is Window window ? (FrameworkElement)window.Content : view;
+            var width = double.IsFinite(view.Width) ? (int)view.Width - 40 : 720;
+            var height = double.IsFinite(view.Height) ? (int)view.Height - 70 : 540;
+            if (view is Window shell && content is System.Windows.Controls.Panel panel) panel.Background = shell.Background;
+            content.Measure(new Size(width, height));
+            content.Arrange(new Rect(0, 0, width, height)); content.UpdateLayout();
+            view.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
             content.UpdateLayout();
-            var bitmap = new RenderTargetBitmap((int)window.Width - 40, (int)window.Height - 70, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(content);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = File.Create(Path.Combine(work, window.GetType().Name + ".png")); encoder.Save(stream);
-            Check(true, window.GetType().Name + " construction and layout");
-            window.Close();
+            using var stream = File.Create(Path.Combine(work, view.GetType().Name + ".png")); encoder.Save(stream);
+            Check(true, view.GetType().Name + " construction and layout");
+            (view as Window)?.Close();
         }
     }
     static void QuickWorkflow()
@@ -167,6 +200,41 @@ internal static partial class Program
             analysis.GetAwaiter().GetResult();
             var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid");
             Check(grid.Items.Count == 1 && grid.SelectedItem is not null, "Opening a folder immediately shows and selects its video");
+            var picture = (System.Windows.Controls.TextBlock)main.FindName("DetailsPicture");
+            Check(picture.Text.Contains("12 FPS", StringComparison.Ordinal) && picture.Text.Contains("yuv420p", StringComparison.Ordinal),
+                "The source inspector shows frame rate and pixel format from the scan");
+            ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
+            var navigation = (System.Windows.Controls.ListBox)main.FindName("WorkspaceNavigation");
+            var editorHost = (System.Windows.Controls.ContentControl)main.FindName("EditorHost");
+            navigation.SelectedIndex = 1;
+            WaitUntil(() => editorHost.Content is RestorationEditor);
+            var restoration = (RestorationEditor)editorHost.Content;
+            ((System.Windows.Controls.ComboBox)restoration.FindName("GoalCombo")).SelectedIndex = 1;
+            CompactEditorWorkflow(main, restoration);
+            var restoreStatus = (System.Windows.Controls.TextBlock)restoration.FindName("StatusText");
+            Check(restoration.CanRun, $"Inline Lanczos validates the selected source ({restoreStatus.Text})");
+            Check(((System.Windows.Controls.Button)main.FindName("ConvertButton")).IsEnabled,
+                "The shared Run action is enabled for valid restoration settings");
+            Check(Application.Current.Windows.Cast<Window>().All(window => window == main || !window.IsVisible),
+                "Restoration prepares the selected source inside the studio without opening a window");
+            navigation.SelectedIndex = 0;
+            var conversion = (ConversionEditor)((System.Windows.Controls.DockPanel)editorHost.Content).Children[0];
+            var action = (System.Windows.Controls.ComboBox)conversion.FindName("ActionCombo");
+            action.SelectedItem = action.Items.Cast<System.Windows.Controls.ComboBoxItem>().Single(item => Equals(item.Tag, "NORMALIZE_R128"));
+            WaitUntil(() => ((System.Windows.Controls.ContentControl)((System.Windows.Controls.DockPanel)editorHost.Content).Children[1]).Content is RestorationEditor);
+            Check(((System.Windows.Controls.Button)main.FindName("ConvertButton")).IsEnabled == false,
+                "Inline loudness setup keeps Run unavailable when the source has no audio");
+            action.SelectedIndex = 0;
+            ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
+            var preview = (System.Windows.Controls.Button)conversion.FindName("PreviewButton");
+            preview.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var toolHost = (System.Windows.Controls.ContentControl)main.FindName("InlineToolHost");
+            WaitUntil(() => toolHost.Content is ConversionPreviewPanel);
+            var plan = (ConversionPreviewPanel)toolHost.Content;
+            Check(((System.Windows.Controls.TextBox)plan.FindName("CommandsText")).Text.Contains("Example_fixed.mkv", StringComparison.Ordinal) &&
+                !File.Exists(Path.Combine(folder, "Example_fixed.mkv")), "Command preview opens in the studio without executing the conversion");
+            ((System.Windows.Controls.Button)plan.FindName("BackButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            WaitUntil(() => toolHost.Content is null);
             var convert = (System.Windows.Controls.Button)main.FindName("ConvertButton");
             Check(convert.IsEnabled, "An inline action can be run on the focused video");
             convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -175,6 +243,18 @@ internal static partial class Program
             var probe = Run(ffprobe, "-v", "error", "-show_entries", "stream=codec_name", Path.Combine(folder, "Example_fixed.mkv"));
             WaitUntil(() => probe.IsCompleted);
             Check(probe.GetAwaiter().GetResult().Contains("codec_name=h264", StringComparison.Ordinal), "FFprobe reads the video produced by the desktop workflow");
+            navigation.SelectedIndex = 1;
+            Check(ReferenceEquals(editorHost.Content, restoration) && convert.IsEnabled,
+                "Returning to the same source preserves restoration settings");
+            ((System.Windows.Controls.ComboBox)restoration.FindName("SizeCombo")).SelectedIndex = 0;
+            ((System.Windows.Controls.ComboBox)restoration.FindName("EncoderCombo")).SelectedIndex = 1;
+            convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            WaitUntil(() => convert.IsEnabled);
+            var result = (System.Windows.Controls.TextBlock)main.FindName("ActivityText");
+            Check(result.Text.StartsWith("Saved beside the original: ", StringComparison.Ordinal) &&
+                Directory.GetFiles(folder, "*.mkv").Length == 2,
+                "The shared Run button completes a real Lanczos restoration");
+
         }
         finally
         {

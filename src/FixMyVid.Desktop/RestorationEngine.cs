@@ -16,7 +16,8 @@ internal sealed record RestorationRequest(string Source, RestorationMode Mode, i
     DeinterlaceMode Deinterlace = DeinterlaceMode.Automatic, bool ConvertHdr = false, CleanupMode Cleanup = CleanupMode.Noise,
     RestorationEncoder Encoder = RestorationEncoder.Software, RestorationCodec Codec = RestorationCodec.H264,
     bool PreserveHdr = false, FieldTreatment Fields = FieldTreatment.Automatic,
-    PreCleanupMode PreCleanup = PreCleanupMode.Off, VideoCrop? Crop = null, bool CropOnly = false, int? NormalizeAudioTrack = null);
+    PreCleanupMode PreCleanup = PreCleanupMode.Off, VideoCrop? Crop = null, bool CropOnly = false, int? NormalizeAudioTrack = null,
+    string? OutputDirectory = null);
 internal sealed record RestorationProgress(string Status, double? Percent = null, string? Backend = null);
 
 internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, Func<string?>? locateUpscaler = null,
@@ -164,7 +165,7 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
         if (request.NormalizeAudioTrack.HasValue) suffix += "_r128";
         var directory = sample
             ? Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "FixMyVid", "Samples", Guid.NewGuid().ToString("N"))).FullName
-            : Path.GetDirectoryName(request.Source)!;
+            : request.OutputDirectory ?? Path.GetDirectoryName(request.Source)!;
         var output = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(request.Source)}_{suffix}{(sample ? "_sample" : "")}");
         var extension = sample && audioMode ? ".mka" : ".mkv";
         var partial = sample ? output + extension : Path.Combine(directory, $".fixmyvid-restoration-{Guid.NewGuid():N}{extension}");

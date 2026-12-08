@@ -60,6 +60,7 @@ param(
     [int]$BridgeDolbyQuality = 18,
     [ValidateSet('low', 'balanced', 'fast')][string]$BridgeResourceMode = 'balanced',
     [string]$BridgeCancelSignalPath,
+    [string]$BridgeOutputRoot,
     [string]$BridgeProgressPath,
     [int]$BridgeTvmazeShowId,
     [string]$BridgeRenameProvider = 'TVmaze',
@@ -833,11 +834,12 @@ function Get-SafeOutputPath {
         [Parameter(Mandatory = $true)]$Item,
         [Parameter(Mandatory = $true)][string]$RootPath,
         [AllowEmptyString()][string]$OutputRoot,
-        [Parameter(Mandatory = $true)][string]$Extension
+        [Parameter(Mandatory = $true)][string]$Extension,
+        [switch]$UseOutputRoot
     )
 
     $baseName = ConvertTo-SafeFileName ([IO.Path]::GetFileNameWithoutExtension($Item.FilePath))
-    $targetDir = Split-Path -Path $Item.FilePath -Parent
+    $targetDir = if ($UseOutputRoot) { $OutputRoot } else { Split-Path -Path $Item.FilePath -Parent }
 
     $candidate = Join-Path -Path $targetDir -ChildPath ($baseName + "_fixed" + $Extension)
     $counter = 1
@@ -1970,7 +1972,7 @@ function New-ConversionPlan {
     }
 
     $outExt = Get-PreferredOutputExtension -Item $Item -ConversionType $ConversionType
-    $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt
+    $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt -UseOutputRoot:([bool]$BridgeOutputRoot)
     $args = @("-hide_banner", "-n", "-i", $Item.FilePath)
     $label = Get-ConversionChoiceLabel -Item $Item -Type $ConversionType
 
@@ -2004,7 +2006,7 @@ function New-ConversionPlan {
                     Remove-Item -LiteralPath $testPath -Force -ErrorAction SilentlyContinue
                 }
                 if ($test.ExitCode -eq 0) {
-                    if ($mp4) { $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension '.mp4' }
+                    if ($mp4) { $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension '.mp4' -UseOutputRoot:([bool]$BridgeOutputRoot) }
                     $args += $copyArgs + @($outputPath)
                     $label = 'Keep the verified HDR10 base layer. Remove Dolby Vision metadata and copy all tracks without re-encoding.'
                     break
@@ -2381,6 +2383,7 @@ function New-CompatibilityItem {
         Container        = $formatName
         DurationSeconds  = $durationSeconds
         VideoCodec       = if ($null -ne $video) { Get-PropertyValue -InputObject $video -Name "codec_name" -Default "" } else { "" }
+        FrameRate        = if ($null -ne $video) { Get-PropertyValue -InputObject $video -Name "avg_frame_rate" -Default "" } else { "" }
         VideoTag         = if ($null -ne $video) { Get-PropertyValue -InputObject $video -Name "codec_tag_string" -Default "" } else { "" }
         VideoProfile     = if ($null -ne $video) { Get-PropertyValue -InputObject $video -Name "profile" -Default "" } else { "" }
         PixelFormat      = if ($null -ne $video) { Get-PropertyValue -InputObject $video -Name "pix_fmt" -Default "" } else { "" }
@@ -2422,6 +2425,7 @@ function New-ErrorItem {
         Container        = ""
         DurationSeconds  = $null
         VideoCodec       = ""
+        FrameRate        = ""
         VideoTag         = ""
         VideoProfile     = ""
         PixelFormat      = ""
@@ -5404,6 +5408,7 @@ if ($BridgeAnalyze) {
                 Container = $item.Container
                 DurationSeconds = $item.DurationSeconds
                 VideoCodec = $item.VideoCodec
+                FrameRate = $item.FrameRate
                 VideoProfile = $item.VideoProfile
                 PixelFormat = $item.PixelFormat
                 Hdr10 = [bool]$item.Flags.Hdr10
@@ -5508,14 +5513,19 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         if ($hdrUnsafeItems.Count -gt 0) {
             throw "HDR was detected in $($hdrUnsafeItems[0].RelativePath). In Choose conversion, select the SDR conversion for the detected HDR format."
         }
+        $conversionOutput = $rootPath
+        if (-not [string]::IsNullOrWhiteSpace($BridgeOutputRoot)) {
+            if (-not (Test-Path -LiteralPath $BridgeOutputRoot -PathType Container)) { throw 'The output folder does not exist.' }
+            $conversionOutput = (Resolve-Path -LiteralPath $BridgeOutputRoot).Path
+        }
         if ($BridgePreviewConvert) {
-            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality; [pscustomobject]@{ RelativePath = $item.RelativePath; Description = $plan.Label; OutputPath = $plan.OutputPath; Command = $plan.Command } })
+            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality; [pscustomobject]@{ RelativePath = $item.RelativePath; Description = $plan.Label; OutputPath = $plan.OutputPath; Command = $plan.Command } })
             [pscustomobject]@{ Plans = $plans } | ConvertTo-Json -Depth 5 -Compress
             return
         }
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
         $threadLimit = switch ($BridgeResourceMode) { 'low' { 1 } 'fast' { [Math]::Min(8, [Math]::Max(2, [Environment]::ProcessorCount - 1)) } default { [Math]::Min(4, [Math]::Max(2, [Environment]::ProcessorCount - 2)) } }
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
+        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
         [pscustomobject]@{ Converted = $convertedCount; Items = @($selectedItems | ForEach-Object { $_.RelativePath }) } | ConvertTo-Json -Depth 4 -Compress
     }
     catch {

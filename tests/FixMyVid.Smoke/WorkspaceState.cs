@@ -116,22 +116,22 @@ internal static partial class Program
         var inspector = (ColumnDefinition)main.FindName("InspectorColumn");
         var selectedFile = ((DataGrid)main.FindName("FilesGrid")).SelectedItem;
 
+        var editor = (ContentControl)main.FindName("EditorHost");
+        Check(navigation.Items.Count == 4 && editor.Content is DockPanel && inspector.Width.Value == 266,
+            "Conversion opens inline under the library with a narrower source inspector");
+
         navigation.SelectedIndex = 1;
-        Check(action is { IsEnabled: true, Content: "Advanced conversion" } && inspector.Width.Value == 340,
-            "Conversion selects its primary action and keeps the 340-pixel inspector");
+        Check(editor.Content is TextBlock &&
+            ReferenceEquals(selectedFile, ((DataGrid)main.FindName("FilesGrid")).SelectedItem),
+            "Restoration starts source setup inline and keeps the selected video");
 
         navigation.SelectedIndex = 2;
-        Check(action is { IsEnabled: true, Content: "Restore and upscale" } &&
-            ReferenceEquals(selectedFile, ((DataGrid)main.FindName("FilesGrid")).SelectedItem),
-            "Restoration uses the same focused file with its own primary action");
-
-        navigation.SelectedIndex = 3;
         Check(((FrameworkElement)main.FindName("QueueWorkspace")).Visibility == Visibility.Visible &&
             ((FrameworkElement)main.FindName("FileWorkspace")).Visibility == Visibility.Collapsed &&
             inspector.Width.Value == 0 && action.Visibility == Visibility.Collapsed,
             "The live queue shows job status with the file inspector out of view");
 
-        navigation.SelectedIndex = 4;
+        navigation.SelectedIndex = 3;
         var activity = (TextBlock)main.FindName("ActivityText");
         activity.Text = "Working on 1 of 1: sample (20%)";
         activity.Text = "Working on 1 of 1: sample (40%)";
@@ -142,9 +142,9 @@ internal static partial class Program
             "Logs keep the current file progress without retaining every progress tick");
         activity.Text = "Ready";
         navigation.SelectedIndex = 0;
-        Check(action is { IsEnabled: true, Content: "Recommended fix" } &&
+        Check(action is { IsEnabled: true, Content: "Run" } &&
             ((FrameworkElement)main.FindName("FileWorkspace")).Visibility == Visibility.Visible,
-            "Returning to Files restores the recommended action and selection");
+            "Returning to Conversion restores Run and the current selection");
     }
 
     private static void ComparisonLayoutWorkflow()

@@ -1,52 +1,13 @@
-# Release Checklist
+# Windows desktop release checklist
 
-## Alpha installer
+## v1.0.0 candidate
 
-- [ ] Build the Release outputs with `scripts/Compilar_FixMyVid.ps1`.
-- [ ] Build the recommended Local framework-dependent installer through `scripts/Crear_Instalador.ps1 -FrameworkDependent -LocalOnly`.
-- [ ] Build the optional Complete framework-dependent installer through `scripts/Crear_Instalador.ps1 -FrameworkDependent`.
-- [ ] Test **Fix My Vid Local only**: launcher starts, dashboard opens at `/app/`, pairing works, and a granted folder can be analysed.
-- [ ] Test **Complete**: optional Desktop shortcut starts and can analyse a folder.
-- [ ] Test uninstall removes shortcuts and installed files without touching media libraries or user-created `_fixed` outputs.
-- [ ] Confirm the installer clearly states that Local Engine/Launcher is mandatory for the web workspace and the Desktop app is optional.
-- [ ] Test on a Windows account without a global .NET installation: both installed app options must start from their private runtime.
-- [ ] Test an installation with FFmpeg absent and confirm the product shows a helpful configuration path.
-- [ ] For a stable public release, follow [Windows code-signing guidance](CODE_SIGNING.md): sign and timestamp the final installer, then verify its Authenticode signature before upload.
+- [x] Run the local smoke suite on the accumulated desktop changes. The segment-selector build passed 368 checks with zero build warnings or errors.
+- [ ] Verify **Windows smoke tests** on the exact candidate commit in GitHub Actions. Hardware-dependent coverage varies by runner.
+- [ ] Verify the hosted installer smoke job. It checks installation, startup, the Start menu shortcut and uninstall on a fresh Windows runner with .NET already available.
+- [ ] Test the interactive installer in a clean Windows x64 VM. Record the Windows version, SmartScreen behavior and whether the .NET 8 Desktop Runtime download prompt appears on a VM without that runtime.
+- [ ] After installing the runtime, verify launch from the shortcut, FFmpeg and FFprobe configuration, a synthetic conversion and the first verified optional model download. Test uninstall and confirm the source and converted media survive.
+- [ ] Align the desktop and installer version metadata, changelog, release notes and download page. Build the final installer, verify its package contents and record its size and SHA-256.
+- [ ] Verify the final signature and timestamp before distributing a signed stable installer. The current local candidate is unsigned. See [code signing](CODE_SIGNING.md).
 
-## Public alpha/beta release
-
-- [ ] Update the version in `installer/FixMyVid.iss`, the public landing (`site/index.html`) and the release notes.
-- [ ] Update `README.md`, `docs/CHANGELOG.md` and `docs/ROADMAP.md` when a feature or plan has changed.
-- [ ] Review third-party notices and licensing: FFmpeg, OpenSubtitles and the active metadata providers.
-- [ ] Build the Local installer:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts/Crear_Instalador.ps1 -Configuration Release -LocalOnly
-```
-
-- [ ] Build the Complete installer:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts/Crear_Instalador.ps1 -Configuration Release
-```
-
-- [ ] Run the clean-install test for Local and Complete. Record the Windows version, SmartScreen result and FFmpeg source.
-- [ ] Upload the installers to a GitHub pre-release with clear names, exact sizes and hashes.
-- [ ] Update the two download URLs, exact sizes and alpha/beta version in `site/index.html`.
-- [ ] Confirm both public download links return the intended release assets.
-- [ ] Verify `https://fixmyvid.pages.dev` shows the updated version. If deployment secrets are configured, GitHub Actions publishes the landing from `master`; otherwise publish it through authenticated Wrangler.
-- [ ] For a stable public release, sign and timestamp installers and verify the Authenticode signature as described in [code-signing guidance](CODE_SIGNING.md).
-
-## Release Notes Template
-
-```markdown
-## Compatibility Fixer <version>
-
-### Added
-
-### Changed
-
-### Fixed
-
-### Known limitations
-```
+The build is framework-dependent. Run `./scripts/Crear_Instalador.ps1 -FrameworkDependent` from the repository root. Read the [candidate notes](CHANGELOG.md) for user-facing changes and limits. Tag and publish after the release gates are reviewed.

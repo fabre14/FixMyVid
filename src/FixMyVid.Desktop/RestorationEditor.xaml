@@ -1,0 +1,228 @@
+<UserControl x:Class="FixMyVid.Next.RestorationEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Typography.NumeralAlignment="Tabular" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}"
+        FontFamily="{StaticResource UiFont}" UseLayoutRounding="True">
+    <UserControl.Resources>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinHeight" Value="26" />
+        </Style>
+        <Style x:Key="EditorField" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,10,2" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Width" Value="61" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        </Style>
+        <Style x:Key="EditorTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,1"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SurfaceRaised}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SelectionSurface}" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TabBorder" Property="Opacity" Value=".55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="EditorButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Margin" Value="0,0,5,0" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="12,7,2,7">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel x:Name="Options">
+            <DockPanel Margin="0,0,10,5">
+                <TextBlock x:Name="SourceFormatText" MaxWidth="200" TextTrimming="CharacterEllipsis" DockPanel.Dock="Right" Style="{StaticResource NumericText}"
+                           Foreground="{StaticResource TextMuted}" Margin="8,0,0,0" />
+                <TextBlock x:Name="WindowHeading" DockPanel.Dock="Left" Text="Restoration" FontWeight="SemiBold" Margin="0,0,8,0" />
+                <TextBlock x:Name="SourceNameText" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" />
+            </DockPanel>
+            <DockPanel x:Name="EditorNavigation" LastChildFill="False" Margin="0,0,10,7">
+                <StackPanel x:Name="MediaKindOptions" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,12,0">
+                    <RadioButton x:Name="VideoTab" Style="{StaticResource EditorTab}" Content="Video" IsChecked="True" Checked="Group_Changed" />
+                    <RadioButton x:Name="AudioTab" Style="{StaticResource EditorTab}" Content="Audio" Checked="Group_Changed" />
+                </StackPanel>
+            </DockPanel>
+            <UniformGrid x:Name="Fields" Columns="2" VerticalAlignment="Top">
+                    <DockPanel x:Name="ContentOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Content" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="ContentCombo" SelectedIndex="0" SelectionChanged="Group_Changed" AutomationProperties.Name="Video content">
+                            <ComboBoxItem Content="Film and TV" /><ComboBoxItem Content="Animation" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="GoalOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Goal" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="GoalCombo" SelectionChanged="Goal_Changed" DisplayMemberPath="Label" AutomationProperties.Name="Restoration goal" />
+                        </DockPanel>
+                        <DockPanel x:Name="VideoOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Size" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="SizeCombo" SelectedIndex="1" SelectionChanged="Options_Changed" AutomationProperties.Name="Target resolution">
+                            <ComboBoxItem Content="720p" /><ComboBoxItem Content="1080p" /><ComboBoxItem Content="2160p" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="MethodOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Method" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="ModeCombo" SelectionChanged="Options_Changed" DisplayMemberPath="Label" AutomationProperties.Name="Restoration method" />
+                        </DockPanel>
+                        <DockPanel x:Name="AudioOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Track" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="TrackCombo" SelectionChanged="Options_Changed" DisplayMemberPath="Label" SelectedIndex="0" AutomationProperties.Name="Audio track" />
+                        </DockPanel>
+                        <DockPanel x:Name="CleanupOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Clean up" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="CleanupCombo" SelectedIndex="0" AutomationProperties.Name="Picture cleanup">
+                            <ComboBoxItem Content="Noise and grain · mild" />
+                            <ComboBoxItem Content="Compression blocks" />
+                            <ComboBoxItem Content="Bands in gradients" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="DnnOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Device" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="DnnDeviceCombo" SelectedIndex="0" AutomationProperties.Name="ESPCN processing device">
+                            <ComboBoxItem Content="Automatic" />
+                            <ComboBoxItem Content="GPU · DirectML" />
+                            <ComboBoxItem Content="CPU · OpenVINO" />
+                            <ComboBoxItem Content="CPU · ONNX Runtime" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="NoiseOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Denoise" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="NoiseCombo" SelectedIndex="1" AutomationProperties.Name="Real-CUGAN noise removal">
+                            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Conservative" /><ComboBoxItem Content="Strong" />
+                            </ComboBox>
+                        </DockPanel>
+                        <CheckBox x:Name="DoubleFpsCheck" Content="Double FPS with RIFE" VerticalAlignment="Center"
+                              Margin="0,3,8,3" Click="Options_Changed" />
+
+                        <DockPanel x:Name="FieldOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Fields" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="FieldCombo" SelectedIndex="0" SelectionChanged="Options_Changed" AutomationProperties.Name="Field order">
+                            <ComboBoxItem Content="Automatic" /><ComboBoxItem Content="Progressive" />
+                            <ComboBoxItem Content="Top field first" /><ComboBoxItem Content="Bottom field first" />
+                            <ComboBoxItem x:Name="TelecineOption" Content="Recover 23.976 FPS" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="DeinterlaceOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Cadence" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="DeinterlaceCombo" SelectedIndex="0" SelectionChanged="Options_Changed" AutomationProperties.Name="Deinterlacing">
+                            <ComboBoxItem Content="Double FPS" />
+                            <ComboBoxItem Content="Keep source FPS" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="HdrOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Color" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="HdrCombo" SelectedIndex="0" SelectionChanged="Hdr_Changed" AutomationProperties.Name="HDR output">
+                            <ComboBoxItem x:Name="KeepHdrOption" Content="Keep HDR10" /><ComboBoxItem Content="Convert to SDR" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="PreCleanupOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Cleanup" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="PreCleanupCombo" SelectedIndex="0"
+                            AutomationProperties.Name="Cleanup before upscale or interpolation"
+                            ToolTip="Apply a mild filter before RIFE or upscaling. This can soften fine detail.">
+                            <ComboBoxItem Content="Off" />
+                            <ComboBoxItem Content="Blocks · mild" />
+                            <ComboBoxItem Content="Noise and grain · mild" />
+                            </ComboBox>
+                        </DockPanel>
+
+                        <DockPanel x:Name="CodecOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Codec" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="CodecCombo" SelectedIndex="0"
+                            SelectionChanged="Options_Changed" AutomationProperties.Name="Output video codec">
+                            <ComboBoxItem Content="H.264 · compatibility" /><ComboBoxItem Content="HEVC · smaller files" />
+                            </ComboBox>
+                        </DockPanel>
+                        <DockPanel x:Name="EncoderOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Encode" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="EncoderCombo" SelectedIndex="0" AutomationProperties.Name="Output encoding device">
+                            <ComboBoxItem Content="Automatic (GPU)" /><ComboBoxItem Content="Software (CPU)" />
+                            </ComboBox>
+                        </DockPanel>
+
+                        <DockPanel x:Name="LoudnessOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Loudness" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="LoudnessCombo" DisplayMemberPath="Label" SelectionChanged="Options_Changed"
+                            AutomationProperties.Name="Audio tracks to normalize with EBU R128" />
+                        </DockPanel>
+                        <TextBlock x:Name="HardwareAdvice" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
+                                   Margin="0,0,10,5" />
+            </UniformGrid>
+            <DockPanel x:Name="CropOptions" Margin="0,0,10,0">
+                        <Button x:Name="DetectCropButton" Content="Detect black bars" Style="{StaticResource EditorButton}" Click="DetectCrop_Click" />
+                        <CheckBox x:Name="ApplyCropCheck" Content="Apply crop" IsEnabled="False"
+                                  VerticalAlignment="Center" Margin="3,0,10,0" Click="Options_Changed" />
+                        <TextBlock x:Name="CropHint" Style="{StaticResource NumericText}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </DockPanel>
+            <TextBlock x:Name="LoudnessHint" Style="{StaticResource NumericText}" Text="EBU R128 · −23 LUFS · full-file output"
+                       Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Visibility="Collapsed" />
+        </StackPanel>
+        <StackPanel Grid.Row="2">
+        <DockPanel x:Name="OptionSummary" Margin="0,2,10,4">
+            <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                <TextBlock x:Name="DimensionsText" MaxWidth="205" TextTrimming="CharacterEllipsis" Style="{StaticResource NumericText}" Foreground="{StaticResource TextMuted}" />
+                <TextBlock x:Name="InterpolationText" MaxWidth="205" TextTrimming="CharacterEllipsis" Style="{StaticResource NumericText}" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
+            </StackPanel>
+            <TextBlock x:Name="GuideTitle" DockPanel.Dock="Left" FontWeight="SemiBold" Margin="0,0,8,0" Visibility="Collapsed"
+                       ToolTip="{Binding Text, ElementName=DescriptionText}" />
+            <TextBlock x:Name="DescriptionText" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </DockPanel>
+        <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="0,5,0,0" Margin="0,0,10,0">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel x:Name="SampleTime" Orientation="Horizontal" Margin="0,0,5,0">
+                        <TextBlock Text="At" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,5,0" />
+                        <TextBox x:Name="SampleStartText" Text="0" Width="45" MinHeight="28" AutomationProperties.Name="Sample start in seconds" />
+                        <TextBlock Text="s" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="3,0,3,0" />
+                    </StackPanel>
+                    <Button x:Name="SampleButton" Content="Sample 20 s" Style="{StaticResource EditorButton}" Click="Sample_Click" />
+                    <Button x:Name="CompareButton" Content="Compare" Style="{StaticResource EditorButton}" Click="Compare_Click" Visibility="Collapsed"
+                            ToolTip="Play the same moment side by side, with the original on the left." />
+                    <Button x:Name="OpenButton" Content="Open result" Style="{StaticResource EditorButton}" Click="Open_Click" Visibility="Collapsed" />
+                    <Button x:Name="PresetsButton" Content="Presets" Style="{StaticResource EditorButton}" Click="Presets_Click" Visibility="Collapsed" />
+                </WrapPanel>
+                <ProgressBar x:Name="ProgressBar" Height="4" Margin="0,4,0,0" Visibility="Collapsed" />
+                <TextBlock x:Name="StatusText" Foreground="{StaticResource TextMuted}"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource NumericText}">
+                            <Setter Property="Margin" Value="0,4,0,0" />
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </Border>
+        </StackPanel>
+    </Grid>
+</UserControl>

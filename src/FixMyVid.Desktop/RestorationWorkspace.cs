@@ -81,18 +81,20 @@ internal sealed class RestorationWorkspace(string source, RestorationMedia media
         : "No consistent crop across the sampled sections.";
 
     public static async Task<(RestorationEngine Engine, RestorationMedia Media)> InspectSourceAsync(string script, string folder,
-        string profileId, bool includeSubfolders, AnalysisItem item, bool inspectFields, IProgress<string> progress)
+        string profileId, bool includeSubfolders, AnalysisItem item, bool inspectFields, IProgress<string> progress, CancellationToken cancellation = default)
     {
         var request = MediaBridge.CreateRequest(script, "-BridgeGetSettings", folder, profileId, includeSubfolders);
         var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(request).ConfigureAwait(false);
         if (!File.Exists(settings.FfmpegDetected) || !File.Exists(settings.FfprobeDetected))
             throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
         var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
-        var media = await engine.InspectAsync(item.FilePath, CancellationToken.None).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        var media = await engine.InspectAsync(item.FilePath, cancellation).ConfigureAwait(false);
         if (inspectFields && media.Width > 0)
         {
             progress.Report("Checking for interlacing…");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(9));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(9));
             try
             {
                 var diagnosis = await engine.DiagnoseFieldsAsync(item.FilePath, media, timeout.Token).ConfigureAwait(false);
@@ -103,6 +105,7 @@ internal sealed class RestorationWorkspace(string source, RestorationMedia media
                 // Manual field order stays available after an inconclusive scan.
             }
         }
+        cancellation.ThrowIfCancellationRequested();
         return (engine, media with
         {
             Hdr = media.Hdr || item.Hdr10 || item.DolbyVision,

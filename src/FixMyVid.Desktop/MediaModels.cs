@@ -1,7 +1,7 @@
 namespace FixMyVid.Next;
 
 internal sealed record ProfileOption(string Id, string Name, string Brand);
-internal sealed record UiPreferences(string? ProfileId);
+internal sealed record UiPreferences(string? ProfileId, bool QueueByDefault = false);
 internal sealed class AnalysisResponse { public string? Error { get; set; } public string? ProfileName { get; set; } public List<AnalysisItem>? Items { get; set; } }
 internal sealed class ConversionResponse { public string? Error { get; set; } public int Converted { get; set; } }
 internal sealed class ConversionPreviewResponse { public string? Error { get; set; } public List<ConversionPlanItem>? Plans { get; set; } }
@@ -12,7 +12,7 @@ internal sealed class SubtitleResponse { public string? Error { get; set; } publ
 internal sealed class BatchSubtitleResponse { public string? Error { get; set; } public int Completed { get; set; } public int Skipped { get; set; } }
 internal sealed class BatchMatchResponse { public string? Error { get; set; } public List<BatchMatchItem>? Matches { get; set; } }
 internal sealed class BatchMatchItem { public string FilePath { get; set; } = ""; public string RelativePath { get; set; } = ""; public string SrtPath { get; set; } = ""; public string Status { get; set; } = ""; public string? EpisodeKey { get; set; } }
-internal sealed class SettingsBridgeResponse { public string? Error { get; set; } public string FfmpegPath { get; set; } = "ffmpeg"; public string FfprobePath { get; set; } = "ffprobe"; public string FfmpegDetected { get; set; } = ""; public string FfprobeDetected { get; set; } = ""; public bool HasOpenSubtitlesApiKey { get; set; } public bool HasTmdbApiKey { get; set; } public bool HasTheTvdbApiKey { get; set; } public bool HasTheTvdbSubscriberPin { get; set; } public bool HasOmdbApiKey { get; set; } public bool PostConversionValidation { get; set; } }
+internal sealed class SettingsBridgeResponse { public string? Error { get; set; } public string FfmpegPath { get; set; } = "ffmpeg"; public string FfprobePath { get; set; } = "ffprobe"; public string FfmpegDetected { get; set; } = ""; public string FfprobeDetected { get; set; } = ""; public bool PostConversionValidation { get; set; } }
 internal sealed class OpenSubtitlesSearchResponse { public string? Error { get; set; } public List<OpenSubtitleResult>? Results { get; set; } }
 internal sealed class OpenSubtitlesDownloadResponse { public string? Error { get; set; } public string OutputPath { get; set; } = ""; }
 internal sealed class RenamePreviewResponse { public string? Error { get; set; } public List<RenamePreviewEntry>? Entries { get; set; } }
@@ -20,12 +20,17 @@ internal sealed class RenameApplyResponse { public string? Error { get; set; } p
 internal sealed class TvmazeSearchResponse { public string? Error { get; set; } public List<TvmazeShow>? Shows { get; set; } }
 internal sealed class AnalysisItem
     {
+        public MediaHealth? Health { get; set; }
+        public string HealthLabel => Health?.Severity.ToString() ?? "—";
         public string FilePath { get; set; } = "";
         public string RelativePath { get; set; } = "";
         public string Container { get; set; } = "";
         public string VideoCodec { get; set; } = "";
         public bool Hdr10 { get; set; }
         public bool DolbyVision { get; set; }
+        public string FrameRate { get; set; } = "";
+        public string PixelFormat { get; set; } = "";
+        public string FrameRateLabel => RestorationEngine.Ratio(FrameRate, '/') is > 0 and var fps ? $"{fps:0.##} FPS" : "";
         public string Resolution { get; set; } = "";
         public string AudioCodecs { get; set; } = "";
         public string SubtitleCodecs { get; set; } = "";

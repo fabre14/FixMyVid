@@ -1,0 +1,60 @@
+<local:StudioToolPanel x:Class="FixMyVid.Next.WorkflowPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FixMyVid.Next" Typography.NumeralAlignment="Tabular" Background="{StaticResource Surface}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <DockPanel Margin="18">
+        <TextBlock DockPanel.Dock="Top" Text="Workflow" FontSize="{StaticResource HeadingSize}" Margin="0,0,0,12" />
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock x:Name="Status" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+            <Button Content="Close" HorizontalAlignment="Right" Click="Close_Click" />
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1*" /><ColumnDefinition Width="1.25*" /></Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,12,0">
+                <TextBlock DockPanel.Dock="Top" Text="Presets" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock x:Name="PresetDescription" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,0,0,6" />
+                    <WrapPanel>
+                        <Button Content="Import" Click="Import_Click" Margin="0,0,6,6" />
+                        <Button Content="Export" Click="Export_Click" Margin="0,0,6,6" />
+                        <Button Content="Remove" Click="RemovePreset_Click" Margin="0,0,6,6" />
+                        <Button x:Name="ApplyButton" Content="Add selected files to queue" Style="{StaticResource PrimaryButton}" Click="Apply_Click" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <StackPanel x:Name="SavePresetControls" Visibility="Collapsed">
+                        <TextBox x:Name="PresetName" AutomationProperties.Name="Preset name" ToolTip="Preset name" Margin="0,6,0,4" />
+                        <TextBox x:Name="Description" AutomationProperties.Name="Preset description" ToolTip="Optional description" Margin="0,0,0,4" />
+                        <Button Content="Save current settings" Click="SavePreset_Click" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </StackPanel>
+                <ListBox x:Name="Presets" Style="{StaticResource StudioList}" SelectionChanged="Preset_Changed" />
+            </DockPanel>
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="10,0,8,0">
+                    <TextBlock Text="Watch folders" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <ListBox x:Name="Rules" Style="{StaticResource StudioList}" MinHeight="72" MaxHeight="120" SelectionChanged="Rule_Changed" />
+                    <Button Content="New rule" Click="NewRule_Click" HorizontalAlignment="Left" Margin="0,6,0,8" />
+                    <TextBlock Text="Input folder" />
+                    <DockPanel Margin="0,4,0,8">
+                        <Button DockPanel.Dock="Right" Content="Browse" Tag="Input" Click="Browse_Click" Margin="6,0,0,0" />
+                        <TextBox x:Name="Input" AutomationProperties.Name="Input folder" />
+                    </DockPanel>
+                    <TextBlock Text="Output folder" />
+                    <DockPanel Margin="0,4,0,8">
+                        <Button DockPanel.Dock="Right" Content="Browse" Tag="Output" Click="Browse_Click" Margin="6,0,0,0" />
+                        <TextBox x:Name="Output" AutomationProperties.Name="Output folder" />
+                    </DockPanel>
+                    <TextBlock Text="Extensions" />
+                    <TextBox x:Name="Extensions" Text="mkv, mp4, avi" AutomationProperties.Name="Video extensions" Margin="0,4,0,8" />
+                    <TextBlock Text="Preset" />
+                    <ComboBox x:Name="RulePreset" AutomationProperties.Name="Watch preset" Margin="0,4,0,8" />
+                    <CheckBox x:Name="Recursive" Content="Include subfolders" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <Button Content="Save rule paused" Click="SaveRule_Click" Margin="0,0,6,6" />
+                        <Button Content="Activate / pause" Click="ToggleRule_Click" Margin="0,0,6,6" />
+                        <Button Content="Remove rule" Click="RemoveRule_Click" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <TextBlock Text="Active rules also pick up existing eligible files." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+    </ScrollViewer>
+</local:StudioToolPanel>

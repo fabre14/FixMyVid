@@ -1,36 +1,99 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace FixMyVid.Next;
 
 public partial class MainWindow
 {
-    private async void Restoration_Click(object sender, RoutedEventArgs e)
+    private enum RestoreSetup { Restoration, Crop, Loudness }
+
+    private AnalysisItem? _setupItem;
+    private readonly Dictionary<RestoreSetup, FrameworkElement> _restoreSetups = [];
+    private CancellationTokenSource? _sourceInspection;
+    private RestoreSetup? _inspectingMode;
+
+    private FrameworkElement RestorationSetup(List<AnalysisItem> selection, RestoreSetup mode)
     {
-        if (_busy || GetActionSelection() is not [var item]) return;
-        await OpenRestorationAsync(item);
+        var item = selection.Count == 1 ? selection[0] : null;
+        if (_setupItem != item)
+        {
+            _sourceInspection?.Cancel();
+            _restoreSetups.Clear();
+            _setupItem = item;
+        }
+        if (_inspectingMode != mode) _sourceInspection?.Cancel();
+        if (item is null) return SetupMessage("Select one video to configure this tool.");
+        if (_restoreSetups.TryGetValue(mode, out var existing)) return existing;
+        var message = SetupMessage("Reading video and audio tracks…");
+        _restoreSetups[mode] = message;
+        _ = LoadRestorationSetupAsync(item, mode, message);
+        return message;
     }
 
-    private async Task OpenRestorationAsync(AnalysisItem item, bool cropOnly = false, bool loudnessOnly = false)
+    private static TextBlock SetupMessage(string message) => new()
     {
-        var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
-        if (script is null || _selectedFolder is null) return;
+        Text = message, Margin = new Thickness(14, 14, 14, 0), TextWrapping = TextWrapping.Wrap,
+        VerticalAlignment = VerticalAlignment.Top
+    };
+
+    private async Task LoadRestorationSetupAsync(AnalysisItem item, RestoreSetup mode, TextBlock message)
+    {
+        using var inspection = new CancellationTokenSource();
+        _sourceInspection = inspection;
+        _inspectingMode = mode;
         try
         {
-            SetAnalysisBusy(true);
-            ActivityText.Text = "Reading video and audio tracks…";
-            var (engine, media) = await RestorationWorkspace.InspectSourceAsync(script, _selectedFolder,
-                ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled", IncludeSubfoldersCheck.IsChecked == true,
-                item, !loudnessOnly, new Progress<string>(message => ActivityText.Text = message));
-            SetAnalysisBusy(false);
-            ActivityText.Text = "Ready";
-            new RestorationWindow(item.FilePath, engine, media, cropOnly, loudnessOnly)
+            var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
+            if (script is null || _selectedFolder is not { } folder)
+                throw new InvalidOperationException("Open a folder with the media tools installed.");
+            var include = IncludeSubfoldersCheck.IsChecked == true;
+            var loudnessOnly = mode == RestoreSetup.Loudness;
+            var (engine, media) = await RestorationWorkspace.InspectSourceAsync(script, folder, CurrentProfile, include,
+                item, !loudnessOnly, new Progress<string>(status => message.Text = status), inspection.Token);
+            inspection.Token.ThrowIfCancellationRequested();
+            var kind = loudnessOnly ? JobKind.Loudness : JobKind.Restoration;
+            var editor = new RestorationEditor(item.FilePath, engine, media, mode == RestoreSetup.Crop, loudnessOnly)
             {
-                Owner = this,
-                ActivityReported = message => ActivityText.Text = message
-            }.ShowDialog();
-            ToolWorker.Text = StudioWorkspace.Workers();
+                ActivityReported = status => ActivityText.Text = status,
+                CanStartImmediately = () => _queue?.HasActive != true,
+                ForegroundChanged = busy => SetRestorationBusy(busy),
+                QueueRequested = (request, track) => Enqueue([new QueueRecipe(kind, item.FilePath, Path.GetDirectoryName(item.FilePath)!,
+                    CurrentProfile, include, Restoration: request, AudioTrack: track)])
+            };
+            editor.ActionStateChanged += () =>
+            {
+                editor.ShowHardwareAdvice(_hardware);
+                UpdatePrimaryAction();
+            };
+            editor.ShowHardwareAdvice(_hardware);
+            if (_automationStore is not null)
+            {
+                editor.WorkflowRequested = capture => OpenWorkflow([item], capture, kind);
+                editor.EnablePresets();
+            }
+            _restoreSetups[mode] = editor;
+            UpdateQuickActions();
         }
-        catch (Exception ex) { ActivityText.Text = $"Restoration could not open: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); }
+        catch (OperationCanceledException) when (inspection.IsCancellationRequested)
+        {
+            if (_restoreSetups.TryGetValue(mode, out var cached) && ReferenceEquals(cached, message))
+            {
+                _restoreSetups.Remove(mode);
+                if (ReferenceEquals(EditorHost.Content, message) || ReferenceEquals(_specializedSetup.Content, message))
+                    UpdateQuickActions();
+            }
+        }
+        catch (Exception ex) { message.Text = $"Could not read the selected video. {ex.Message}"; }
+        finally { if (ReferenceEquals(_sourceInspection, inspection)) _sourceInspection = null; }
+    }
+
+    private void SetRestorationBusy(bool busy)
+    {
+        SetAnalysisBusy(busy);
+        CancelConversionButton.Content = busy ? "Cancel task" : "Cancel";
+        CancelConversionButton.IsEnabled = busy;
+        CancelConversionButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        if (!busy) ToolWorker.Text = StudioWorkspace.Workers();
     }
 }

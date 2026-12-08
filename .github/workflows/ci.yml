@@ -74,3 +74,64 @@ jobs:
             tests/artifacts/**/fallback-commands/*.json
             tests/artifacts/**/commands-*/*.json
           if-no-files-found: warn
+
+  installer:
+    name: Windows installer smoke
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build framework-dependent installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force tests/artifacts | Out-Null
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ./scripts/Crear_Instalador.ps1 -FrameworkDependent 2>&1 |
+            Tee-Object -FilePath tests/artifacts/installer-build.log
+      - name: Install, start and uninstall
+        shell: pwsh
+        run: |
+          $logRoot = (Resolve-Path tests/artifacts).Path
+          $installer = Get-ChildItem installer/output/framework-dependent -Filter '*desktop-framework-dependent.exe' |
+            Select-Object -First 1
+          if (-not $installer) { throw 'No installer was built.' }
+          $appDir = Join-Path $env:RUNNER_TEMP 'FixMyVid Installer Smoke'
+          $installLog = Join-Path $logRoot 'installer-install.log'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$appDir`"", "/LOG=`"$installLog`""
+          ) -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Setup failed with exit code $($install.ExitCode)." }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Fix My Vid\Fix My Vid.lnk'
+          $shell = New-Object -ComObject WScript.Shell
+          $app = Join-Path $appDir 'FixMyVid.exe'
+          if (-not (Test-Path -LiteralPath $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $app) {
+            throw 'The Start menu shortcut is missing or targets the wrong file.'
+          }
+          $process = Start-Process -FilePath $app -WorkingDirectory $appDir -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            if ($process.HasExited) { throw "The installed app exited with code $($process.ExitCode)." }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+          }
+          $uninstallLog = Join-Path $logRoot 'installer-uninstall.log'
+          $uninstall = Start-Process -FilePath (Join-Path $appDir 'unins000.exe') -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$uninstallLog`""
+          ) -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $shortcut)) {
+            throw 'Uninstall failed to remove the app or its shortcut.'
+          }
+      - name: Upload installer diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-logs
+          path: tests/artifacts/installer-*.log
+          if-no-files-found: warn

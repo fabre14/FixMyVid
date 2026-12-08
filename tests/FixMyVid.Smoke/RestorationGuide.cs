@@ -4,12 +4,12 @@ using FixMyVid.Next;
 
 internal static partial class Program
 {
-    private static RestorationWindow RestorationGuideWorkflow()
+    private static RestorationEditor RestorationGuideWorkflow()
     {
         var engine = new RestorationEngine("ffmpeg", "ffprobe");
         var source = new RestorationMedia(3000, 720, 304, 720d / 304, "25/1", "progressive", "", "", "",
             false, false, [new(0, "#1 · MP3 · 2 ch", "")]);
-        var window = new RestorationWindow("Ejemplo película.avi", engine, source);
+        var window = new RestorationEditor("Ejemplo película.avi", engine, source);
         var goal = (ComboBox)window.FindName("GoalCombo");
         var title = (TextBlock)window.FindName("GuideTitle");
         var content = (ComboBox)window.FindName("ContentCombo");
@@ -68,35 +68,32 @@ internal static partial class Program
 
         var cropCheck = (CheckBox)window.FindName("ApplyCropCheck");
         Check(cropCheck.IsChecked == false && !cropCheck.IsEnabled, "Restoration starts with the crop switched off");
-        var cropWindow = new RestorationWindow("Bars.mkv", engine, source, cropOnly: true);
-        Check(cropWindow.Title == "Crop black bars" && !((Button)cropWindow.FindName("StartButton")).IsEnabled &&
+        var cropWindow = new RestorationEditor("Bars.mkv", engine, source, cropOnly: true);
+        Check(((TextBlock)cropWindow.FindName("WindowHeading")).Text == "Crop black bars" && !cropWindow.CanRun &&
             ((FrameworkElement)cropWindow.FindName("CropOptions")).Visibility == Visibility.Visible,
             "Advanced crop conversion requires a detected and explicitly applied rectangle");
-        cropWindow.Close();
-        var singleConversion = new ConversionOptionsWindow();
-        var batchConversion = new ConversionOptionsWindow(totalCount: 2);
-        ComboBoxItem CropAction(ConversionOptionsWindow dialog) => ((ComboBox)dialog.FindName("ActionCombo"))
+        var singleConversion = new ConversionEditor();
+        singleConversion.UpdateScope(new ConversionScope(0, 1, 0, false));
+        var batchConversion = new ConversionEditor();
+        batchConversion.UpdateScope(new ConversionScope(0, 2, 0, false));
+        ComboBoxItem CropAction(ConversionEditor dialog) => ((ComboBox)dialog.FindName("ActionCombo"))
             .Items.Cast<ComboBoxItem>().Single(item => item.Tag?.ToString() == "CROP_BARS");
         Check(CropAction(singleConversion).Visibility == Visibility.Visible &&
             CropAction(batchConversion).Visibility == Visibility.Collapsed,
             "Advanced conversion offers bar cropping for one file at a time");
-        singleConversion.Close();
-        batchConversion.Close();
 
         var normalizeOptions = (ComboBox)window.FindName("LoudnessCombo");
         Check(normalizeOptions.SelectedIndex == 0 && normalizeOptions.Items.Count == 2,
             "Restoration defaults to copying audio and offers its source track for optional R128");
-        var r128 = new RestorationWindow("Volume.mkv", engine, source, loudnessOnly: true);
+        var r128 = new RestorationEditor("Volume.mkv", engine, source, loudnessOnly: true);
         var chooseAudio = (ComboBox)r128.FindName("LoudnessCombo");
-        var convertAudio = (Button)r128.FindName("StartButton");
-        Check(!convertAudio.IsEnabled && ((Button)r128.FindName("SampleButton")).Visibility == Visibility.Collapsed,
+        Check(!r128.CanRun && ((Button)r128.FindName("SampleButton")).Visibility == Visibility.Collapsed,
             "Advanced R128 conversion waits for an explicit audio track choice");
         chooseAudio.SelectedIndex = 1;
-        Check(convertAudio.IsEnabled, "An explicit track selection enables the R128 conversion");
-        r128.Close();
+        Check(r128.CanRun, "An explicit track selection enables the R128 conversion");
 
         var hd = source with { Width = 1920, Height = 1080, Aspect = 16d / 9, Fps = "60/1" };
-        var hdWindow = new RestorationWindow("HD.mkv", engine, hd);
+        var hdWindow = new RestorationEditor("HD.mkv", engine, hd);
         Check(((TextBlock)hdWindow.FindName("GuideTitle")).Text == "Recommended · SPAN" &&
             ((ComboBox)hdWindow.FindName("SizeCombo")).SelectedIndex == 2,
             "Full HD starts with a larger output target and the balanced HD method");
@@ -104,17 +101,15 @@ internal static partial class Program
         Check(!((Button)hdWindow.FindName("SampleButton")).IsEnabled &&
             ((TextBlock)hdWindow.FindName("InterpolationText")).Text.Contains("up to 30 FPS"),
             "The guide explains why RIFE is unavailable on a 60 FPS source");
-        hdWindow.Close();
-        var hdrWindow = new RestorationWindow("HDR.mkv", engine, hd with { Hdr = true, TenBit = true });
+        var hdrWindow = new RestorationEditor("HDR.mkv", engine, hd with { Hdr = true, TenBit = true });
         Check(((RadioButton)hdrWindow.FindName("AudioTab")).IsChecked == true,
             "An HDR file initially offers audio restoration");
         ((RadioButton)hdrWindow.FindName("VideoTab")).IsChecked = true;
         Check(!((Button)hdrWindow.FindName("SampleButton")).IsEnabled &&
             ((TextBlock)hdrWindow.FindName("DescriptionText")).Text.Contains("verified HDR10"),
             "The guide explains unsupported HDR picture restoration");
-        hdrWindow.Close();
         Check(((RadioButton)window.FindName("VideoTab")).IsChecked == true,
-            "The video and audio choice belongs to the current restoration dialog");
+            "The video and audio choice belongs to the current restoration editor");
         return window;
     }
 }
