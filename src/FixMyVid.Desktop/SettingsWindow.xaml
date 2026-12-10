@@ -38,14 +38,29 @@
                                 <ComboBoxItem Content="1" /><ComboBoxItem Content="2" /><ComboBoxItem Content="3" /><ComboBoxItem Content="4" />
                             </ComboBox>
                         </WrapPanel>
-                        <TextBlock Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,5,0,0"
-                                   Text="Manual jobs create a separate copy. Watch folders use the output folder set in their rule." />
+                        <DockPanel Margin="0,5,0,0">
+                            <TextBlock DockPanel.Dock="Left" Width="155" Text="Split / Web export folder" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseOutput_Click" />
+                            <TextBox x:Name="ExportFolder" AutomationProperties.Name="Split and Web export folder" ToolTip="Leave blank to save beside the source." />
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBlock Width="155" Text="Web export margin (%)" VerticalAlignment="Center" />
+                            <TextBox x:Name="WebMargin" Width="60" AutomationProperties.Name="Web export safety margin percent" />
+                            <TextBlock Text="4–20% · reserved below the size cap" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="SettingsError" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
                     </StackPanel>
                 </Border>
                 <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,12,0,0">
                     <StackPanel>
                         <TextBlock Text="Model cache" Style="{StaticResource CompactLabel}" />
                         <TextBox x:Name="CachePath" IsReadOnly="True" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,5,0,0" AutomationProperties.Name="Model cache location" />
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Left" Content="Clean old work files" Click="CleanWork_Click"
+                                    ToolTip="Clear abandoned restoration work older than 48 hours." />
+                            <TextBlock x:Name="CleanupStatus" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"
+                                       Foreground="{StaticResource TextMuted}" />
+                        </DockPanel>
                         <TextBlock x:Name="VersionText" Foreground="{StaticResource TextMuted}" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>

@@ -30,7 +30,10 @@ public partial class MainWindow
         if (!editor.Manual) return editor.HasSceneResults ? Task.CompletedTask : AnalyzeSegmentsAsync(editor);
         if (editor.HasDuration) return Task.CompletedTask;
         return WithSegmentEngineAsync(editor, async (engine, token) =>
-            editor.SetDuration((await engine.InspectAsync(editor.Source, token)).Duration));
+        {
+            editor.FrameRequested = (seconds, previewToken) => engine.ReadSplitFrameAsync(editor.Source, seconds, previewToken);
+            editor.SetDuration((await engine.InspectAsync(editor.Source, token)).Duration);
+        });
     }
 
     private Task AnalyzeSegmentsAsync(SegmentEditor editor) => WithSegmentEngineAsync(editor, async (engine, token) =>
@@ -47,10 +50,16 @@ public partial class MainWindow
     {
         var selected = editor.ExportSelection;
         var folder = Path.GetDirectoryName(editor.Source)!;
+        var destination = _preferences.ExportFolder ?? folder;
+        if (!Directory.Exists(destination))
+        {
+            editor.Report("Output folder unavailable. Choose a folder in Settings.");
+            return Task.CompletedTask;
+        }
         if (UseQueue || editor.SelectedPreset is not null)
         {
             Enqueue(selected.Select(segment => new QueueRecipe(JobKind.Segment, editor.Source, folder, CurrentProfile, false,
-                Preset: editor.SelectedPreset, Segment: segment)));
+                Destination: destination, Preset: editor.SelectedPreset, Segment: segment)));
             return Task.CompletedTask;
         }
         return WithSegmentEngineAsync(editor, async (engine, token) =>
@@ -60,7 +69,7 @@ public partial class MainWindow
             foreach (var segment in selected)
             {
                 token.ThrowIfCancellationRequested();
-                try { await engine.ExportSegmentAsync(editor.Source, segment, folder, token); completed++; }
+                try { await engine.ExportSegmentAsync(editor.Source, segment, destination, token); completed++; }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
                 { failures.Add($"#{segment.Index:00} {ex.Message}"); }
             }

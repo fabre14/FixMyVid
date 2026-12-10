@@ -17,3 +17,5 @@ Copy mode starts at the first keyframe inside the range and can shorten the clip
 ## Manual cut
 
 Select **Split → Manual cut** and set **In** and **Out** on the timeline or enter `HH:MM:SS.mmm`. The duration and output filename appear below. **Copy streams** uses the first keyframe within the selection. **Precise · FFV1 / FLAC** decodes to the requested timestamps and losslessly encodes the first video stream and all audio tracks into MKV. It omits subtitle and attachment streams and rejects Dolby Vision and HDR10+ sources. Use **Run now** or **Add to queue** in the shared footer. Source files are read-only to both modes.
+
+In **Split**, the reference frame follows the last edited In or Out point. FFmpeg sends a small image through a pipe and the editor discards stale requests while dragging. The thumbnail shows the source around the chosen time and may differ from the actual start of **Copy streams**, which starts at a keyframe in range. Use **Precise** for exact cuts.

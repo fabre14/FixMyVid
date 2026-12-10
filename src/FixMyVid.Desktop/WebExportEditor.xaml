@@ -9,14 +9,13 @@
         </Style>
     </UserControl.Resources>
     <StackPanel Margin="12,8,2,8">
-        <TextBlock Text="Web export" FontWeight="SemiBold" Margin="0,0,0,7" />
         <UniformGrid Columns="2">
             <DockPanel Style="{StaticResource ExportField}">
                 <TextBlock Text="Destination" Style="{StaticResource ExportLabel}" />
                 <ComboBox x:Name="Profile" SelectionChanged="Profile_Changed" AutomationProperties.Name="Destination profile" />
             </DockPanel>
             <DockPanel Style="{StaticResource ExportField}">
-                <TextBlock Text="Max size" Style="{StaticResource ExportLabel}" />
+                <TextBlock Text="Max size (MB)" Style="{StaticResource ExportLabel}" />
                 <TextBox x:Name="Limit" TextChanged="Input_Changed"
                           AutomationProperties.Name="Maximum size in decimal megabytes" ToolTip="Enter 3, 6, 8, 25 or any positive whole number in MB. Use Free for no limit." />
             </DockPanel>
@@ -40,7 +39,7 @@
         </UniformGrid>
         <CheckBox x:Name="IncludeAudio" Content="Include audio" Click="Input_Changed" Margin="0,2,0,5" />
         <TextBlock x:Name="Summary" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,0,10,0" />
-        <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
+        <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"
                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,2,10,0" />
     </StackPanel>
 </UserControl>

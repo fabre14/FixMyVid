@@ -61,7 +61,10 @@ public partial class MainWindow
         ContextTools.IsEnabled = quick.HasSelection && !HasInlineTool;
         _conversionEditor.UpdateAvailability(!_busy && ConversionWorkspace.GetTargets(selection, type).Count > 0,
             !_busy && _automationStore is not null, type == "RECOMMENDED" ? quick.Summary : null);
-        var output = specialized is not null || split ? StudioWorkspace.OutputFolder(WorkspaceArea.Split, selection, _selectedFolder)
+        var webExport = _workspaceArea == WorkspaceArea.WebExport;
+        var output = specialized is not null || split || webExport
+            ? ((split || webExport) && selection.Count == 1 ? _preferences.ExportFolder : null)
+                ?? StudioWorkspace.OutputFolder(WorkspaceArea.Split, selection, _selectedFolder)
             : StudioWorkspace.OutputFolder(_workspaceArea, selection, _selectedFolder);
         OutputLocationText.Text = $"Output · {output ?? "—"}";
         LibrarySidebarText.Text = _selectedFolder ?? "No folder open";

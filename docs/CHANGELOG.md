@@ -2,6 +2,9 @@
 
 ## v1.0.0 · Unreleased
 
+- Split shows an inline In/Out reference frame without writing image files.
+- Settings adds a Web export size reserve, an optional output folder for Split and Web export, and cleanup of leased restoration work abandoned for at least 48 hours. Verified models and samples stay in their own folders.
+
 - Added a persistent job queue with pause, retry, priority and a configurable concurrency limit, plus reusable JSON presets and opt-in watch folders.
 - Moved conversion and restoration into the studio. The fixed-height restoration panel groups controls under Video and Audio. Settings now includes queue preferences and model-cache diagnostics.
 - Added quick and deep library integrity scans, per-file findings, filters and JSON export.

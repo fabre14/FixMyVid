@@ -77,6 +77,13 @@ public partial class WebExportEditor : UserControl
         if (!_updating) ValidateDraft();
     }
 
+    internal int SafetyMarginPercent
+    {
+        get => _safetyMarginPercent;
+        set { _safetyMarginPercent = value; ValidateDraft(); }
+    }
+    private int _safetyMarginPercent = 6;
+
     private void ValidateDraft()
     {
         Request = null;
@@ -101,11 +108,11 @@ public partial class WebExportEditor : UserControl
                 limit = mb;
             }
             var options = new WebExportOptions(container.ToLowerInvariant(), codec, IncludeAudio.IsChecked == true,
-                Heights[Resolution.SelectedIndex], seconds, limit);
+                Heights[Resolution.SelectedIndex], seconds, limit, SafetyMarginPercent);
             var plan = WebExportPlan.Create(options, _source);
             if (plan.AudioKbps > 0 && _encoders?.Contains(options.Container == "webm" ? "libopus" : "aac") != true)
                 throw new InvalidOperationException("The audio encoder is unavailable. Change container or turn off audio.");
-            Summary.Text = plan.Summary;
+            Summary.Text = plan.Summary + (limit is null ? "" : $" · {SafetyMarginPercent}% reserve");
             Request = options;
         }
         catch (InvalidOperationException ex) { Summary.Text = ex.Message; }

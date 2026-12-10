@@ -169,7 +169,8 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
         var output = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(request.Source)}_{suffix}{(sample ? "_sample" : "")}");
         var extension = sample && audioMode ? ".mka" : ".mkv";
         var partial = sample ? output + extension : Path.Combine(directory, $".fixmyvid-restoration-{Guid.NewGuid():N}{extension}");
-        var scratch = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "FixMyVid", $"work-{Guid.NewGuid():N}")).FullName;
+        var scratch = Directory.CreateDirectory(Path.Combine(RestorationScratch.Root, $"work-{Guid.NewGuid():N}")).FullName;
+        using var workLease = RestorationScratch.OpenLease(scratch);
         var keepSample = false;
         try
         {
@@ -342,6 +343,7 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
         finally
         {
             if (!keepSample) MediaBridge.TryDelete(partial);
+            workLease.Dispose();
             RestorationTools.CleanScratch(scratch);
             if (sample && !keepSample) RestorationTools.CleanScratch(directory);
         }

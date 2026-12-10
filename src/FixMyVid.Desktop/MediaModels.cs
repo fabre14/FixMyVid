@@ -1,7 +1,10 @@
 namespace FixMyVid.Next;
 
 internal sealed record ProfileOption(string Id, string Name, string Brand);
-internal sealed record UiPreferences(string? ProfileId, bool QueueByDefault = false);
+internal sealed record UiPreferences(string? ProfileId, bool QueueByDefault = false, int WebMarginPercent = 6, string? ExportFolder = null)
+{
+    internal int EffectiveWebMargin => WebExportOptions.ValidMargin(WebMarginPercent) ? WebMarginPercent : 6;
+}
 internal sealed class AnalysisResponse { public string? Error { get; set; } public string? ProfileName { get; set; } public List<AnalysisItem>? Items { get; set; } }
 internal sealed class ConversionResponse { public string? Error { get; set; } public int Converted { get; set; } }
 internal sealed class ConversionPreviewResponse { public string? Error { get; set; } public List<ConversionPlanItem>? Plans { get; set; } }

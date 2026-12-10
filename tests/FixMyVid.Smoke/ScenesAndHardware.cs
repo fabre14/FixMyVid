@@ -40,6 +40,17 @@ internal static partial class Program
         var actual = await HardwareProfile.ReadAsync();
         Check(actual.FreeRamMiB is null or >= 0 && actual.FreeVramMiB is null or >= 0,
             "Hardware discovery returns available memory or an explicit unavailable value");
+        var scratch = Path.Combine(work, "scratch-cleanup");
+        var abandoned = Directory.CreateDirectory(Path.Combine(scratch, $"work-{Guid.NewGuid():N}")).FullName;
+        var active = Directory.CreateDirectory(Path.Combine(scratch, $"work-{Guid.NewGuid():N}")).FullName;
+        var unmanaged = Directory.CreateDirectory(Path.Combine(scratch, $"work-{Guid.NewGuid():N}")).FullName;
+        using (RestorationScratch.OpenLease(abandoned)) { }
+        using (RestorationScratch.OpenLease(active))
+        {
+            Check(RestorationScratch.CleanOld(scratch, DateTime.UtcNow.AddDays(3)) == 1 &&
+                !Directory.Exists(abandoned) && Directory.Exists(active) && Directory.Exists(unmanaged),
+                "Work cleanup removes only expired abandoned work and skips active and unmanaged folders");
+        }
         var folder = Directory.CreateDirectory(Path.Combine(work, "scenes")).FullName;
         var source = Path.Combine(folder, "cuts.mkv");
         try
@@ -50,6 +61,14 @@ internal static partial class Program
                 "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-force_key_frames", "2", "-c:a", "flac", source);
             var original = File.ReadAllBytes(source);
             var engine = new RestorationEngine(ffmpeg, ffprobe);
+            var black = await engine.ReadSplitFrameAsync(source, 0.5, CancellationToken.None);
+            var white = await engine.ReadSplitFrameAsync(source, 2.5, CancellationToken.None);
+            Check(black.Length > 24 && white.Length > 24 &&
+                black.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) &&
+                !black.SequenceEqual(white) && Directory.GetFiles(folder).Length == 1 &&
+                File.ReadAllBytes(source).SequenceEqual(original), "Split returns distinct reference PNGs in memory and preserves the source");
+            Check((await engine.ReadSplitFrameAsync(source, 8, CancellationToken.None)).Length == 0,
+                "Split preview can return no frame beyond the end of the video");
             var scenes = await engine.DetectScenesAsync(source, CancellationToken.None);
             Check(scenes is [var cut] && Math.Abs(cut - 2) < 0.1, "Scene detector locates the synthetic cut at two seconds");
             var (output, count) = await engine.WriteSceneChaptersAsync(source, CancellationToken.None);

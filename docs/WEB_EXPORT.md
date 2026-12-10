@@ -9,3 +9,5 @@ The maximum resolution fits within the corresponding 16:9 dimensions without enl
 For a size target, the app reserves 6% for muxing overhead and deducts the audio budget from the available bitrate. It warns if the resulting video bitrate is low and blocks a budget below 80 kb/s. The supported two-pass encoders measure the video first. Before publishing, the app checks actual bytes and retries at a lower bitrate when possible. A file over the requested cap is never published.
 
 Use **Run** or **Enqueue** in the footer. The output is named `<source>_web.<extension>` and saved beside the source. Numbered suffixes keep previous exports and the original safe.
+
+In **Settings**, Web export reserves 6% of the size budget by default. Set the margin to 4–20% to trade video bitrate for more headroom. The selected MB cap is checked against the finished file. If it cannot be met, shorten the clip or raise the cap. Split and Web export can share an optional output folder. Leaving it blank saves beside the source.

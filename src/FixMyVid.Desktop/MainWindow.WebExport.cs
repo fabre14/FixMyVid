@@ -12,7 +12,7 @@ public partial class MainWindow
     {
         if (_webSource == source && _webEditor is not null) return _webEditor;
         _webSource = source;
-        var editor = new WebExportEditor();
+        var editor = new WebExportEditor { SafetyMarginPercent = _preferences.EffectiveWebMargin };
         _webEditor = editor;
         editor.Changed += UpdatePrimaryAction;
         Dispatcher.BeginInvoke(async () =>
@@ -35,9 +35,15 @@ public partial class MainWindow
     {
         if (_webSource is not { } source) return Task.CompletedTask;
         var folder = Path.GetDirectoryName(source.FilePath)!;
+        var destination = _preferences.ExportFolder ?? folder;
+        if (!Directory.Exists(destination))
+        {
+            editor.Report("Output folder unavailable. Choose a folder in Settings.");
+            return Task.CompletedTask;
+        }
         if (UseQueue)
         {
-            Enqueue([new QueueRecipe(JobKind.WebExport, source.FilePath, folder, CurrentProfile, false, WebExport: options)]);
+            Enqueue([new QueueRecipe(JobKind.WebExport, source.FilePath, folder, CurrentProfile, false, Destination: destination, WebExport: options)]);
             return Task.CompletedTask;
         }
         if (_queue?.HasActive == true)
@@ -48,7 +54,7 @@ public partial class MainWindow
         return WithMediaEditorAsync(editor, editor.Report, async (engine, token) =>
         {
             var progress = new Progress<RestorationProgress>(update => ActivityText.Text = update.Status);
-            var output = await engine.ExportWebAsync(source.FilePath, folder, options, progress, token);
+            var output = await engine.ExportWebAsync(source.FilePath, destination, options, progress, token);
             editor.Report($"Saved {Path.GetFileName(output)}");
             ActivityText.Text = $"Web export saved · {output}";
         });

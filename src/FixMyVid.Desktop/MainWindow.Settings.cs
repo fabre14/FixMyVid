@@ -18,7 +18,7 @@ public partial class MainWindow
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             var info = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(script, "-BridgeGetSettings", folder, profileId, IncludeSubfoldersCheck.IsChecked == true));
             var dialog = new SettingsWindow(new SettingsInfo(info.FfmpegPath, info.FfprobePath, info.FfmpegDetected,
-                info.FfprobeDetected, info.PostConversionValidation, _preferences.QueueByDefault, _queue?.Snapshot.Limit)) { Owner = this };
+                info.FfprobeDetected, info.PostConversionValidation, _preferences.QueueByDefault, _queue?.Snapshot.Limit, _preferences.EffectiveWebMargin, _preferences.ExportFolder)) { Owner = this };
             if (dialog.ShowDialog() != true || dialog.Update is null) { ActivityText.Text = "Settings unchanged."; return; }
             var saveInfo = MediaBridge.CreateRequest(script, "-BridgeSaveSettings", folder, profileId, IncludeSubfoldersCheck.IsChecked == true);
             saveInfo.ArgumentList.Add("-BridgeFfmpegPath"); saveInfo.ArgumentList.Add(dialog.Update.FfmpegPath);
@@ -26,7 +26,10 @@ public partial class MainWindow
             saveInfo.ArgumentList.Add("-BridgeSetPostConversionValidation"); saveInfo.ArgumentList.Add("-BridgePostConversionValidation"); saveInfo.ArgumentList.Add(dialog.Update.PostConversionValidation ? "true" : "false");
             var saved = await MediaBridge.RunAsync<SettingsBridgeResponse>(saveInfo);
             if (dialog.Update.QueueLimit is { } limit && _queue?.Snapshot.Limit != limit) _queue?.SetLimit(limit);
-            SaveUiPreferences(_preferences with { QueueByDefault = dialog.Update.QueueByDefault });
+            SaveUiPreferences(_preferences with { QueueByDefault = dialog.Update.QueueByDefault,
+                WebMarginPercent = dialog.Update.WebMarginPercent, ExportFolder = dialog.Update.ExportFolder });
+            if (_webEditor is not null) _webEditor.SafetyMarginPercent = _preferences.EffectiveWebMargin;
+            UpdateQuickActions();
             DispatchMode.SelectedIndex = _preferences.QueueByDefault ? 1 : 0;
             _sourceInspection?.Cancel();
             _restoreSetups.Clear();

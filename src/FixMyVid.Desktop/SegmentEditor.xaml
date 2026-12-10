@@ -10,7 +10,7 @@
         <Grid MinHeight="180">
           <StackPanel x:Name="ManualPanel">
             <DockPanel Margin="0,0,0,7">
-                <ComboBox x:Name="CutEncoding" DockPanel.Dock="Right" Width="177" SelectedIndex="0"
+                <ComboBox x:Name="CutEncoding" DockPanel.Dock="Right" Width="177" SelectedIndex="0" ToolTip="Copy starts at the first keyframe in range. Use Precise for exact cuts."
                           SelectionChanged="Pipeline_Changed" AutomationProperties.Name="Manual cut encoding">
                     <ComboBoxItem Content="Copy streams" />
                     <ComboBoxItem Content="Precise · FFV1 / FLAC" />
@@ -18,14 +18,22 @@
                 <TextBlock x:Name="ManualSource" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             </DockPanel>
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /><ColumnDefinition Width="112" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /><ColumnDefinition Width="112" /><ColumnDefinition Width="138" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <StackPanel Grid.Column="3" Grid.RowSpan="2" Margin="10,0,0,0">
+                    <Grid Height="64" Background="{StaticResource AppBackground}" ClipToBounds="True">
+                        <Image x:Name="FrameImage" Stretch="Uniform" AutomationProperties.Name="Source reference frame" />
+                        <TextBlock x:Name="FrameStatus" Text="No frame selected" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
+                    </Grid>
+                    <TextBlock x:Name="FrameCaption" Text="In reference" Margin="0,3,0,0" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
                 <TextBlock Text="In" VerticalAlignment="Center" />
                 <Slider Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" x:Name="InSlider" Grid.Column="1" ValueChanged="Slider_Changed" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="In position" />
-                <TextBox x:Name="InTime" Grid.Column="2" TextChanged="Time_Changed" AutomationProperties.Name="In time" />
+                <TextBox x:Name="InTime" Grid.Column="2" VerticalAlignment="Center" TextChanged="Time_Changed" AutomationProperties.Name="In time" />
                 <TextBlock Grid.Row="1" Text="Out" VerticalAlignment="Center" />
                 <Slider Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" x:Name="OutSlider" Grid.Row="1" Grid.Column="1" ValueChanged="Slider_Changed" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Out position" />
-                <TextBox x:Name="OutTime" Grid.Row="1" Grid.Column="2" TextChanged="Time_Changed" AutomationProperties.Name="Out time" />
+                <TextBox x:Name="OutTime" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" TextChanged="Time_Changed" AutomationProperties.Name="Out time" />
             </Grid>
             <TextBlock x:Name="RangeSummary" Margin="0,7,0,0" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
           </StackPanel>

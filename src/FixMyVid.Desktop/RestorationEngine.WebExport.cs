@@ -92,7 +92,7 @@ internal sealed partial class RestorationEngine
                 if (reduced < 80) break;
                 rate = reduced;
             }
-            throw new InvalidOperationException("The encoder could not meet the size limit. Shorten the clip or increase the limit.");
+            throw new InvalidOperationException($"Output exceeds {options.MaxMegabytes} MB. Shorten the clip or raise the limit.");
         }
         finally
         {

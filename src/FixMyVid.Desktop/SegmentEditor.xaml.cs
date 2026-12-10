@@ -36,6 +36,7 @@ public partial class SegmentEditor : UserControl
         OutTime.Text = FormatRange(duration);
         _syncRange = false;
         RefreshRange();
+        RefreshCurrentFrame();
     }
 
     private static string FormatRange(double seconds)
@@ -84,6 +85,7 @@ public partial class SegmentEditor : UserControl
         else OutTime.Text = FormatRange(e.NewValue);
         _syncRange = false;
         RefreshRange();
+        RefreshCurrentFrameAfterEdit(sender == OutSlider);
     }
 
     private void Time_Changed(object sender, TextChangedEventArgs e)
@@ -96,6 +98,13 @@ public partial class SegmentEditor : UserControl
             _syncRange = false;
         }
         RefreshRange();
+        RefreshCurrentFrameAfterEdit(sender == OutTime);
+    }
+
+    private void RefreshCurrentFrameAfterEdit(bool isOut)
+    {
+        _previewOut = isOut;
+        RefreshCurrentFrame();
     }
 
     private void Mode_Changed(object sender, RoutedEventArgs e)
@@ -105,6 +114,7 @@ public partial class SegmentEditor : UserControl
         ScenePanel.Visibility = Manual ? Visibility.Collapsed : Visibility.Visible;
         Status.Text = "";
         Changed?.Invoke();
+        RefreshCurrentFrame();
         ModeRequested?.Invoke();
     }
     private bool _batchSelection;
@@ -114,6 +124,9 @@ public partial class SegmentEditor : UserControl
     {
         Source = source;
         InitializeComponent();
+        Loaded += (_, _) => RefreshCurrentFrame();
+        Unloaded += (_, _) => { if (_preview is not null) _ = _preview.CancelAsync(); };
+        IsEnabledChanged += (_, _) => RefreshCurrentFrame();
         ManualSource.Text = SourceLabel.Text = Path.GetFileName(source);
         RefreshRange();
         Pipeline.ItemsSource = new[] { new SegmentPipeline("Copy streams", null) }

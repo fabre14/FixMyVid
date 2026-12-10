@@ -25,6 +25,13 @@ internal static partial class Program
         var plan = WebExportPlan.Create(new("mp4", "H.264", true, 720, 10, 3), source);
         Check(plan is { Seconds: 10, AudioKbps: 96, VideoKbps: 2160, MaxBytes: 3000000 },
             "The bitrate budget uses effective duration, audio and container overhead");
+        editor.SafetyMarginPercent = 20;
+        Check(editor.Request?.SafetyMarginPercent == 20 &&
+            WebExportPlan.Create(new("mp4", "H.264", true, 720, 10, 3, 20), source).VideoKbps == 1824,
+            "The Settings margin follows the export request and reserves more of the budget");
+        var old = System.Text.Json.JsonSerializer.Deserialize<UiPreferences>("{}");
+        Check(old?.EffectiveWebMargin == 6 && new UiPreferences(null, WebMarginPercent: 50).EffectiveWebMargin == 6,
+            "Older and out-of-range preferences use the default Web export margin");
         try
         {
             WebExportPlan.Create(new("mp4", "H.264", true, MaxMegabytes: 3), source with { Duration = 1000 });

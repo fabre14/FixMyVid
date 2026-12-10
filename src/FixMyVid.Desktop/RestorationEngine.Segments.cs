@@ -102,7 +102,7 @@ internal sealed partial class RestorationEngine
             .Where(double.IsFinite).Order().ToArray();
         var start = keyframes.Where(time => time >= segment.Start - 0.000001 && time < segment.End)
             .DefaultIfEmpty(double.PositiveInfinity).First();
-        if (!double.IsFinite(start)) throw new InvalidOperationException($"Segment #{segment.Index:00} has no keyframe inside its range.");
+        if (!double.IsFinite(start)) throw new InvalidOperationException($"Segment #{segment.Index:00} has no keyframe in range. Move In or Out, or select Precise.");
         var split = start > 0.000001;
         var partial = Path.Combine(staging, split ? "part-1.mkv" : "part-0.mkv");
         // Include the preceding GOP for the segment muxer, which splits on the chosen keyframe.
