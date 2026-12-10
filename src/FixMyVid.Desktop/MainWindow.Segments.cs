@@ -7,7 +7,7 @@ public partial class MainWindow
 {
     private AnalysisItem? _segmentSource;
     private SegmentEditor? _segmentEditor;
-    private SegmentEditor? ActiveSegments => _workspaceArea == WorkspaceArea.Conversion ? _specializedSetup.Content as SegmentEditor : null;
+    private SegmentEditor? ActiveSegments => _workspaceArea == WorkspaceArea.Split ? EditorHost.Content as SegmentEditor : null;
 
     private SegmentEditor GetSegmentEditor(AnalysisItem source)
     {
@@ -17,12 +17,20 @@ public partial class MainWindow
         _segmentEditor = editor;
         editor.Changed += UpdatePrimaryAction;
         editor.AnalyzeRequested = async () => await AnalyzeSegmentsAsync(editor);
-        editor.Report("Waiting to analyze the selected video…");
+        editor.ModeRequested = async () => await LoadSplitModeAsync(editor);
         Dispatcher.BeginInvoke(async () =>
         {
-            if (ReferenceEquals(ActiveSegments, editor)) await AnalyzeSegmentsAsync(editor);
+            if (ReferenceEquals(ActiveSegments, editor)) await LoadSplitModeAsync(editor);
         });
         return editor;
+    }
+
+    private Task LoadSplitModeAsync(SegmentEditor editor)
+    {
+        if (!editor.Manual) return editor.HasSceneResults ? Task.CompletedTask : AnalyzeSegmentsAsync(editor);
+        if (editor.HasDuration) return Task.CompletedTask;
+        return WithSegmentEngineAsync(editor, async (engine, token) =>
+            editor.SetDuration((await engine.InspectAsync(editor.Source, token)).Duration));
     }
 
     private Task AnalyzeSegmentsAsync(SegmentEditor editor) => WithSegmentEngineAsync(editor, async (engine, token) =>
@@ -37,7 +45,7 @@ public partial class MainWindow
 
     private Task RunSegmentsAsync(SegmentEditor editor)
     {
-        var selected = editor.Selection;
+        var selected = editor.ExportSelection;
         var folder = Path.GetDirectoryName(editor.Source)!;
         if (UseQueue || editor.SelectedPreset is not null)
         {
@@ -61,7 +69,11 @@ public partial class MainWindow
         });
     }
 
-    private async Task WithSegmentEngineAsync(SegmentEditor editor, Func<RestorationEngine, CancellationToken, Task> action)
+    private Task WithSegmentEngineAsync(SegmentEditor editor, Func<RestorationEngine, CancellationToken, Task> action) =>
+        WithMediaEditorAsync(editor, editor.Report, action);
+
+    private async Task WithMediaEditorAsync(FrameworkElement editor, Action<string> report,
+        Func<RestorationEngine, CancellationToken, Task> action)
     {
         if (_busy || _selectedFolder is not { } folder || LocateLegacyFile("analizar_pelis_mejorado.ps1") is not { } script) return;
         using var operation = new CancellationTokenSource();
@@ -78,8 +90,8 @@ public partial class MainWindow
             if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
             await action(new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected), operation.Token);
         }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested) { editor.Report("Cancelled."); }
-        catch (Exception ex) { editor.Report(ex.Message); }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { report("Cancelled."); }
+        catch (Exception ex) { report(ex.Message); }
         finally
         {
             _healthScan = null;

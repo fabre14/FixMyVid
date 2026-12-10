@@ -12,7 +12,7 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
 
     public bool Offers(string? type) => type switch
     {
-        "CROP_BARS" or "NORMALIZE_R128" or "SCENE_CHAPTERS" or "SEGMENTS" => TotalCount == 1,
+        "CROP_BARS" or "NORMALIZE_R128" or "SCENE_CHAPTERS" => TotalCount == 1,
         "DOVI_HDR10" or "DOVI_SDR" => DolbyVisionCount > 0,
         "VIDEO" or "VIDEO_NO_SUBS" => !ContainsHdr && HdrCount == 0 && DolbyVisionCount == 0,
         _ when ConversionWorkspace.IsHdrToSdr(type) => HdrCount > 0,
@@ -22,7 +22,7 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
     public ConversionActionState Describe(string? type)
     {
         var dolby = ConversionWorkspace.IsDolbyAction(type);
-        var specialized = type is "CROP_BARS" or "NORMALIZE_R128" or "SEGMENTS";
+        var specialized = type is "CROP_BARS" or "NORMALIZE_R128";
         var scope = specialized ? "1 selected video" : dolby
             ? $"{DolbyVisionCount} of {TotalCount} selected · Dolby Vision"
             : ConversionWorkspace.IsHdrToSdr(type) ? $"{HdrCount} of {TotalCount} selected · HDR10" : $"{TotalCount} selected";

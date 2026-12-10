@@ -1,25 +1,26 @@
 # <img src="docs/images/fixmyvid-mark.png" width="36" height="36" alt=""> Fix My Vid
 
-**Restore and upscale video on Windows.** Try AI models for film and animation, smooth motion with RIFE and compare a sample before processing the full file. Fix My Vid also checks playback compatibility and manages audio and subtitle tracks. Processing stays on your PC and saves a new copy beside the original.
+Fix My Vid is a local video workbench for Windows. Open a library, inspect its media, and set up work directly in the Dark Studio workspace. The shared **Run / Enqueue** control creates new outputs and leaves the original files intact.
 
-[Project website](https://fixmyvid.pages.dev) · [Restoration guide](docs/RESTORATION.md) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
+[Project website](https://fixmyvid.pages.dev) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
 
-![Fix My Vid showing the media library and a recommended Dolby Vision fix](docs/images/desktop.png)
+![Current source build showing the media library, inspector, and integrated editor](docs/images/desktop.png)
 
-## What you can do
+## Work in the studio
 
-| Task | Where to start |
+| View | What it does |
 | --- | --- |
-| A video will not play in Plex or on your TV | Open its folder and select **Recommended fix** for the suggested remux or conversion. |
-| Dolby Vision plays with purple colors | In **Conversion**, use the recommended action to convert supported Dolby Vision to HDR10. Select **Dolby Vision to SDR** when needed. |
-| Keep selected audio or subtitles | Use **Choose tracks** to select what goes into the new file. **Subtitle tools** imports or extracts subtitles and converts supported text tracks to SRT. Image subtitles need a separate OCR step. |
-| Restore a low-resolution video or animation | Open **Restore and upscale** and choose a goal. Try Lanczos, lightweight shaders or a dedicated AI model and compare a 20-second sample. |
-| Clean up a DVD, TV recording or noisy dialogue | Detect or override field order, recover film cadence, clean the picture at its original size or add a cleaned audio track. |
-| Remove black bars or even out loudness | Review a suggested crop before applying it, or normalize one or all audio tracks with two-pass EBU R128. |
+| **Conversion** | Checks playback compatibility, recommends a remux or conversion, and previews the FFmpeg plan. Convert eligible Dolby Vision to HDR10 or SDR, choose tracks, handle subtitles, crop black bars or normalize loudness with EBU R128. |
+| **Restoration** | Resize with Lanczos, shaders or AI. Detect fields and recover film cadence, clean picture or dialogue, combine supported models with RIFE and compare a short sample. [Restoration guide](docs/RESTORATION.md) |
+| **Split** | Set **In / Out** with sliders or millisecond fields. **Copy streams** starts at a keyframe within the selection. **Precise** encodes the requested range as FFV1/FLAC. Mark existing chapters or detected scenes to export individual clips, or generate a separate MKV with chapter marks through Conversion. [Split and chapters](docs/SCENES_HARDWARE.md) |
+| **Web export** | Start with an editable preset for 4chan, Discord, Reddit, X or Telegram, or choose settings manually. Limit duration, resolution and size in MB without upscaling. The bitrate budget reserves room for audio and muxing, then checks the actual file size before saving. [Web export guide](docs/WEB_EXPORT.md) |
+| **Queue and Logs** | Run jobs immediately or dispatch them to the persistent queue. Pause dispatch, reorder or retry jobs, adjust concurrency and review progress. The queue lives in `%LOCALAPPDATA%\FixMyVid\queue.json`. [Queue behavior](docs/QUEUE.md) |
+
+Use **Library → Analyze integrity** for quick or full checks for decode failures, track timing issues, silence and inconsistent HDR signaling. Findings appear in the table and inspector and can be exported as JSON. Save or import presets and pair them with opt-in **Watch Folders** to enqueue stable new files. [Integrity checks](docs/LIBRARY_HEALTH.md) · [Presets and Watch Folders](docs/WORKFLOWS.md)
 
 ## Get started on Windows
 
-On Windows x64, look for the desktop installer on the [GitHub Releases page](https://github.com/fabre14/FixMyVid/releases). For a source build, install the **.NET 8 SDK** and run:
+The [GitHub Releases page](https://github.com/fabre14/FixMyVid/releases) lists the published Windows x64 builds. The screenshot and features above describe the current source, including the unreleased 1.0.0 changes. For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1
@@ -27,8 +28,6 @@ On Windows x64, look for the desktop installer on the [GitHub Releases page](htt
 ```
 
 The framework-dependent installer requires the **.NET 8 Desktop Runtime (x64)**. Install FFmpeg and FFprobe and set their paths in **Settings** if they are outside your system path. Native AI video modes require a Vulkan-capable GPU and driver. The app checks pinned downloads against SHA-256 when fetching optional tools and models. The [build guide](docs/DEVELOPMENT.md) covers optional AI components, packaging and tests.
-
-Select a folder, choose a video and pick an action. Check the suggested output before starting, or generate a short sample in **Restore and upscale**.
 
 ## Restoration and HDR
 

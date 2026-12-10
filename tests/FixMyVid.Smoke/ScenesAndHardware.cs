@@ -7,6 +7,18 @@ internal static partial class Program
     private static void SegmentSelectionWorkflow()
     {
         var editor = new SegmentEditor("cuts.mkv", []);
+        editor.SetDuration(4);
+        var start = (System.Windows.Controls.Slider)editor.FindName("InSlider");
+        var end = (System.Windows.Controls.TextBox)editor.FindName("OutTime");
+        start.Value = 1.25;
+        end.Text = "00:00:02.500";
+        Check(editor.ExportSelection is [{ Manual: true, Start: 1.25, End: 2.5 }] &&
+            ((System.Windows.Controls.TextBox)editor.FindName("InTime")).Text == "00:00:01.250" &&
+            ((System.Windows.Controls.Slider)editor.FindName("OutSlider")).Value == 2.5,
+            "Manual Split synchronizes the timeline and millisecond time fields");
+        end.Text = "00:00:01.000";
+        Check(editor.ExportSelection.Length == 0, "Manual Split rejects a reversed range");
+        ((System.Windows.Controls.RadioButton)editor.FindName("SceneMode")).IsChecked = true;
         editor.SetSegments([new(1, 0, 2, false, "First"), new(2, 2, 4, false, "Second")]);
         editor.UpdateMarkedSegments("All");
         Check(editor.Selection.Length == 2, "All selects both segments");
@@ -61,6 +73,21 @@ internal static partial class Program
             var queued = await QueuedMediaJobs.RunAsync(script, new QueueRecipe(JobKind.Segment, source, folder,
                 "samsung_tizen_qled", false, Segment: fromScenes[0]), new Progress<RestorationProgress>(), CancellationToken.None);
             Check(File.Exists(queued) && queued.EndsWith("_escena_01.mkv"), "The production queue runner exports an independent segment");
+            var manual = new MediaSegment(1, 0.5, 1.5, false, "Cut", Manual: true, Precise: true);
+            var exact = await engine.ExportSegmentAsync(source, manual, folder, CancellationToken.None);
+            var exactInfo = await engine.InspectAsync(exact, CancellationToken.None);
+            Check(Path.GetFileName(exact) == "cuts_corte_01.mkv" && exactInfo.Codec == "ffv1" &&
+                Math.Abs(exactInfo.Duration - 1) <= 0.085 && exactInfo.Audio.Count == 1,
+                "Precise manual cut extracts a one-second non-keyframe range with audio");
+            try
+            {
+                await engine.ExportSegmentAsync(source, manual with { Precise = false, Index = 2 }, folder, CancellationToken.None);
+                Check(false, "A range without a keyframe must be rejected");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no keyframe", StringComparison.Ordinal))
+            {
+                Check(!File.Exists(Path.Combine(folder, "cuts_corte_02.mkv")), "A range without a keyframe leaves no output");
+            }
             Check(File.ReadAllBytes(source).SequenceEqual(original), "Scene chapter generation preserves the original bytes");
         }
         finally

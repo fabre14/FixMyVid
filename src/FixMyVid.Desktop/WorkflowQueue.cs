@@ -5,11 +5,11 @@ using System.Text.Json.Serialization;
 namespace FixMyVid.Next;
 
 internal enum JobState { Pending, Running, Completed, Failed, Cancelled, Interrupted }
-internal enum JobKind { Restoration, Loudness, Conversion, Segment }
+internal enum JobKind { Restoration, Loudness, Conversion, Segment, WebExport }
 
 internal sealed record QueueRecipe(JobKind Kind, string Source, string Folder, string Profile, bool IncludeSubfolders,
     RestorationRequest? Restoration = null, int? AudioTrack = null, string? Conversion = null, string Quality = "18",
-    double? EstimatedSeconds = null, string? Destination = null, WorkflowPreset? Preset = null, MediaSegment? Segment = null)
+    double? EstimatedSeconds = null, string? Destination = null, WorkflowPreset? Preset = null, MediaSegment? Segment = null, WebExportOptions? WebExport = null)
 {
     public string OutputFolder => Destination ?? Folder;
 }

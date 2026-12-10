@@ -2,7 +2,7 @@ using System.IO;
 
 namespace FixMyVid.Next;
 
-internal enum WorkspaceArea { Conversion, Restoration, Queue, Logs }
+internal enum WorkspaceArea { Conversion, Restoration, Split, WebExport, Queue, Logs }
 internal sealed record WorkspaceLogEntry(DateTime Time, string Message);
 
 internal static class StudioWorkspace
@@ -18,7 +18,7 @@ internal static class StudioWorkspace
     }
 
     public static string? OutputFolder(WorkspaceArea area, IReadOnlyList<AnalysisItem> selection, string? libraryFolder) =>
-        area == WorkspaceArea.Restoration
+        area is WorkspaceArea.Restoration or WorkspaceArea.Split or WorkspaceArea.WebExport
             ? selection is [var item] ? Path.GetDirectoryName(item.FilePath) : null
             : libraryFolder;
 

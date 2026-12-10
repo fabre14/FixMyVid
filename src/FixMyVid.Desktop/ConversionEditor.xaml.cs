@@ -15,7 +15,7 @@ public partial class ConversionEditor : UserControl
     internal string ConversionType => string.IsNullOrEmpty(SelectedAction) ? "RECOMMENDED" : SelectedAction;
     internal string DolbyQuality => (DolbyQualityCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "18";
     internal bool CreatesSceneChapters => SelectedAction == "SCENE_CHAPTERS";
-    internal bool IsSpecialized => SelectedAction is "CROP_BARS" or "NORMALIZE_R128" or "SEGMENTS";
+    internal bool IsSpecialized => SelectedAction is "CROP_BARS" or "NORMALIZE_R128";
 
     public ConversionEditor() => InitializeComponent();
 

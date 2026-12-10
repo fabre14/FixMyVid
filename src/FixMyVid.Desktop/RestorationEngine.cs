@@ -682,10 +682,10 @@ internal sealed partial class RestorationEngine(string ffmpeg, string ffprobe, F
     private static string[] ProgressFrequency(RestorationMetrics? metrics) => metrics is null ? [] : ["-stats_period", "0.1"];
 
     private async Task<string> RunAsync(string executable, string[] args, CancellationToken token,
-        RestorationMetrics? metrics = null, string stage = "", bool mediaTool = false)
+        RestorationMetrics? metrics = null, string stage = "", bool mediaTool = false, string? workingDirectory = null)
     {
         token.ThrowIfCancellationRequested();
-        using var process = Start(executable, args);
+        using var process = Start(executable, args, workingDirectory: workingDirectory);
         using var cancellation = token.Register(() => Stop(process));
         var output = process.StandardOutput.ReadToEndAsync();
         await CheckExitAsync(process, RestorationMetrics.Watch(process, metrics, stage, mediaTool), token).ConfigureAwait(false);

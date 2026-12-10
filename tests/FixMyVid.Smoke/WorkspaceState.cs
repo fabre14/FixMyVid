@@ -117,7 +117,7 @@ internal static partial class Program
         var selectedFile = ((DataGrid)main.FindName("FilesGrid")).SelectedItem;
 
         var editor = (ContentControl)main.FindName("EditorHost");
-        Check(navigation.Items.Count == 4 && editor.Content is DockPanel && inspector.Width.Value == 266,
+        Check(navigation.Items.Count == 6 && editor.Content is DockPanel && inspector.Width.Value == 266,
             "Conversion opens inline under the library with a narrower source inspector");
 
         navigation.SelectedIndex = 1;
@@ -125,13 +125,13 @@ internal static partial class Program
             ReferenceEquals(selectedFile, ((DataGrid)main.FindName("FilesGrid")).SelectedItem),
             "Restoration starts source setup inline and keeps the selected video");
 
-        navigation.SelectedIndex = 2;
+        navigation.SelectedIndex = 4;
         Check(((FrameworkElement)main.FindName("QueueWorkspace")).Visibility == Visibility.Visible &&
             ((FrameworkElement)main.FindName("FileWorkspace")).Visibility == Visibility.Collapsed &&
             inspector.Width.Value == 0 && action.Visibility == Visibility.Collapsed,
             "The live queue shows job status with the file inspector out of view");
 
-        navigation.SelectedIndex = 3;
+        navigation.SelectedIndex = 5;
         var activity = (TextBlock)main.FindName("ActivityText");
         activity.Text = "Working on 1 of 1: sample (20%)";
         activity.Text = "Working on 1 of 1: sample (40%)";

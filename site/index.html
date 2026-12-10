@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111315">
-  <meta name="description" content="Restore, upscale and convert video locally on Windows with Fix My Vid. Compare AI restoration and RIFE on a short sample.">
-  <title>Fix My Vid · Video restoration for Windows</title>
+  <meta name="description" content="Inspect, convert, restore and split video locally on Windows. Export clips to a size limit and run jobs in a persistent queue.">
+  <title>Fix My Vid · Local video workbench for Windows</title>
   <link rel="icon" href="fixmyvid-mark.png" type="image/png">
-  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="studio.css?v=studio-workflows">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -23,45 +23,47 @@
       <div class="inner hero-layout">
         <div>
           <p class="eyebrow">WINDOWS DESKTOP · LOCAL PROCESSING</p>
-          <h1 id="hero">Restore and<br>upscale video.</h1>
-          <p class="lead">Recover detail in film and animation with AI restoration, smooth motion with RIFE, and compare the result before processing the full file.</p>
-          <div class="actions"><a class="button primary" href="#download">Download for Windows</a><a class="button" href="#features">Explore restoration</a></div>
+          <h1 id="hero">A local video<br>workbench.</h1>
+          <p class="lead">Inspect a library, fix playback, restore a clip, or export it to a size limit. Fix My Vid runs on Windows and writes new files beside the originals.</p>
+          <div class="actions"><a class="button primary" href="#download">Download for Windows</a><a class="button" href="#features">Explore the tools</a></div>
         </div>
         <figure>
-          <img class="desktop" src="desktop.png" width="1360" height="750" alt="Fix My Vid's Dark Studio workspace with a media table, video inspector and recommended Dolby Vision fix">
-          <figcaption>Dark Studio workspace <span>Fix My Vid 0.3.0-beta.5</span></figcaption>
+          <img class="desktop" src="desktop.png?v=studio-workflows" width="1360" height="750" alt="Dark Studio showing the media library, source inspector, and the Split and Web export views in the sidebar">
+          <figcaption>Dark Studio workspace <span>Current source · 1.0.0 candidate</span></figcaption>
         </figure>
       </div>
     </section>
     <section class="panel" id="how-it-works" aria-labelledby="workflow">
       <div class="inner split">
-        <div><p class="eyebrow">WORKFLOW</p><h2 id="workflow">Try a scene.<br>Then run the file.</h2><p class="lead">Video processing stays on your PC. Fix My Vid writes a new copy beside the original.</p></div>
+        <div><p class="eyebrow">WORKFLOW</p><h2 id="workflow">Open, inspect<br>and run.</h2><p class="lead">Configure jobs under the library, with source details in the inspector.</p></div>
         <ol class="rows workflow">
           <li><h3>Open a folder</h3><p>Inspect video, audio, subtitles and playback compatibility.</p></li>
-          <li><h3>Choose a restoration method</h3><p>Pick Lanczos for a fast resize or an AI model for film or animation. Add RIFE if you want smoother motion.</p></li>
-          <li><h3>Compare and restore</h3><p>Generate a short sample. Drag the synchronized before-and-after divider or inspect the preview at 1:1.</p></li>
+          <li><h3>Set up the job</h3><p>Pick Conversion, Restoration, Split or Web export. Preview commands or compare a short restoration sample when useful.</p></li>
+          <li><h3>Run or enqueue</h3><p>Use the shared execution bar. The persistent queue supports priorities, retries and a configurable concurrency limit.</p></li>
         </ol>
       </div>
     </section>
     <section class="panel" id="features" aria-labelledby="toolkit">
-      <div class="inner split">
-        <div><p class="eyebrow">RESTORATION TOOLKIT</p><h2 id="toolkit">Detail, motion<br>and playback.</h2><p class="lead">Choose a method for the source and judge the result on a short sample.</p></div>
+      <div class="inner">
+        <h2 id="toolkit">Tools in the studio</h2>
         <dl class="rows features">
-          <div><dt>Film and animation</dt><dd>Upscale with SPAN, Real-CUGAN or Real-ESRGAN. Combine supported models with RIFE in a single job.</dd></div>
-          <div><dt>Older footage</dt><dd>Detect interlacing and black bars, recover film cadence or apply light cleanup before scaling.</dd></div>
-          <div><dt>Color and compatibility</dt><dd>Keep verified HDR10 in supported modes, or convert eligible Dolby Vision files to HDR10 or SDR.</dd></div>
-          <div><dt>Audio and subtitles</dt><dd>Choose which tracks to keep, extract subtitles or normalize one or more tracks with two-pass EBU R128.</dd></div>
+          <div><dt>Conversion and playback</dt><dd>Preview remux or conversion commands, convert supported Dolby Vision to HDR10 or SDR, select tracks, extract subtitles and normalize audio with EBU R128.</dd></div>
+          <div><dt>Restoration and upscaling</dt><dd>Use Lanczos, shaders or AI models for film and animation. Combine supported models with RIFE, check cadence and black bars, and compare a sample before processing.</dd></div>
+          <div><dt>Split and chapters</dt><dd>Set In and Out, copy from a keyframe or cut precisely with FFV1/FLAC. Select chapters or detected scenes for individual exports and queue jobs.</dd></div>
+          <div><dt>Web export</dt><dd>Use editable destination presets or choose a codec, duration, resolution and MB limit. The export budgets for audio and muxing and checks the actual size before saving.</dd></div>
+          <div><dt>Queue, presets and Watch Folders</dt><dd>Resume a saved queue, reuse settings and automatically enqueue stable new files from folders you choose to watch.</dd></div>
+          <div><dt>Library integrity</dt><dd>Run quick or deep checks, then filter and export findings for decode failures, audio timing or inconsistent HDR signaling.</dd></div>
         </dl>
       </div>
     </section>
     <section class="panel download" id="download" aria-labelledby="get">
       <div class="inner split">
         <div><p class="eyebrow">WINDOWS BETA · 0.3.0-beta.5</p><h2 id="get">Get Fix My Vid.</h2><p class="lead">Windows x64 desktop installer.</p>
-          <div class="actions"><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v0.3.0-beta.5/FixMyVid-Setup-0.3.0-beta.5-desktop-framework-dependent.exe">Download installer</a><a class="button" href="https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.5">Release notes ↗</a></div>
+          <div class="actions"><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v0.3.0-beta.5/FixMyVid-Setup-0.3.0-beta.5-desktop-framework-dependent.exe">Download published beta</a><a class="button" href="https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.5">Release notes ↗</a></div>
         </div>
         <div class="rows requirements">
           <div><h3>Requirements</h3><p>Install the .NET 8 Desktop Runtime and configure FFmpeg and FFprobe in Settings. Vulkan-based AI methods require a compatible GPU and driver.</p></div>
-          <div><h3>Public beta</h3><p>The installer is unsigned. Installation on a clean Windows system is still pending.</p></div>
+          <div><h3>Public beta</h3><p>The published installer is unsigned. The 1.0.0 candidate shown above is available from source and is pending release validation.</p></div>
         </div>
       </div>
       <footer class="inner footer"><span>Fix My Vid · MIT</span><a href="https://github.com/fabre14/FixMyVid">Source ↗</a><a href="https://github.com/fabre14/FixMyVid/issues/new/choose">Report an issue ↗</a></footer>

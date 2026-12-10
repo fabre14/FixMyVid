@@ -41,19 +41,21 @@ public partial class MainWindow
 
     private void RenderWorkspace()
     {
-        var files = _workspaceArea is WorkspaceArea.Conversion or WorkspaceArea.Restoration;
+        var files = _workspaceArea is WorkspaceArea.Conversion or WorkspaceArea.Restoration or WorkspaceArea.Split or WorkspaceArea.WebExport;
         var showingTool = InlineToolPane.Visibility == Visibility.Visible;
         FileWorkspace.Visibility = FileInspector.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         InspectorColumn.Width = new GridLength(files && !showingTool ? 266 : 0);
         InspectorGap.Width = new GridLength(files && !showingTool ? 12 : 0);
         WorkspaceTitle.Text = _workspaceArea == WorkspaceArea.Restoration ? "Restoration library" : "Video library";
-        InspectorTitle.Text = "Source";
+        InspectorTitle.Text = _workspaceArea == WorkspaceArea.Split ? "Split source" : "Source";
         QueueWorkspace.Visibility = _workspaceArea == WorkspaceArea.Queue && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         LogWorkspace.Visibility = _workspaceArea == WorkspaceArea.Logs && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         ContextTools.Visibility = _workspaceArea == WorkspaceArea.Conversion && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceContext.Text = _workspaceArea switch
         {
             WorkspaceArea.Restoration => "Video and audio restoration · one source at a time",
+            WorkspaceArea.Split => "Set In and Out, or export marked chapters and scenes. Outputs are saved beside the source.",
+            WorkspaceArea.WebExport => "Choose a destination profile or set a custom size. Exports are saved beside the source.",
             WorkspaceArea.Queue => "Set order, retry jobs or pause dispatch",
             WorkspaceArea.Logs => "Activity from this session",
             _ => ""

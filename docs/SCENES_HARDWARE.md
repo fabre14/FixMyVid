@@ -8,8 +8,12 @@ The restoration editor suggests a queue limit using source and target dimensions
 
 ## Export individual segments
 
-In **Conversion**, select one video and choose **Select scenes or chapters**. The first analysis prefers existing chapters and falls back to scene detection. Switch to **Scenes only** to rerun detection without using chapters. The table shows each start, end and duration. Mark rows individually or use **All**, **None** and **Invert**. If analysis finds no segments, the Run action is disabled.
+In **Split**, select one video and choose **Scenes and chapters**. The first analysis prefers existing chapters and falls back to scene detection. Switch to **Scenes only** to rerun detection without using chapters. The table shows each start, end and duration. Mark rows individually or use **All**, **None** and **Invert**. If analysis finds no segments, the Run action is disabled.
 
 Use **Copy streams** and **Run now** to export directly, or **Add to queue** for independent extraction jobs. Pick a saved conversion or restoration preset to enqueue one processing job per selected segment. Preset jobs extract a temporary MKV, apply the preset to it and clean the temporary copy. Outputs are saved beside the source.
 
 Copy mode starts at the first keyframe inside the range and can shorten the clip. A segment with no keyframe in its range reports an error without publishing a file. Audio and subtitle packet boundaries may differ slightly from the video. The tool uses timestamp references rather than thumbnails.
+
+## Manual cut
+
+Select **Split → Manual cut** and set **In** and **Out** on the timeline or enter `HH:MM:SS.mmm`. The duration and output filename appear below. **Copy streams** uses the first keyframe within the selection. **Precise · FFV1 / FLAC** decodes to the requested timestamps and losslessly encodes the first video stream and all audio tracks into MKV. It omits subtitle and attachment streams and rejects Dolby Vision and HDR10+ sources. Use **Run now** or **Add to queue** in the shared footer. Source files are read-only to both modes.

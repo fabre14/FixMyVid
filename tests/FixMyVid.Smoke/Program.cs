@@ -47,6 +47,7 @@ internal static partial class Program
             }
             LibraryHealthWorkflow().GetAwaiter().GetResult();
             SceneAndHardwareWorkflow().GetAwaiter().GetResult();
+            WebExportWorkflow().GetAwaiter().GetResult();
             QuickWorkflow();
             QueueWorkflow().GetAwaiter().GetResult();
             AutomationWorkflow().GetAwaiter().GetResult();
@@ -84,6 +85,7 @@ internal static partial class Program
             });
         WorkspaceStateWorkflow();
         SegmentSelectionWorkflow();
+        WebExportEditorWorkflow();
         StudioThemeWorkflow();
         ComparisonLayoutWorkflow();
         var restoration = RestorationGuideWorkflow();
@@ -254,6 +256,16 @@ internal static partial class Program
             Check(result.Text.StartsWith("Saved beside the original: ", StringComparison.Ordinal) &&
                 Directory.GetFiles(folder, "*.mkv").Length == 2,
                 "The shared Run button completes a real Lanczos restoration");
+            navigation.SelectedIndex = 2;
+            WaitUntil(() => editorHost.Content is SegmentEditor { HasDuration: true });
+            var split = (SegmentEditor)editorHost.Content;
+            ((System.Windows.Controls.ComboBox)split.FindName("CutEncoding")).SelectedIndex = 1;
+            ((System.Windows.Controls.TextBox)split.FindName("OutTime")).Text = "00:00:00.500";
+            Check(convert.IsEnabled, "The dedicated Split view uses the shared Run action");
+            convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            WaitUntil(() => convert.IsEnabled);
+            Check(File.Exists(Path.Combine(folder, "Example_corte_01.mkv")), "The studio exports a manual cut from Split");
+
 
         }
         finally

@@ -34,7 +34,6 @@
             <ComboBoxItem Content="Dolby Vision to SDR" Tag="DOVI_SDR" />
             <ComboBoxItem Content="Normalize audio loudness (EBU R128)…" Tag="NORMALIZE_R128" />
             <ComboBoxItem Content="Detect and crop black bars…" Tag="CROP_BARS" />
-            <ComboBoxItem Content="Select scenes or chapters" Tag="SEGMENTS" />
             <ComboBoxItem Content="Create chapters from scene changes" Tag="SCENE_CHAPTERS" />
             <ComboBoxItem Content="Remux container" Tag="REMUX_CONTAINER" />
         </ComboBox>

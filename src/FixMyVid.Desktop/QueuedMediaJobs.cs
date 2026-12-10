@@ -53,6 +53,9 @@ internal static class QueuedMediaJobs
             MediaBridge.CreateRequest(script, "-BridgeGetSettings", recipe.Folder, recipe.Profile, recipe.IncludeSubfolders));
         if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Configure FFmpeg and FFprobe in Settings.");
         var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
+        if (recipe.Kind == JobKind.WebExport)
+            return await engine.ExportWebAsync(recipe.Source, recipe.OutputFolder,
+                recipe.WebExport ?? throw new InvalidOperationException("Missing web export settings."), progress, token);
         if (recipe.Kind == JobKind.Segment)
         {
             var segment = recipe.Segment ?? throw new InvalidOperationException("Missing segment range.");

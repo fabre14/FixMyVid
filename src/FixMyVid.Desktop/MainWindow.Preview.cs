@@ -44,10 +44,14 @@ public partial class MainWindow
         if (specialized is null) _sourceInspection?.Cancel();
         var setup = specialized is { } mode ? RestorationSetup(selection, mode) : null;
 
-        var specializedContent = conversion && _conversionEditor.SelectedAction == "SEGMENTS" && selection is [var source]
-            ? GetSegmentEditor(source) : conversion ? setup : null;
+        var split = _workspaceArea == WorkspaceArea.Split;
+        var specializedContent = conversion ? setup : null;
         if (!ReferenceEquals(_specializedSetup.Content, specializedContent)) _specializedSetup.Content = specializedContent;
-        var editor = conversion ? _conversionSetup : setup;
+        FrameworkElement? editor = split
+            ? selection is [var source] ? GetSegmentEditor(source) : new TextBlock { Text = "Select one video to cut or split.", Margin = new Thickness(12) }
+            : _workspaceArea == WorkspaceArea.WebExport
+                ? selection is [var webSource] ? GetWebEditor(webSource) : new TextBlock { Text = "Select one video to export.", Margin = new Thickness(12) }
+                : conversion ? _conversionSetup : setup;
         if (!ReferenceEquals(EditorHost.Content, editor)) EditorHost.Content = editor;
         _specializedSetup.Visibility = specializedContent is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -57,7 +61,7 @@ public partial class MainWindow
         ContextTools.IsEnabled = quick.HasSelection && !HasInlineTool;
         _conversionEditor.UpdateAvailability(!_busy && ConversionWorkspace.GetTargets(selection, type).Count > 0,
             !_busy && _automationStore is not null, type == "RECOMMENDED" ? quick.Summary : null);
-        var output = specialized is not null || specializedContent is SegmentEditor ? StudioWorkspace.OutputFolder(WorkspaceArea.Restoration, selection, _selectedFolder)
+        var output = specialized is not null || split ? StudioWorkspace.OutputFolder(WorkspaceArea.Split, selection, _selectedFolder)
             : StudioWorkspace.OutputFolder(_workspaceArea, selection, _selectedFolder);
         OutputLocationText.Text = $"Output · {output ?? "—"}";
         LibrarySidebarText.Text = _selectedFolder ?? "No folder open";
@@ -78,13 +82,14 @@ public partial class MainWindow
             (_workspaceArea == WorkspaceArea.Conversion && !_conversionEditor.IsSpecialized &&
                 ConversionWorkspace.GetTargets(GetActionSelection(), _conversionEditor.ConversionType).Count > 0);
         var sceneCopy = _workspaceArea == WorkspaceArea.Conversion && _conversionEditor.CreatesSceneChapters;
+        if (ActiveWebEditor is { } web) canRun = web.Request is not null;
         if (sceneCopy) canRun = GetActionSelection().Count == 1;
         ConvertButton.IsEnabled = !_busy && !HasInlineTool && canRun && (!UseQueue || (!sceneCopy && _queue is not null));
         ConvertButton.Content = UseQueue ? "Enqueue" : "Run";
         if (ActiveSegments is { } segments)
         {
             var queued = UseQueue || segments.SelectedPreset is not null;
-            ConvertButton.IsEnabled = !_busy && segments.Selection.Length > 0 && (!queued || _queue is not null);
+            ConvertButton.IsEnabled = !_busy && segments.ExportSelection.Length > 0 && (!queued || _queue is not null);
             ConvertButton.Content = queued ? "Enqueue" : "Run";
         }
         DispatchMode.IsEnabled = !_busy && !HasInlineTool && ActiveSegments?.SelectedPreset is null;
@@ -93,6 +98,11 @@ public partial class MainWindow
     private async void WorkspaceAction_Click(object sender, RoutedEventArgs e)
     {
         if (!ConvertButton.IsEnabled) return;
+        if (ActiveWebEditor is { Request: { } options } web)
+        {
+            await RunWebExportAsync(web, options);
+            return;
+        }
         if (ActiveSegments is { } segments)
         {
             await RunSegmentsAsync(segments);

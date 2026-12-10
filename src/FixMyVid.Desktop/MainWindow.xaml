@@ -23,6 +23,8 @@
                              SelectionChanged="WorkspaceNavigation_Changed" AutomationProperties.Name="Workspace navigation">
                         <ListBoxItem Tag="Conversion"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconConversion}" Margin="0,0,10,0" /><TextBlock Text="Conversion" /></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="Restoration"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconRestoration}" Margin="0,0,10,0" /><TextBlock Text="Restoration" /></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="Split"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconCrop}" Margin="0,0,10,0" /><TextBlock Text="Split" /></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="WebExport"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconConversion}" Margin="0,0,10,0" /><TextBlock Text="Web export" /></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="Queue"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconQueue}" Margin="0,0,10,0" /><TextBlock Text="Queue" /></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="Logs"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconLogs}" Margin="0,0,10,0" /><TextBlock Text="Logs" /></StackPanel></ListBoxItem>
                     </ListBox>

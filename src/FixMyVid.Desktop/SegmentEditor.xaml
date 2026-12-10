@@ -1,6 +1,35 @@
 <UserControl x:Class="FixMyVid.Next.SegmentEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Typography.NumeralAlignment="Tabular">
-    <Grid Margin="12,0,12,8">
+    <DockPanel Margin="12,8,12,8">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <RadioButton x:Name="ManualMode" IsChecked="True" Checked="Mode_Changed" Content="Manual cut" Margin="0,0,16,0" />
+            <RadioButton x:Name="SceneMode" Checked="Mode_Changed" Content="Scenes and chapters" />
+        </StackPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,6,0,0" TextWrapping="Wrap" MaxHeight="38"
+                   Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <Grid MinHeight="180">
+          <StackPanel x:Name="ManualPanel">
+            <DockPanel Margin="0,0,0,7">
+                <ComboBox x:Name="CutEncoding" DockPanel.Dock="Right" Width="177" SelectedIndex="0"
+                          SelectionChanged="Pipeline_Changed" AutomationProperties.Name="Manual cut encoding">
+                    <ComboBoxItem Content="Copy streams" />
+                    <ComboBoxItem Content="Precise · FFV1 / FLAC" />
+                </ComboBox>
+                <TextBlock x:Name="ManualSource" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /><ColumnDefinition Width="112" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <TextBlock Text="In" VerticalAlignment="Center" />
+                <Slider Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" x:Name="InSlider" Grid.Column="1" ValueChanged="Slider_Changed" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="In position" />
+                <TextBox x:Name="InTime" Grid.Column="2" TextChanged="Time_Changed" AutomationProperties.Name="In time" />
+                <TextBlock Grid.Row="1" Text="Out" VerticalAlignment="Center" />
+                <Slider Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" x:Name="OutSlider" Grid.Row="1" Grid.Column="1" ValueChanged="Slider_Changed" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Out position" />
+                <TextBox x:Name="OutTime" Grid.Row="1" Grid.Column="2" TextChanged="Time_Changed" AutomationProperties.Name="Out time" />
+            </Grid>
+            <TextBlock x:Name="RangeSummary" Margin="0,7,0,0" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Grid x:Name="ScenePanel" Visibility="Collapsed">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -36,11 +65,11 @@
                 <DataGridTextColumn Header="Output name" Binding="{Binding FileName}" Width="*" MinWidth="100" />
             </DataGrid.Columns>
         </DataGrid>
-        <DockPanel Grid.Row="3" Margin="0,6,0,0">
+        <DockPanel Grid.Row="3" Margin="0,6,0,0" LastChildFill="False">
             <ComboBox x:Name="Pipeline" DockPanel.Dock="Right" Width="168" DisplayMemberPath="Label"
                       SelectionChanged="Pipeline_Changed" AutomationProperties.Name="Segment processing" />
-            <TextBlock x:Name="Status" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
         </DockPanel>
-    </Grid>
+          </Grid>
+        </Grid>
+    </DockPanel>
 </UserControl>
