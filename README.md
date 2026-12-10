@@ -20,7 +20,7 @@ Use **Library → Analyze integrity** for quick or full checks for decode failur
 
 ## Get started on Windows
 
-The [GitHub Releases page](https://github.com/fabre14/FixMyVid/releases) lists the published Windows x64 builds. The screenshot and features above describe the current source, including the unreleased 1.0.0 changes. For a source build, install the **.NET 8 SDK** and run:
+[Fix My Vid 1.0.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.0.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1

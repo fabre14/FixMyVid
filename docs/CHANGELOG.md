@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 · Unreleased
+## v1.0.0 · 2026-12-10
 
 - Split shows an inline In/Out reference frame without writing image files.
 - Settings adds a Web export size reserve, an optional output folder for Split and Web export, and cleanup of leased restoration work abandoned for at least 48 hours. Verified models and samples stay in their own folders.
@@ -14,7 +14,7 @@
 
 **Known limits.** Segment copying starts on a keyframe within the requested range. Packet boundaries can affect the final timing. AI modes may need downloaded models and Vulkan. The framework-dependent installer requires the .NET 8 Desktop Runtime and separately configured FFmpeg/FFprobe.
 
-The desktop and installer carry version 1.0.0. Publication is pending the release checks, including documented results from an interactive clean Windows installation. See the [release checklist](RELEASE_CHECKLIST.md).
+The Windows installer is unsigned. The release notes record the SHA-256 and the results and limits of the Windows Sandbox verification.
 
 ## v0.3.0-beta.5 — Studio workspace
 
