@@ -84,9 +84,16 @@ internal sealed partial class RestorationEngine
         return partial;
     }
 
-    private async Task<string> RemuxSegmentAsync(string source, MediaSegment segment, string staging, CancellationToken token)
+    // A direct multi-cut export shares one engine. Keep only the last successful index.
+    internal sealed record KeyframeIndex(string Revision, double Duration, double[] Times);
+    private KeyframeIndex? _lastIndex;
+
+    internal async Task<KeyframeIndex> ReadKeyframesAsync(string source, CancellationToken token)
     {
-        // Start on a decodable picture within the selection, avoiding earlier GOP pre-roll.
+        token.ThrowIfCancellationRequested();
+        var revision = AutomationStore.SourceStamp(new FileInfo(source))
+            ?? throw new IOException("Cannot read the source revision.");
+        if (_lastIndex is { } cached && cached.Revision == revision) return cached;
         using var probe = JsonDocument.Parse(await RunAsync(ffprobe,
             ["-v", "error", "-select_streams", "V:0", "-skip_frame", "nokey", "-show_frames", "-show_format",
                 "-show_entries", "frame=best_effort_timestamp_time:format=start_time,duration", "-of", "json", source], token)
@@ -94,18 +101,32 @@ internal sealed partial class RestorationEngine
         var root = probe.RootElement;
         var format = root.GetProperty("format");
         TryTimestamp(format, "start_time", out var origin);
-        if (!TryTimestamp(format, "duration", out var duration) || segment.End > duration + 0.001)
+        if (!TryTimestamp(format, "duration", out var duration) || duration <= 0)
             throw new InvalidOperationException("The selected range extends beyond the source.");
         var keyframes = root.GetProperty("frames").EnumerateArray()
             .Select(frame => TryTimestamp(frame, "best_effort_timestamp_time", out var time) ? time - origin : double.NaN)
-            .Where(double.IsFinite).Order().ToArray();
-        var start = keyframes.Where(time => time >= segment.Start - 0.000001 && time < segment.End)
-            .DefaultIfEmpty(double.PositiveInfinity).First();
-        if (!double.IsFinite(start)) throw new InvalidOperationException($"Segment #{segment.Index:00} has no keyframe in range. Move In or Out, or select Precise.");
+            .Where(double.IsFinite).Distinct().Order().ToArray();
+        token.ThrowIfCancellationRequested();
+        if (revision != AutomationStore.SourceStamp(new FileInfo(source)))
+            throw new IOException("Source changed during keyframe analysis.");
+        return _lastIndex = new(revision, duration, keyframes);
+    }
+
+    private async Task<string> RemuxSegmentAsync(string source, MediaSegment segment, string staging, CancellationToken token)
+    {
+        // Start on a decodable picture within the selection, avoiding earlier GOP pre-roll.
+        var index = await ReadKeyframesAsync(source, token).ConfigureAwait(false);
+        if (segment.End > index.Duration + 0.001)
+            throw new InvalidOperationException("The selected range extends beyond the source.");
+        var position = Array.BinarySearch(index.Times, segment.Start - 0.000001);
+        if (position < 0) position = ~position;
+        if (position == index.Times.Length || index.Times[position] >= segment.End)
+            throw new InvalidOperationException($"Segment #{segment.Index:00} has no keyframe in range. Move In or Out, or select Precise.");
+        var start = index.Times[position];
         var split = start > 0.000001;
         var partial = Path.Combine(staging, split ? "part-1.mkv" : "part-0.mkv");
         // Include the preceding GOP for the segment muxer, which splits on the chosen keyframe.
-        var previous = keyframes.Where(time => time < start).DefaultIfEmpty(0).Last();
+        var previous = position > 0 ? index.Times[position - 1] : 0;
         string[] seek = split && previous > 0 ? ["-ss", Seconds(Math.Max(0, previous - 0.001))] : [];
         string[] boundary = split ? ["-segment_times", Seconds(start), "-segment_time_delta", "0.000001"] : ["-segment_time", "2147483647"];
         await RunAsync(ffmpeg, ["-nostdin", "-v", "error", "-xerror", "-n", ..seek, "-copyts", "-start_at_zero",

@@ -1,13 +1,19 @@
 # Fix My Vid Roadmap
 
-Fix My Vid started its public beta with [v0.3.0-beta.4](https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.4). The version ranges below are planning targets. Feedback and testing will determine release scope.
+## Desktop 1.1
+
+The [1.1.0 changelog](CHANGELOG.md) covers the stability fixes, library view model, shared task runner and metadata reuse. The next design pass will focus on the library, inspector and editor hierarchy, keyboard navigation and interaction feedback. Keep processing decisions independent of the visual layout and retain the current media engines.
+
+## Earlier milestones
+
+The original public beta started with [v0.3.0-beta.4](https://github.com/fabre14/FixMyVid/releases/tag/v0.3.0-beta.4). The version ranges below describe the earlier plan.
 
 ## Phase 1 · Stabilization and Windows CI (v0.3.1 / v0.4.0)
 
 - Test the public installer on a clean Windows x64 environment. Cover .NET 8 Desktop Runtime detection, shortcuts, FFmpeg and FFprobe configuration, and the first optional model download.
 - **Deterministic NVENC fallback and Windows smoke CI.** The isolated HDR10 fallback passed 20 consecutive runs and the full local suite passed 294 checks. [Windows smoke tests](https://github.com/fabre14/FixMyVid/actions/workflows/ci.yml) runs on pushes and pull requests to `master`, with failure logs attached. CI uses FFmpeg 8.1.2, the locally validated baseline. Hardware-dependent coverage runs when the required optional tools and GPU are available.
 - Investigate the R128 timeline and stream-copy assertion that failed on FFmpeg 9.1 before updating the CI baseline.
-- Move remaining planning and validation logic from `MainWindow`, `RestorationWindow` and `ConversionOptionsWindow` into testable services or view models. Verify existing entry points with regression tests.
+- Move remaining planning and validation logic from `MainWindow`, `RestorationEditor` and `ConversionEditor` into testable services or view models. Verify existing entry points with regression tests.
 
 ## Phase 2 · Dark Studio interface (v0.5.0) · Complete
 

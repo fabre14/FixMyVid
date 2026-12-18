@@ -32,8 +32,9 @@ public partial class MainWindow
     private void UpdateQuickActions()
     {
         if (!_workspaceReady) return;
-        UpdateBatchNotice();
-        var selection = GetActionSelection();
+        var batch = CurrentSelection;
+        UpdateBatchNotice(batch);
+        var selection = batch.Targets;
         var conversion = _workspaceArea == WorkspaceArea.Conversion;
         _conversionEditor.UpdateScope(ConversionScope.FromFiles(selection));
         var specialized = conversion ? _conversionEditor.SelectedAction switch
@@ -57,11 +58,12 @@ public partial class MainWindow
         _specializedSetup.Visibility = specializedContent is null ? Visibility.Collapsed : Visibility.Visible;
 
         var type = _conversionEditor.ConversionType;
-        var quick = ConversionWorkspace.QuickActions(selection, _busy);
-        _conversionEditor.IsEnabled = quick.HasSelection;
-        ContextTools.IsEnabled = quick.HasSelection && !HasInlineTool;
-        _conversionEditor.UpdateAvailability(!_busy && ConversionWorkspace.GetTargets(selection, type).Count > 0,
-            !_busy && _automationStore is not null, type == "RECOMMENDED" ? quick.Summary : null);
+        var enabled = !_busy && selection.Count > 0;
+        var targets = ConversionWorkspace.GetTargets(selection, type);
+        _conversionEditor.IsEnabled = enabled;
+        ContextTools.IsEnabled = enabled && !HasInlineTool;
+        _conversionEditor.UpdateAvailability(!_busy && targets.Count > 0,
+            !_busy && _automationStore is not null, type == "RECOMMENDED" ? ConversionWorkspace.Summary(selection.Count, targets) : null);
         var webExport = _workspaceArea == WorkspaceArea.WebExport;
         var output = specialized is not null || split || webExport
             ? ((split || webExport) && selection.Count == 1 ? _preferences.ExportFolder : null)
@@ -69,7 +71,7 @@ public partial class MainWindow
             : StudioWorkspace.OutputFolder(_workspaceArea, selection, _selectedFolder);
         OutputLocationText.Text = $"Output · {output ?? "—"}";
         LibrarySidebarText.Text = _selectedFolder is null ? "No folder open" : FolderText.Text;
-        UpdatePrimaryAction();
+        RenderPrimaryAction(selection.Count, targets.Count);
     }
 
     private RestorationEditor? ActiveRestoration => _workspaceArea switch
@@ -82,12 +84,18 @@ public partial class MainWindow
     private void UpdatePrimaryAction()
     {
         if (!_workspaceReady) return;
+        var selection = GetActionSelection();
+        RenderPrimaryAction(selection.Count, ConversionWorkspace.GetTargets(selection, _conversionEditor.ConversionType).Count);
+    }
+
+    private void RenderPrimaryAction(int selected, int targets)
+    {
         var canRun = ActiveRestoration?.CanRun ??
             (_workspaceArea == WorkspaceArea.Conversion && !_conversionEditor.IsSpecialized &&
-                ConversionWorkspace.GetTargets(GetActionSelection(), _conversionEditor.ConversionType).Count > 0);
+                targets > 0);
         var sceneCopy = _workspaceArea == WorkspaceArea.Conversion && _conversionEditor.CreatesSceneChapters;
         if (ActiveWebEditor is { } web) canRun = web.Request is not null;
-        if (sceneCopy) canRun = GetActionSelection().Count == 1;
+        if (sceneCopy) canRun = selected == 1;
         ConvertButton.IsEnabled = !_busy && !HasInlineTool && canRun && (!UseQueue || (!sceneCopy && _queue is not null));
         ConvertButton.Content = UseQueue ? "Enqueue" : "Run";
         if (ActiveSegments is { } segments)

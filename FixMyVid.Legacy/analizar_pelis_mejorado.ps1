@@ -98,7 +98,8 @@ param(
     [string[]]$Extensiones = @(
         ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts",
         ".mpg", ".mpeg", ".webm", ".divx", ".flv"
-    )
+    ),
+    [object[]]$BridgeProbeCache
 )
 
 Set-StrictMode -Version 2.0
@@ -698,7 +699,8 @@ function Invoke-FfprobeJson {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][string]$FfprobeExe,
-        [switch]$SampleVideoFrames
+        [switch]$SampleVideoFrames,
+        [ref]$RawJson
     )
 
     $errFile = [IO.Path]::GetTempFileName()
@@ -722,11 +724,14 @@ function Invoke-FfprobeJson {
             throw $stderr.Trim()
         }
 
-        if ([string]::IsNullOrWhiteSpace(($jsonText -join "`n"))) {
+        $text = $jsonText -join "`n"
+        if ([string]::IsNullOrWhiteSpace($text)) {
             throw "ffprobe did not return JSON."
         }
 
-        return (($jsonText -join "`n") | ConvertFrom-Json -ErrorAction Stop)
+        $result = $text | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $RawJson) { $RawJson.Value = $text }
+        return $result
     }
     finally {
         Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
@@ -2461,6 +2466,40 @@ function New-ErrorItem {
     }
 }
 
+# Only desktop library scans opt in. Never cache compatibility decisions, previews or writes.
+function Get-LibraryProbe {
+    param([IO.FileInfo]$File, [string]$FfprobeExe, [hashtable]$Cache)
+
+    if ($null -eq $Cache) {
+        return Invoke-FfprobeJson -FilePath $File.FullName -FfprobeExe $FfprobeExe
+    }
+    $key = "$($Cache.Tool)|$($File.FullName)|$($File.Length)|$($File.LastWriteTimeUtc.Ticks)"
+    $text = $Cache.Input[$key]
+    $probe = $null
+    if ($text) {
+        try {
+            $candidate = $text | ConvertFrom-Json -ErrorAction Stop
+            if ($null -ne $candidate.streams -and $null -ne $candidate.format) {
+                $probe = $candidate
+                $Cache.Hits++
+            }
+        } catch { } # A damaged entry is a miss.
+    }
+    if ($null -eq $probe) {
+        $probe = Invoke-FfprobeJson -FilePath $File.FullName -FfprobeExe $FfprobeExe -RawJson ([ref]$text)
+        $File.Refresh()
+        if (-not $File.Exists -or $key -cne "$($Cache.Tool)|$($File.FullName)|$($File.Length)|$($File.LastWriteTimeUtc.Ticks)") {
+            throw "Source changed during analysis. Rescan the library."
+        }
+    }
+    $cost = $key.Length + $text.Length
+    if ($cost -le $Cache.Remaining) {
+        $Cache.Output.Add([pscustomobject]@{ Key = $key; Json = $text })
+        $Cache.Remaining -= $cost
+    }
+    return $probe
+}
+
 function Invoke-VideoAnalysis {
     param(
         [Parameter(Mandatory = $true)][string]$RootPath,
@@ -2471,7 +2510,8 @@ function Invoke-VideoAnalysis {
         [scriptblock]$OnProgress,
         [scriptblock]$OnLog,
         [scriptblock]$OnShouldCancel,
-        [string[]]$SelectedPaths = $BridgeFilePath
+        [string[]]$SelectedPaths = $BridgeFilePath,
+        [hashtable]$ProbeCache
     )
 
     $root = (Resolve-Path -LiteralPath $RootPath -ErrorAction Stop).Path
@@ -2505,7 +2545,7 @@ function Invoke-VideoAnalysis {
         }
 
         try {
-            $probe = Invoke-FfprobeJson -FilePath $file.FullName -FfprobeExe $FfprobeExe
+            $probe = Get-LibraryProbe -File $file -FfprobeExe $FfprobeExe -Cache $ProbeCache
             $results.Add((New-CompatibilityItem -File $file -Probe $probe -RootPath $root -Profile $Profile))
         }
         catch {
@@ -5404,7 +5444,19 @@ if ($BridgeAnalyze) {
         $bridgeProfiles = @(Read-TVProfiles)
         $bridgeProfile = @($bridgeProfiles | Where-Object { $_.id -eq $TVProfileId } | Select-Object -First 1)
         if ($bridgeProfile.Count -eq 0) { $bridgeProfile = @($bridgeProfiles | Select-Object -First 1) }
-        $bridgeItems = @(Invoke-VideoAnalysis -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
+        $cache = $null
+        if ($null -ne $BridgeProbeCache) {
+            $tool = [IO.FileInfo]::new($resolvedFfprobe)
+            $cache = @{
+                Tool = "$($tool.FullName)|$($tool.Length)|$($tool.LastWriteTimeUtc.Ticks)"
+                Input = [hashtable]::new([StringComparer]::Ordinal)
+                Output = [Collections.Generic.List[object]]::new()
+                Remaining = 4MB
+                Hits = 0
+            }
+            foreach ($entry in $BridgeProbeCache) { $cache.Input[$entry.Key] = $entry.Json }
+        }
+        $bridgeItems = @(Invoke-VideoAnalysis -ProbeCache $cache -RootPath $rootPath -FfprobeExe $resolvedFfprobe -Extensions $Extensiones -IncludeSubfolders (-not $NoSubfolders) -Profile $bridgeProfile[0] -OnProgress {
             param($Index, $Total, $Path)
             Write-BridgeProgress $Index $Total $Path 0
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
@@ -5433,11 +5485,16 @@ if ($BridgeAnalyze) {
                 SelectedConversionType = $item.SelectedConversionType
             }
         }
-        [pscustomobject]@{
+        $response = @{
             ProfileId = $bridgeProfile[0].id
             ProfileName = $bridgeProfile[0].name
             Items = @($safeItems)
-        } | ConvertTo-Json -Depth 6 -Compress
+        }
+        if ($null -ne $cache) {
+            $response.Probes = $cache.Output.ToArray()
+            $response.ProbeHits = $cache.Hits
+        }
+        $response | ConvertTo-Json -Depth 6 -Compress
     }
     catch {
         [pscustomobject]@{ Error = $_.Exception.Message; Items = @() } | ConvertTo-Json -Depth 4 -Compress

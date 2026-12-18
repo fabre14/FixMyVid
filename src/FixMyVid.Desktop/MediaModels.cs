@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace FixMyVid.Next;
 
 internal sealed record ProfileOption(string Id, string Name, string Brand);
@@ -5,7 +7,15 @@ internal sealed record UiPreferences(string? ProfileId, bool QueueByDefault = fa
 {
     internal int EffectiveWebMargin => WebExportOptions.ValidMargin(WebMarginPercent) ? WebMarginPercent : 6;
 }
-internal sealed class AnalysisResponse { public string? Error { get; set; } public string? ProfileName { get; set; } public List<AnalysisItem>? Items { get; set; } }
+internal sealed record ProbeEntry(string Key, string Json);
+internal sealed class AnalysisResponse
+{
+    public string? Error { get; set; }
+    public string? ProfileName { get; set; }
+    public List<AnalysisItem>? Items { get; set; }
+    public ProbeEntry[] Probes { get; set; } = [];
+    public int ProbeHits { get; set; }
+}
 internal sealed class ConversionResponse { public string? Error { get; set; } public int Converted { get; set; } public string[] OutputPaths { get; set; } = []; }
 internal sealed class ConversionPreviewResponse { public string? Error { get; set; } public List<ConversionPlanItem>? Plans { get; set; } }
 internal sealed class ConversionProgress { public int Index { get; set; } public int Total { get; set; } public string Path { get; set; } = ""; public int FilePercent { get; set; } }
@@ -21,9 +31,34 @@ internal sealed class OpenSubtitlesDownloadResponse { public string? Error { get
 internal sealed class RenamePreviewResponse { public string? Error { get; set; } public List<RenamePreviewEntry>? Entries { get; set; } }
 internal sealed class RenameApplyResponse { public string? Error { get; set; } public int Renamed { get; set; } public int SidecarsRenamed { get; set; } }
 internal sealed class TvmazeSearchResponse { public string? Error { get; set; } public List<TvmazeShow>? Shows { get; set; } }
-internal sealed class AnalysisItem
+internal sealed class AnalysisItem : INotifyPropertyChanged
     {
-        public MediaHealth? Health { get; set; }
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private MediaHealth? _health;
+        private bool _selected;
+
+        public MediaHealth? Health
+        {
+            get => _health;
+            set
+            {
+                if (_health == value) return;
+                _health = value;
+                PropertyChanged?.Invoke(this, new(nameof(Health)));
+                PropertyChanged?.Invoke(this, new(nameof(HealthLabel)));
+            }
+        }
+        public bool SelectedForAction
+        {
+            get => _selected;
+            set
+            {
+                if (_selected == value) return;
+                _selected = value;
+                PropertyChanged?.Invoke(this, new(nameof(SelectedForAction)));
+            }
+        }
+
         public string HealthLabel => Health?.Severity.ToString() ?? "—";
         public string FilePath { get; set; } = "";
         public string RelativePath { get; set; } = "";
@@ -41,7 +76,6 @@ internal sealed class AnalysisItem
         public List<string> Reasons { get; set; } = [];
         public string Action { get; set; } = "";
         public string SelectedConversionType { get; set; } = "";
-        public bool SelectedForAction { get; set; }
         public string VideoDimensions => string.Join(" · ", new[] { VideoCodec.ToUpperInvariant(), Resolution }.Where(value => !string.IsNullOrWhiteSpace(value)));
         public string VideoRange => DolbyVision ? "Dolby Vision" : Hdr10 ? "HDR10" : "";
         public string VideoSummary => string.IsNullOrEmpty(VideoRange) ? VideoDimensions : $"{VideoDimensions} · {VideoRange}";

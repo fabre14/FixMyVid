@@ -98,7 +98,7 @@ public partial class MainWindow
             var message = $"OpenSubtitles search could not be completed: {ex.Message}";
             ActivityText.Text = message;
         }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
     private async Task EmbedSingleSrtAsync(List<AnalysisItem> selected)
@@ -123,7 +123,7 @@ public partial class MainWindow
             ActivityText.Text = $"SRT embedded in {result.Completed} video. The original remains unchanged.";
         }
         catch (Exception ex) { ActivityText.Text = $"SRT could not be embedded: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
     private async Task EmbedBatchSrtsAsync(List<AnalysisItem> selected)
@@ -161,7 +161,7 @@ public partial class MainWindow
             ActivityText.Text = $"SRT files embedded in {result.Completed} video(s); {result.Skipped} were skipped because no safe match was found.";
         }
         catch (Exception ex) { ActivityText.Text = $"Batch SRT embedding could not be completed: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
     private async Task ExtractSubtitlesAsync(List<AnalysisItem> selected)
@@ -187,7 +187,7 @@ public partial class MainWindow
             ActivityText.Text = $"Extraction completed: {result.Completed} subtitle file(s) were created beside the videos.";
         }
         catch (Exception ex) { ActivityText.Text = $"Subtitles could not be extracted: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
 }

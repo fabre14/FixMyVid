@@ -125,14 +125,14 @@
                                 </Style></TextBlock.Style>
                             </TextBlock>
                         </Grid>
-                        <ComboBox x:Name="FilterCombo" Grid.Column="1" Margin="8,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filter videos" SelectionChanged="FilterSelectionChanged">
-                            <ComboBoxItem Content="All files" />
-                            <ComboBoxItem Content="Needs attention" />
-                            <ComboBoxItem Content="Compatible" />
-                            <ComboBoxItem Content="Errors" />
-                            <ComboBoxItem Content="Health issues" />
-                            <ComboBoxItem Content="Health warnings" />
-                            <ComboBoxItem Content="Health errors" />
+                        <ComboBox x:Name="FilterCombo" SelectedValuePath="Tag" Grid.Column="1" Margin="8,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filter videos" SelectionChanged="FilterSelectionChanged">
+                            <ComboBoxItem Tag="All" Content="All files" />
+                            <ComboBoxItem Tag="Attention" Content="Needs attention" />
+                            <ComboBoxItem Tag="Compatible" Content="Compatible" />
+                            <ComboBoxItem Tag="Errors" Content="Errors" />
+                            <ComboBoxItem Tag="Issues" Content="Health issues" />
+                            <ComboBoxItem Tag="Warnings" Content="Health warnings" />
+                            <ComboBoxItem Tag="HealthErrors" Content="Health errors" />
                         </ComboBox>
                         <Button x:Name="SelectionTools" Grid.Column="2" Margin="8,0,0,0" Content="Library ▾" Style="{StaticResource QuietButton}" Click="OpenMenu_Click">
                             <Button.ContextMenu><ContextMenu>

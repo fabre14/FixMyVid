@@ -12,7 +12,7 @@ internal static partial class Program
         object? Invoke(string method, params object[] args) => typeof(MainWindow).GetMethod(method, flags)!.Invoke(main, args);
         void Click(string name) => Invoke(name, main, new RoutedEventArgs());
         List<AnalysisItem> Selection() => (List<AnalysisItem>)Invoke("GetActionSelection")!;
-        var list = (List<AnalysisItem>)typeof(MainWindow).GetField("_allResults", flags)!.GetValue(main)!;
+        var list = main.Library.Items;
         var grid = (DataGrid)main.FindName("FilesGrid");
         var search = (TextBox)main.FindName("SearchText");
         var run = (Button)main.FindName("ConvertButton");
@@ -24,8 +24,8 @@ internal static partial class Program
         grid.SelectedIndex = 0;
         Click("SelectSeason_Click");
         Check(Selection().SequenceEqual(list.Take(2)) &&
-            MainWindow.DetectSeason(@"One\Season 1\S01E02.mkv") != MainWindow.DetectSeason(@"Two\Season 1\S01E02.mkv") &&
-            MainWindow.DetectSeason("S01E01.mkv") is null, "Season selection keeps the series, year, folder and season distinct and excludes errors");
+            LibraryViewModel.DetectSeason(@"One\Season 1\S01E02.mkv") != LibraryViewModel.DetectSeason(@"Two\Season 1\S01E02.mkv") &&
+            LibraryViewModel.DetectSeason("S01E01.mkv") is null, "Season selection keeps the series, year, folder and season distinct and excludes errors");
         search.Text = "Beta";
         Check(grid.SelectedItem == list[2] && Selection().Count == 0 && !run.IsEnabled &&
             ((FrameworkElement)main.FindName("BatchNotice")).Visibility == Visibility.Visible,

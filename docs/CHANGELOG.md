@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased · Desktop stability
+## v1.1.0 · 2026-12-18
+
+### Library and performance
+
+- Switching playback profiles reuses FFprobe metadata for unchanged videos and calculates compatibility again. **Rescan folder** always reads the media afresh. Metadata stays in memory for the open library.
+- Searching keeps the current table when the results are unchanged. Integrity checks and batch selections update individual rows.
+- A direct multi-clip export in Copy mode reads the keyframe index once for each source revision.
+- Direct and queued conversions share progress and cancellation handling. The scheduler checks active output folders once per dispatch pass. Progress checkpoints are grouped across jobs, while changes to job state still save immediately.
+- The desktop continues to use the existing PowerShell, FFmpeg, FFprobe, RIFE, SPAN, Real-CUGAN and Real-ESRGAN engines.
+
+### Stability
 
 - A batch with hidden marks pauses until the user shows the selection, keeps only visible marks or clears the batch. Season selection checks the series and folder. Dropping videos limits analysis and rescans to the dropped paths.
 - Queued jobs check the source revision on every attempt. Watch rules track revisions independently, and removing an unfinished watched job offers rediscovery or an explicit skip. Queue and segment durations show total hours.

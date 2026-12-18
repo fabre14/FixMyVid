@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 
 namespace FixMyVid.Next;
 
@@ -14,45 +13,22 @@ internal static class QueuedMediaJobs
         {
             var request = ConversionWorkspace.PrepareConversion(script, recipe.Folder, recipe.Profile, recipe.IncludeSubfolders,
                 [new AnalysisItem { FilePath = recipe.Source }], recipe.Conversion, recipe.Quality);
-            var signal = Path.Combine(Path.GetTempPath(), $"FixMyVid_queue_{Guid.NewGuid():N}.signal");
-            var status = signal + ".json";
-            request.ArgumentList.Add("-BridgeCancelSignalPath");
-            request.ArgumentList.Add(signal);
-            request.ArgumentList.Add("-BridgeProgressPath");
-            request.ArgumentList.Add(status);
             if (recipe.Destination is { } destination)
             {
                 request.ArgumentList.Add("-BridgeOutputRoot");
                 request.ArgumentList.Add(destination);
             }
-            using var progressStop = new CancellationTokenSource();
-            var monitor = MonitorConversionAsync(status, progress, progressStop.Token);
-            try
+            progress.Report(new("Converting"));
+            var result = await new MediaTask().RunAsync<ConversionResponse>(request,
+                update => progress.Report(new("Converting", update.FilePercent)), token);
+            if (result.Converted != 1)
             {
-                using var stop = token.Register(() => File.WriteAllText(signal, "cancel"));
-                progress.Report(new("Converting"));
-                var result = await MediaBridge.RunAsync<ConversionResponse>(request);
-                if (result.Converted != 1)
-                {
-                    token.ThrowIfCancellationRequested();
-                    throw new InvalidOperationException("The conversion did not create an output.");
-                }
-                return result.OutputPaths.SingleOrDefault() ?? recipe.OutputFolder;
+                token.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("The conversion did not create an output.");
             }
-            catch (InvalidOperationException) when (token.IsCancellationRequested)
-            { throw new OperationCanceledException(token); }
-            finally
-            {
-                await progressStop.CancelAsync();
-                await monitor;
-                MediaBridge.TryDelete(signal);
-                MediaBridge.TryDelete(status);
-            }
+            return result.OutputPaths.SingleOrDefault() ?? recipe.OutputFolder;
         }
-        var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(
-            MediaBridge.CreateRequest(script, "-BridgeGetSettings", recipe.Folder, recipe.Profile, recipe.IncludeSubfolders));
-        if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Configure FFmpeg and FFprobe in Settings.");
-        var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
+        var engine = await MediaBridge.OpenEngineAsync(script, recipe.Folder, recipe.Profile, recipe.IncludeSubfolders);
         if (recipe.Kind == JobKind.WebExport)
             return await engine.ExportWebAsync(recipe.Source, recipe.OutputFolder,
                 recipe.WebExport ?? throw new InvalidOperationException("Missing web export settings."), progress, token);
@@ -103,24 +79,5 @@ internal static class QueuedMediaJobs
         }
         if (restoration is null) throw new InvalidOperationException("Missing restoration settings.");
         return await engine.RestoreAsync(restoration with { Source = recipe.Source, OutputDirectory = recipe.Destination }, media, progress, token);
-    }
-
-    private static async Task MonitorConversionAsync(string path, IProgress<RestorationProgress> progress, CancellationToken token)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(token))
-            {
-                try
-                {
-                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (JsonSerializer.Deserialize<ConversionProgress>(stream) is { } update)
-                        progress.Report(new("Converting", Math.Clamp(update.FilePercent, 0, 100)));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 }

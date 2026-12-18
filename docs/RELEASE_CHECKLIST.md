@@ -1,14 +1,15 @@
 # Windows desktop release checklist
 
-## v1.0.0 candidate
+## Candidate
 
-- [x] Run the local smoke suite on the accumulated desktop changes. The segment-selector build passed 368 checks with zero build warnings or errors.
-- [ ] Verify **Windows smoke tests** on the exact 1.0.0 candidate commit in GitHub Actions, including the Node.js 24 action versions. Hardware-dependent coverage varies by runner.
-- [ ] Verify the hosted installer smoke job. It checks installation, startup, the Start menu shortcut and uninstall on a fresh Windows runner with .NET already available.
-- [ ] Test the interactive installer in a clean Windows x64 VM. Record the Windows version, SmartScreen behavior and whether the .NET 8 Desktop Runtime download prompt appears on a VM without that runtime.
-- [ ] After installing the runtime, verify launch from the shortcut, FFmpeg and FFprobe configuration, a synthetic conversion and the first verified optional model download. Test uninstall and confirm the source and converted media survive.
-- [x] Align the desktop, installer and changelog version at 1.0.0.
-- [ ] Verify the final package contents and record its size and SHA-256. Update the download page when the release asset is available.
-- [ ] Verify the final signature and timestamp before distributing a signed stable installer. The current local candidate is unsigned. See [code signing](CODE_SIGNING.md).
+- Align `FixMyVid.csproj`, `installer/FixMyVid.iss` and the [changelog](CHANGELOG.md). Check the version in About and in the built executable.
+- Build the Release smoke project with `-warnaserror`. Run the full suite, `--repeat-nvenc` and `--benchmark-library` as described in [Development](DEVELOPMENT.md).
+- Verify the exact candidate commit in [Windows smoke tests](https://github.com/fabre14/FixMyVid/actions/workflows/ci.yml) and [Build Fix My Vid](https://github.com/fabre14/FixMyVid/actions/workflows/build.yml). Hosted runners can lack the optional native workers and GPU used in local testing.
+- Check the installer smoke job for installation, startup, shortcut and uninstall. It rebuilds from source with the .NET runtime available.
 
-The build is framework-dependent. Run `./scripts/Crear_Instalador.ps1 -FrameworkDependent` from the repository root. Read the [candidate notes](CHANGELOG.md) for user-facing changes and limits. After reviewing the release gates, tag the exact validated commit as `v1.0.0` and push that tag. Create the GitHub release from the tag using the v1.0.0 changelog entry, attach the verified installer and include its SHA-256. Confirm the download from the public landing.
+## Package and publication
+
+- Stage the native workers and their notices. Build with `./scripts/Crear_Instalador.ps1 -FrameworkDependent` and check the Inno Setup log for the expected files. Exclude developer settings, test fixtures and unrelated build outputs.
+- Record installer size, SHA-256 and Authenticode status. Follow [code signing](CODE_SIGNING.md) when signing is available. Disclose an unsigned installer in the release notes and on the download page.
+- Record interactive tests separately. A clean Windows x64 VM can exercise SmartScreen, the missing .NET 8 Desktop Runtime prompt, first optional model download and uninstall after a synthetic conversion.
+- Tag the validated commit, attach the installer to its GitHub release and verify the downloaded SHA-256. Update the README and public landing after the asset is available.

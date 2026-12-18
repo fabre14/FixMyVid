@@ -48,19 +48,10 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
 internal sealed record ConversionActionState(bool Available, bool CanPreview, bool ShowDolbyQuality,
     string ActionLabel, string Scope, string Description);
 
-internal sealed record QuickActionState(bool HasSelection, bool SingleFile, bool CanFix, string CountLabel,
-    string Summary, string FixLabel);
-
 internal static class ConversionWorkspace
 {
     public static bool IsHdrToSdr(string? type) => type?.StartsWith("HDR10_SDR", StringComparison.Ordinal) == true;
     public static bool IsDolbyAction(string? type) => type is "DOVI_HDR10" or "DOVI_SDR";
-
-    public static List<AnalysisItem> SelectFiles(IEnumerable<AnalysisItem> files, AnalysisItem? focused)
-    {
-        var marked = files.Where(item => item.SelectedForAction && item.Status != "ERROR").ToList();
-        return marked.Count > 0 ? marked : focused is { Status: not "ERROR" } ? [focused] : [];
-    }
 
     public static List<AnalysisItem> GetTargets(List<AnalysisItem> selected, string? type) =>
         IsDolbyAction(type) ? selected.Where(item => item.CanConvertDolbyVision).ToList() :
@@ -69,21 +60,18 @@ internal static class ConversionWorkspace
             (!item.Hdr10 || item.SelectedConversionType is not ("VIDEO" or "VIDEO_NO_SUBS")))).ToList() :
         string.IsNullOrWhiteSpace(type) ? selected.Where(item => item.HasSafeAutomaticConversion).ToList() : selected;
 
-    public static QuickActionState QuickActions(List<AnalysisItem> selected, bool busy)
+    public static string Summary(int selected, List<AnalysisItem> targets)
     {
-        var targets = GetTargets(selected, "RECOMMENDED");
         var summary = targets.Count switch
         {
-            0 => selected.Count == 0 ? "Select a video." : "No automatic fix.",
+            0 => selected == 0 ? "Select a video." : "No automatic fix.",
             1 when targets[0].CanConvertDolbyVision => "Dolby Vision → HDR10. Reuses an HDR10 base when possible.",
             1 => targets[0].Action,
             _ => "Applies the recommended fix to each eligible video."
         };
-        if (targets.Count > 0 && targets.Count < selected.Count)
-            summary += $" Applies to {targets.Count} of {selected.Count} selected videos.";
-        return new(!busy && selected.Count > 0, selected.Count == 1, !busy && targets.Count > 0,
-            selected.Any(item => item.SelectedForAction) ? $"{selected.Count} marked" : "",
-            summary, targets.Count > 1 ? $"Recommended fix · {targets.Count} videos" : "Recommended fix");
+        if (targets.Count > 0 && targets.Count < selected)
+            summary += $" Applies to {targets.Count} of {selected} selected videos.";
+        return summary;
     }
 
     public static ProcessStartInfo PrepareConversion(string script, string folder, string profileId, bool includeSubfolders,

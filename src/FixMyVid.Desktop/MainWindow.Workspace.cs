@@ -50,6 +50,7 @@ public partial class MainWindow
         WorkspaceTitle.Text = _workspaceArea == WorkspaceArea.Restoration ? "Restoration library" : "Video library";
         InspectorTitle.Text = _workspaceArea == WorkspaceArea.Split ? "Split source" : "Source";
         QueueWorkspace.Visibility = _workspaceArea == WorkspaceArea.Queue && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        if (QueueWorkspace.Visibility == Visibility.Visible) RenderQueue();
         LogWorkspace.Visibility = _workspaceArea == WorkspaceArea.Logs && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         ContextTools.Visibility = _workspaceArea == WorkspaceArea.Conversion && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceContext.Text = _workspaceArea switch

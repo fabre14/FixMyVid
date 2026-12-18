@@ -34,10 +34,7 @@ public partial class MainWindow
         try
         {
             RequireIdleQueue();
-            var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(
-                script, "-BridgeGetSettings", folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true));
-            if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
-            var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
+            var engine = await MediaBridge.OpenEngineAsync(script, folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true);
             var (output, chapters) = await engine.WriteSceneChaptersAsync(item.FilePath, scan.Token);
             if (output is not null) ShowOutputs(output);
             ActivityText.Text = output is null ? "No scene changes found. No copy created." : $"Created {chapters} chapters · {output}";

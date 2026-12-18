@@ -40,7 +40,6 @@ public partial class MainWindow
         finally
         {
             SetAnalysisBusy(false);
-            UpdateConversionAvailability();
         }
     }
 
@@ -80,7 +79,6 @@ public partial class MainWindow
         finally
         {
             SetAnalysisBusy(false);
-            UpdateConversionAvailability();
         }
     }
 
@@ -106,7 +104,7 @@ public partial class MainWindow
             ShowOutputs(result.OutputPaths);
         }
         catch (Exception ex) { ActivityText.Text = $"Batch media profile could not be completed: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
 }

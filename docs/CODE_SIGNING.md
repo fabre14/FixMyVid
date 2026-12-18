@@ -2,11 +2,11 @@
 
 ## Why Windows currently shows an unknown publisher warning
 
-The Alpha installer is not Authenticode-signed yet. Windows can therefore not identify its publisher and SmartScreen has no reputation history for the file. The warning is expected for an unsigned direct download; it does not indicate that Fix My Vid uploads media or installs a background service.
+The 1.1.0 Windows installer is unsigned. Windows can therefore not identify its publisher and SmartScreen has no reputation history for the file. The warning is expected for an unsigned direct download; it does not indicate that Fix My Vid uploads media or installs a background service.
 
 ## Release path
 
-Before a stable public release, obtain a trusted Authenticode code-signing certificate from a Microsoft-trusted certificate authority. The certificate holder should be the legal name that we want Windows to display as the verified publisher. Most current providers issue certificates with a hardware token or cloud-based private key after identity validation.
+For a signed release, obtain a trusted Authenticode code-signing certificate from a Microsoft-trusted certificate authority. The certificate holder should be the legal name that we want Windows to display as the verified publisher. Most current providers issue certificates with a hardware token or cloud-based private key after identity validation.
 
 Sign the final Inno Setup installer and all user-facing executable files with SHA-256 and an RFC 3161 timestamp. Timestamping preserves the validity of a release after the signing certificate expires. The build should verify each signature before uploading the release.
 

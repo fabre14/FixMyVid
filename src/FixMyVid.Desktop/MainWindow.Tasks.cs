@@ -1,11 +1,7 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace FixMyVid.Next;
 
@@ -25,7 +21,7 @@ public partial class MainWindow
         SelectionTools.IsEnabled = !busy;
         FilesGrid.IsEnabled = SearchText.IsEnabled = FilterCombo.IsEnabled = FileFilters.IsEnabled = !busy;
         AnalyzeButton.IsEnabled = !busy;
-        UpdateConversionAvailability();
+        UpdateQuickActions();
         AnalysisProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -43,8 +39,8 @@ public partial class MainWindow
             CancelConversionButton.IsEnabled = false;
             return;
         }
-        if (string.IsNullOrWhiteSpace(_conversionCancelSignalPath)) return;
-        try { File.WriteAllText(_conversionCancelSignalPath, "cancel"); }
+        if (_mediaTask is null) return;
+        try { _mediaTask.Cancel(); }
         catch (Exception ex) { ActivityText.Text = $"Cancellation could not be requested: {ex.Message}"; return; }
         CancelConversionButton.IsEnabled = false;
         ActivityText.Text = "Cancellation requested. Completed outputs are kept.";
@@ -98,26 +94,16 @@ public partial class MainWindow
         catch (Exception ex) { ActivityText.Text = $"The output folder could not be opened: {ex.Message}"; }
     }
 
-    private void ConversionProgressTimer_Tick(object? sender, EventArgs e)
+    private MediaTask? _mediaTask;
+    private void ShowProgress(ConversionProgress progress, TimeSpan elapsed)
     {
-        if (_conversionProgressPath is not string path || !CancelConversionButton.IsEnabled) return;
-        ConversionProgress? progress;
-        try
-        {
-            using var snapshot = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            progress = JsonSerializer.Deserialize<ConversionProgress>(snapshot);
-        }
-        catch (IOException) { return; }
-        catch (UnauthorizedAccessException) { return; }
-        catch (JsonException) { return; }
-
-        if (progress is null || progress.Total <= 0 || progress.Index < 1 || progress.Index > progress.Total) return;
-        var filePercent = Math.Clamp(progress.FilePercent, 0, 100);
+        if (!CancelConversionButton.IsEnabled) return;
+        var filePercent = progress.FilePercent;
         var completedUnits = progress.Index - 1 + filePercent / 100d;
         AnalysisProgress.IsIndeterminate = false;
         AnalysisProgress.Value = completedUnits / progress.Total * 100d;
         var remaining = completedUnits > 0
-            ? TimeSpan.FromSeconds((DateTimeOffset.Now - _conversionStartedAt).TotalSeconds / completedUnits * (progress.Total - completedUnits))
+            ? TimeSpan.FromSeconds(elapsed.TotalSeconds / completedUnits * (progress.Total - completedUnits))
             : TimeSpan.Zero;
         WorkspaceEtaText.Text = completedUnits > 0 ? $"ETA · {FormatEta(remaining)}" : "ETA · —";
         ActivityText.Text = $"Working on {progress.Index} of {progress.Total}: {Path.GetFileName(progress.Path)} ({filePercent}%)";
@@ -144,33 +130,25 @@ public partial class MainWindow
             throw new InvalidOperationException("Wait for active queue jobs to finish before running this task.");
     }
 
-    private async Task<T> RunBridgeWithTaskProgressAsync<T>(ProcessStartInfo startInfo) where T : class
+    private async Task<T> RunBridgeWithTaskProgressAsync<T>(ProcessStartInfo startInfo, ProbeEntry[]? probes = null) where T : class
     {
         // Dispatch is suspended by SetAnalysisBusy. Check again here so a job admitted
         // during preview or track selection cannot overlap a foreground write.
         if (typeof(T) != typeof(AnalysisResponse)) RequireIdleQueue();
-        _conversionCancelSignalPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_cancel_{Guid.NewGuid():N}.signal");
-        _conversionProgressPath = Path.Combine(Path.GetTempPath(), $"FixMyVid_progress_{Guid.NewGuid():N}.json");
-        _conversionStartedAt = DateTimeOffset.Now;
-        startInfo.ArgumentList.Add("-BridgeCancelSignalPath"); startInfo.ArgumentList.Add(_conversionCancelSignalPath);
-        startInfo.ArgumentList.Add("-BridgeProgressPath"); startInfo.ArgumentList.Add(_conversionProgressPath);
+        _mediaTask = new MediaTask();
+        var elapsed = Stopwatch.StartNew();
         CancelConversionButton.Content = "Cancel task";
         CancelConversionButton.Visibility = Visibility.Visible;
         CancelConversionButton.IsEnabled = true;
         AnalysisProgress.IsIndeterminate = true;
         AnalysisProgress.Value = 0;
-        _conversionProgressTimer.Start();
         try
         {
-            return await MediaBridge.RunAsync<T>(startInfo);
+            return await _mediaTask.RunAsync<T>(startInfo, update => ShowProgress(update, elapsed.Elapsed), probes: probes);
         }
         finally
         {
-            _conversionProgressTimer.Stop();
-            MediaBridge.TryDelete(_conversionCancelSignalPath);
-            MediaBridge.TryDelete(_conversionProgressPath);
-            _conversionCancelSignalPath = null;
-            _conversionProgressPath = null;
+            _mediaTask = null;
             AnalysisProgress.IsIndeterminate = true;
             CancelConversionButton.Content = "Cancel";
             CancelConversionButton.Visibility = Visibility.Collapsed;

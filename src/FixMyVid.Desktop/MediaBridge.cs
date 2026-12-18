@@ -53,6 +53,9 @@ public static class MediaBridge
                     $parameters[$name] = [Management.Automation.LanguagePrimitives]::ConvertTo($values[0], $type)
                 }
             }
+            if ($parameters.BridgeAnalyze -and $null -ne $request.Probes) {
+                $parameters.BridgeProbeCache = @($request.Probes)
+            }
             & $request.Script @parameters
         } catch {
             [Console]::Out.WriteLine((@{ Error = $_.Exception.Message } | ConvertTo-Json -Compress))
@@ -60,13 +63,30 @@ public static class MediaBridge
         }
         """;
 
-    public static async Task<T> RunAsync<T>(ProcessStartInfo request) where T : class
+    private static readonly JsonSerializerOptions ResponseOptions = new() { PropertyNameCaseInsensitive = true };
+
+    internal static async Task<RestorationEngine> OpenEngineAsync(string script, string folder, string profile, bool recursive)
+    {
+        var request = CreateRequest(script, "-BridgeGetSettings", folder, profile, recursive);
+        var settings = await RunAsync<SettingsBridgeResponse>(request).ConfigureAwait(false);
+        if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
+        return new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
+    }
+
+    public static Task<T> RunAsync<T>(ProcessStartInfo request) where T : class => RunAsync<T>(request, null);
+
+    // Keep encoding and parsing large library responses off the WPF dispatcher.
+    internal static Task<T> RunAsync<T>(ProcessStartInfo request, ProbeEntry[]? probes) where T : class =>
+        Task.Run(() => ExecuteAsync<T>(request, probes));
+
+    private static async Task<T> ExecuteAsync<T>(ProcessStartInfo request, ProbeEntry[]? probes) where T : class
     {
         var fileIndex = request.ArgumentList.IndexOf("-File");
         if (fileIndex < 0 || fileIndex + 1 >= request.ArgumentList.Count)
             throw new InvalidOperationException("The media engine request has no script.");
         var payload = JsonSerializer.Serialize(new
         {
+            Probes = probes,
             Script = request.ArgumentList[fileIndex + 1],
             Arguments = request.ArgumentList.Skip(fileIndex + 2).ToArray()
         });
@@ -96,7 +116,7 @@ public static class MediaBridge
                 throw new InvalidOperationException(error.GetString());
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"The media engine stopped (code {process.ExitCode}). {errors.Trim()}");
-            return document.RootElement.Deserialize<T>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            return document.RootElement.Deserialize<T>(ResponseOptions)
                 ?? throw new InvalidOperationException("The media engine returned an empty response.");
         }
         catch (JsonException ex)

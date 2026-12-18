@@ -83,7 +83,13 @@ internal static partial class Program
             Check(fromScenes.Length == 2 && !fromScenes[0].Chapter && fromChapters.Length == 2 &&
                 fromChapters.All(segment => segment.Chapter) && fromChapters[1].Start == 2,
                 "The selector prefers chapter metadata and falls back to ordered scene ranges");
+            var index = await engine.ReadKeyframesAsync(source, CancellationToken.None);
             var clip = await engine.ExportSegmentAsync(source, fromScenes[1], folder, CancellationToken.None);
+            Check(ReferenceEquals(index, await engine.ReadKeyframesAsync(source, CancellationToken.None)),
+                "Repeated cuts on one revision reuse the keyframe index");
+            File.SetLastWriteTimeUtc(source, File.GetLastWriteTimeUtc(source).AddMinutes(-1));
+            Check(!ReferenceEquals(index, await engine.ReadKeyframesAsync(source, CancellationToken.None)),
+                "Changing the source revision discards the previous keyframe index");
             var clipInfo = await engine.InspectAsync(clip, CancellationToken.None);
             Check(Path.GetFileName(clip) == "cuts_escena_02.mkv" && Math.Abs(clipInfo.Duration - 2) < 0.15,
                 $"Export creates a playable named clip from the selected segment ({clipInfo.Duration:0.000}s, {fromScenes[1].Start:0.000}s, {Path.GetFileName(clip)})");

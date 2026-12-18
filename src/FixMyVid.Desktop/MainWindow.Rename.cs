@@ -44,11 +44,11 @@ public partial class MainWindow
             applyInfo.ArgumentList.Add("-BridgeRenameFormat"); applyInfo.ArgumentList.Add(optionsDialog.Options.Format);
             applyInfo.ArgumentList.Add("-BridgeFilePath"); foreach (var filePath in selected.Select(item => item.FilePath)) applyInfo.ArgumentList.Add(filePath);
             var applied = await MediaBridge.RunAsync<RenameApplyResponse>(applyInfo);
-            _allResults.Clear(); UpdateDashboard(); ApplyFilter();
+            Library.Items.Clear(); UpdateDashboard(); ApplyFilter();
             ActivityText.Text = $"Rename completed: {applied.Renamed} media file(s) and {applied.SidecarsRenamed} matching sidecar file(s). Analyze again to refresh the list.";
         }
         catch (Exception ex) { ActivityText.Text = $"No se han podido renombrar los episodios: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
     private async Task RenameWithOnlineProviderAsync(List<AnalysisItem> selected, ManualRenameOptions options)
@@ -92,7 +92,7 @@ public partial class MainWindow
             ActivityText.Text = $"Rename with {options.Provider} completed: {applied.Renamed} media file(s) and {applied.SidecarsRenamed} matching sidecar file(s). Analyze again to refresh the list.";
         }
         catch (Exception ex) { ActivityText.Text = $"No se ha podido usar {options.Provider} para renombrar: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }
+        finally { SetAnalysisBusy(false); }
     }
 
 }

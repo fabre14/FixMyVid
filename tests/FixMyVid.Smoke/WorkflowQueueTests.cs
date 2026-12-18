@@ -15,6 +15,7 @@ internal static partial class Program
         {
             var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             gates[Path.GetFileName(recipe.Source)] = gate;
+            progress.Report(new("Fixture running", 25));
             starts.Enqueue(Path.GetFileName(recipe.Source));
             return await gate.Task.WaitAsync(token);
         }
@@ -48,9 +49,13 @@ internal static partial class Program
             await Wait(() => starts.Count == 1);
             Check(starts.Single() == "b" && queue.Snapshot.Jobs.Count(job => job.State == JobState.Running) == 1,
                 "The default limit runs exactly one job in priority order");
+            Check(queue.Snapshot.Jobs[0].Percent == 25 && WorkflowJson.Read<QueueSnapshot>(path).Jobs[0].Percent is null,
+                "Live progress is visible without a full checkpoint for each notification");
             Check(!queue.TryReserveForeground(), "An active job blocks an immediate foreground reservation");
             queue.SetLimit(2);
             await Wait(() => starts.Count == 2);
+            Check(WorkflowJson.Read<QueueSnapshot>(path).Jobs[0].Percent == 25,
+                "A queue state change still flushes the latest progress immediately");
             Check(queue.Snapshot.Jobs.Count(job => job.State == JobState.Running) == 2 &&
                   queue.Snapshot.Jobs.Count(job => job.State == JobState.Pending) == 1,
                 "Increasing the limit admits only the configured number of jobs");
@@ -127,6 +132,18 @@ internal static partial class Program
             await guard.StopAsync();
             using var unlocked = File.Open(locked.Source, FileMode.Open, FileAccess.Write, FileShare.None);
             Check(unlocked.CanWrite, "Stopping the queue releases the source file");
+        }
+        using (var parallel = new WorkflowQueue(Path.Combine(folder, "destinations.json"), Execute))
+        {
+            parallel.SetLimit(2);
+            parallel.Add([Job("one") with { Destination = folder }, Job("two") with { Destination = folder + "\\" }, Job("three")]);
+            parallel.Start();
+            await Wait(() => starts.Contains("one") && starts.Contains("three"));
+            Check(!starts.Contains("two"), "A trailing separator cannot bypass destination serialization");
+            gates["one"].SetResult("first.mkv");
+            await Wait(() => starts.Contains("two"));
+            Check(parallel.Snapshot.Jobs[1].State == JobState.Running, "Releasing a destination dispatches the next waiting job");
+            await parallel.StopAsync();
         }
         var staging = Directory.CreateDirectory(Path.Combine(folder, "staging"));
         var temporary = Path.Combine(staging.FullName, "temporary.log");

@@ -48,9 +48,12 @@ public partial class MainWindow
         if (_queue is not { } queue || _closingQueue) return;
         _renderingQueue = true;
         var state = queue.Snapshot;
-        var selected = (QueueJobs.SelectedItem as QueueJob)?.Id;
-        QueueJobs.ItemsSource = state.Jobs;
-        QueueJobs.SelectedItem = state.Jobs.FirstOrDefault(job => job.Id == selected);
+        if (_workspaceArea == WorkspaceArea.Queue)
+        {
+            var selected = (QueueJobs.SelectedItem as QueueJob)?.Id;
+            QueueJobs.ItemsSource = state.Jobs;
+            QueueJobs.SelectedItem = state.Jobs.FirstOrDefault(job => job.Id == selected);
+        }
         QueuePause.Content = state.Paused ? "Resume queue" : "Pause queue";
         QueueLimit.SelectedIndex = state.Limit - 1;
         QueueStateText.Text = queue.StorageError ??

@@ -1,6 +1,5 @@
+using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace FixMyVid.Next;
 
@@ -30,13 +29,13 @@ internal sealed record QueueSnapshot(int Version, bool Paused, int Limit, QueueJ
 
 internal sealed class WorkflowQueue : IDisposable
 {
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     private readonly object _gate = new();
     private readonly string _path;
     private readonly FileStream _lease;
     private readonly Func<QueueRecipe, IProgress<RestorationProgress>, CancellationToken, Task<string>> _execute;
     private readonly Dictionary<Guid, (Task Task, CancellationTokenSource Cancellation)> _active = [];
     private QueueSnapshot _snapshot;
+    private readonly Stopwatch _sinceSave = Stopwatch.StartNew();
     private bool _started, _stopping, _foreground;
     public event Action? Changed;
     public string? StorageError { get; private set; }
@@ -52,7 +51,7 @@ internal sealed class WorkflowQueue : IDisposable
         try
         {
             _snapshot = File.Exists(path)
-                ? JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("Empty queue data.")
+                ? WorkflowJson.Read<QueueSnapshot>(path)
                 : new(1, false, 1, []);
             if (_snapshot.Version != 1 || _snapshot.Limit is < 1 or > 4 || _snapshot.Jobs is null)
                 throw new InvalidDataException("Unsupported queue data.");
@@ -77,19 +76,10 @@ internal sealed class WorkflowQueue : IDisposable
 
     private void Save(QueueSnapshot state)
     {
-        var partial = _path + $".{Guid.NewGuid():N}.tmp";
-        try
-        {
-            using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, state, Json);
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(partial, _path, overwrite: true);
-            _snapshot = state;
-            StorageError = null;
-        }
-        finally { MediaBridge.TryDelete(partial); }
+        WorkflowJson.Write(_path, state);
+        _sinceSave.Restart();
+        _snapshot = state;
+        StorageError = null;
     }
 
     private void Change(Func<QueueSnapshot, QueueSnapshot> change)
@@ -180,13 +170,15 @@ internal sealed class WorkflowQueue : IDisposable
     private void Pump()
     {
         if (!_started || _stopping || _foreground || _snapshot.Paused || StorageError is not null) return;
-        while (_active.Count < _snapshot.Limit)
+        if (_active.Count >= _snapshot.Limit) return;
+        // Reserve active destinations once, even when thousands of pending jobs share a folder.
+        var folders = _snapshot.Jobs.Where(job => _active.ContainsKey(job.Id))
+            .Select(job => Path.TrimEndingDirectorySeparator(job.Recipe.OutputFolder))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var job in _snapshot.Jobs)
         {
-            // Serialize jobs sharing an output folder to protect legacy output name allocation.
-            var job = _snapshot.Jobs.FirstOrDefault(job => job.State == JobState.Pending &&
-                !_snapshot.Jobs.Any(other => _active.ContainsKey(other.Id) &&
-                    StringComparer.OrdinalIgnoreCase.Equals(other.Recipe.OutputFolder, job.Recipe.OutputFolder)));
-            if (job is null) return;
+            if (_active.Count >= _snapshot.Limit) return;
+            if (job.State != JobState.Pending || !folders.Add(Path.TrimEndingDirectorySeparator(job.Recipe.OutputFolder))) continue;
             if (!TrySave(WithJob(_snapshot, job.Id, item => item with { State = JobState.Running, Message = "Starting" }))) return;
             var cancellation = new CancellationTokenSource();
             _active.Add(job.Id, (Task.Run(() => ExecuteAsync(job, cancellation.Token)), cancellation));
@@ -205,18 +197,20 @@ internal sealed class WorkflowQueue : IDisposable
 
     private async Task ExecuteAsync(QueueJob job, CancellationToken token)
     {
-        var started = DateTime.UtcNow;
-        var checkpoint = DateTime.MinValue;
+        var elapsed = Stopwatch.StartNew();
+        var nextUpdate = TimeSpan.Zero;
         var progress = new QueueProgress(value =>
         {
             lock (_gate)
             {
-                var now = DateTime.UtcNow;
-                if (StorageError is not null || now - checkpoint < TimeSpan.FromSeconds(2)) return;
-                checkpoint = now;
+                var now = elapsed.Elapsed;
+                if (StorageError is not null || now < nextUpdate || !_active.ContainsKey(job.Id)) return;
+                nextUpdate = now + TimeSpan.FromSeconds(2);
                 double? eta = value.Percent is > 0 and < 100
-                    ? Math.Min(864000, (now - started).TotalSeconds * (100 / value.Percent.Value - 1)) : null;
-                TrySave(WithJob(_snapshot, job.Id, item => item with { Message = value.Status, Percent = value.Percent, EtaSeconds = eta }));
+                    ? Math.Min(864000, now.TotalSeconds * (100 / value.Percent.Value - 1)) : null;
+                _snapshot = WithJob(_snapshot, job.Id, item => item with { Message = value.Status, Percent = value.Percent, EtaSeconds = eta });
+                // All jobs share a checkpoint. State transitions still flush immediately.
+                if (_sinceSave.Elapsed >= TimeSpan.FromSeconds(30)) TrySave(_snapshot);
                 Changed?.Invoke();
             }
         });

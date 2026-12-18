@@ -14,14 +14,15 @@ public partial class MainWindow
     private async void CheckHealth_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || HasInlineTool || sender is not MenuItem { Tag: string mode } || _selectedFolder is not { } folder) return;
-        if (HasHiddenMarks && !mode.StartsWith("Library", StringComparison.Ordinal))
+        var selection = CurrentSelection;
+        if (selection.Hidden > 0 && !mode.StartsWith("Library", StringComparison.Ordinal))
         {
             ActivityText.Text = "Show all marked videos or clear hidden marks before scanning the selection.";
             return;
         }
-        var marked = _allResults.Where(item => item.SelectedForAction).ToArray();
-        var targets = mode.StartsWith("Library", StringComparison.Ordinal) ? _allResults.ToArray() :
-            marked.Length > 0 ? marked : FilesGrid.SelectedItem is AnalysisItem focused ? [focused] : [];
+        var marked = selection.Marked;
+        var targets = mode.StartsWith("Library", StringComparison.Ordinal) ? Library.Items.ToArray() :
+            marked.Count > 0 ? marked.ToArray() : selection.Focus is AnalysisItem focused ? [focused] : [];
         if (targets.Length == 0) { ActivityText.Text = "Select a file or open a library."; return; }
         var script = LocateLegacyFile("analizar_pelis_mejorado.ps1");
         if (script is null) { ActivityText.Text = "The media tools could not be resolved."; return; }
@@ -34,10 +35,7 @@ public partial class MainWindow
         var checkedCount = 0;
         try
         {
-            var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(
-                script, "-BridgeGetSettings", folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true));
-            if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
-            var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
+            var engine = await MediaBridge.OpenEngineAsync(script, folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true);
             var deep = mode.EndsWith("Deep", StringComparison.Ordinal);
             AnalysisProgress.IsIndeterminate = false;
             AnalysisProgress.Value = 0;
@@ -47,8 +45,7 @@ public partial class MainWindow
                 ActivityText.Text = $"Checking {checkedCount + 1}/{targets.Length} · {item.RelativePath}";
                 item.Health = await engine.CheckHealthAsync(item.FilePath, deep, scan.Token);
                 AnalysisProgress.Value = ++checkedCount * 100d / targets.Length;
-                FilesGrid.Items.Refresh();
-                UpdateDetails();
+                if (item == FilesGrid.SelectedItem) UpdateDetails();
             }
             ActivityText.Text = $"Integrity · {checkedCount} checked · {targets.Count(item => item.Health?.Severity == HealthSeverity.Warning)} warnings · {targets.Count(item => item.Health?.Severity == HealthSeverity.Error)} errors";
         }
@@ -69,17 +66,16 @@ public partial class MainWindow
     private void SelectHealthIssues_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        SetFilter("Health issues");
-        foreach (var item in _allResults)
-            item.SelectedForAction = _visibleRows.Contains(item) && item.Status != "ERROR" && item.Health is { Severity: > HealthSeverity.OK };
-        FilesGrid.Items.Refresh();
-        UpdateConversionAvailability();
-        ActivityText.Text = $"{_allResults.Count(item => item.SelectedForAction)} affected files selected for processing";
+        Library.ClearMarks();
+        SetFilter(LibraryFilter.Issues);
+        var count = Library.MarkVisible(item => item.Health is { Severity: > HealthSeverity.OK });
+        UpdateQuickActions();
+        ActivityText.Text = $"{count} affected files selected for processing";
     }
 
     private void ExportHealth_Click(object sender, RoutedEventArgs e)
     {
-        var entries = _allResults.Where(item => item.Health is not null).Select(item => new { item.RelativePath, item.Health }).ToArray();
+        var entries = Library.Items.Where(item => item.Health is not null).Select(item => new { item.RelativePath, item.Health }).ToArray();
         if (entries.Length == 0) { ActivityText.Text = "Run an integrity scan before exporting."; return; }
         var picker = new SaveFileDialog { Filter = "JSON report (*.json)|*.json", FileName = "fixmyvid-integrity.json" };
         if (picker.ShowDialog(this) != true) return;

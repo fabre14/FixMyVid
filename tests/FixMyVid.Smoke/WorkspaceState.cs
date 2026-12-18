@@ -59,10 +59,20 @@ internal static partial class Program
         var focused = new AnalysisItem();
         var marked = new AnalysisItem { SelectedForAction = true };
         var error = new AnalysisItem { SelectedForAction = true, Status = "ERROR" };
-        Check(ConversionWorkspace.SelectFiles([focused, marked, error], focused).SequenceEqual([marked]) &&
-            ConversionWorkspace.SelectFiles([focused, error], focused).SequenceEqual([focused]) &&
-            ConversionWorkspace.SelectFiles([error], error).Count == 0,
-            "Marked valid files take precedence over focus and error rows stay excluded");
+        var library = new LibraryViewModel();
+        library.Items.AddRange([focused, marked, error]);
+        library.Filter(LibraryFilter.All, "", focused);
+        Check(library.Selection(focused).Targets.Count == 0, "Unreadable marks block a partial batch");
+        error.SelectedForAction = false;
+        Check(library.Selection(focused).Targets.SequenceEqual([marked]), "Marks take precedence over focus");
+        library.ClearMarks();
+        Check(library.Selection(focused).Targets.SequenceEqual([focused]) && library.Selection(error).Targets.Count == 0,
+            "Only readable focus can be used without marks");
+        var visible = library.Visible;
+        library.Filter(LibraryFilter.All, "  ", focused);
+        Check(ReferenceEquals(visible, library.Visible), "Unchanged search results keep the bound collection");
+        library.Filter(LibraryFilter.Errors, "", focused);
+        Check(library.Selection(focused).Targets.Count == 0, "Filtered focus never leaks into actions");
 
         var video = new TrackOption(0, "Video");
         var audio = new TrackOption(2, "Audio");

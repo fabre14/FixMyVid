@@ -29,11 +29,18 @@ internal static partial class Program
                 Console.WriteLine($"PASS: {checks} UI checks. Artifacts: {work}");
                 return 0;
             }
-            if (!benchmark && !repeatNvenc) Ui();
+            if (!benchmark && !repeatNvenc) Ui(args.Contains("--benchmark-library"));
             using var settings = MediaBridge.RunAsync<JsonDocument>(Request(script, "-BridgeGetSettings")).GetAwaiter().GetResult();
             ffmpeg = settings.RootElement.GetProperty("FfmpegDetected").GetString()!;
             ffprobe = settings.RootElement.GetProperty("FfprobeDetected").GetString()!;
             Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
+            if (args.Contains("--benchmark-library"))
+            {
+                var sample = Path.Combine(work, "source.mkv");
+                Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=160x90:d=1", "-c:v", "libx264", sample).GetAwaiter().GetResult();
+                LibraryCacheWorkflow(Path.Combine(work, "library"), sample, 30).GetAwaiter().GetResult();
+                return 0;
+            }
             if (repeatNvenc)
             {
                 var engine = new RestorationEngine(ffmpeg, ffprobe);
@@ -80,7 +87,7 @@ internal static partial class Program
         if (!condition) throw new Exception("FAIL: " + name);
         checks++; Console.WriteLine("PASS: " + name);
     }
-    static void Ui()
+    static void Ui(bool measureLibrary = false)
     {
         // The smoke harness creates its own windows and uses isolated queue fixtures.
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -89,6 +96,7 @@ internal static partial class Program
             {
                 Source = new Uri($"/FixMyVid;component/src/FixMyVid.Desktop/Themes/{theme}.xaml", UriKind.Relative)
             });
+        if (measureLibrary) BenchmarkFilter();
         WorkspaceStateWorkflow();
         LibrarySelectionWorkflow();
         SegmentSelectionWorkflow();
@@ -124,11 +132,9 @@ internal static partial class Program
                 Check(((Window)view).Icon is not null, $"{view.GetType().Name} uses the bundled Windows icon");
             if (view is MainWindow main)
             {
-                var field = typeof(MainWindow).GetField("_allResults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-                var list = (System.Collections.IList)field.GetValue(main)!;
-                var itemType = field.FieldType.GetGenericArguments()[0];
-                list.Add(JsonSerializer.Deserialize("""{"RelativePath":"Arrival (2016).mkv","VideoCodec":"hevc","Resolution":"3840x2160","AudioCodecs":"truehd, ac3","SubtitleCodecs":"subrip","Status":"AUDIO","SelectedConversionType":"AUDIO","Action":"Convert audio to AC3; copy the video unchanged."}""", itemType));
-                list.Add(JsonSerializer.Deserialize("""{"RelativePath":"Planet Earth S01E02.mkv","VideoCodec":"h264","Resolution":"1920x1080","AudioCodecs":"aac","SubtitleCodecs":"subrip","Status":"OK"}""", itemType));
+                var list = main.Library.Items;
+                list.Add(JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Arrival (2016).mkv","VideoCodec":"hevc","Resolution":"3840x2160","AudioCodecs":"truehd, ac3","SubtitleCodecs":"subrip","Status":"AUDIO","SelectedConversionType":"AUDIO","Action":"Convert audio to AC3; copy the video unchanged."}""")!);
+                list.Add(JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Planet Earth S01E02.mkv","VideoCodec":"h264","Resolution":"1920x1080","AudioCodecs":"aac","SubtitleCodecs":"subrip","Status":"OK"}""")!);
                 void Invoke(string method, params object[] values) => typeof(MainWindow).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(main, values);
                 Invoke("UpdateDashboard"); Invoke("ApplyFilter");
                 var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid"); grid.SelectedIndex = 0;
@@ -146,13 +152,13 @@ internal static partial class Program
                 Invoke("SetAnalysisBusy", false);
                 var search = (System.Windows.Controls.TextBox)main.FindName("SearchText"); search.Text = "Arrival";
                 Check(grid.Items.Count == 1, "Filename search filters the library"); search.Text = "";
-                var hdr = JsonSerializer.Deserialize("""{"RelativePath":"HDR10 compatible but dim.mkv","VideoCodec":"hevc","Resolution":"3840x2160","Hdr10":true,"Status":"OK","SelectedConversionType":"NONE"}""", itemType)!;
+                var hdr = JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"HDR10 compatible but dim.mkv","VideoCodec":"hevc","Resolution":"3840x2160","Hdr10":true,"Status":"OK","SelectedConversionType":"NONE"}""")!;
                 list.Add(hdr); Invoke("ApplyFilter"); grid.SelectedItem = hdr;
                 Check(!fix.IsEnabled, "Compatible HDR10 waits for an explicit action in Advanced conversion");
                 Invoke("SetAnalysisBusy", true); Check(!fix.IsEnabled, "HDR fix remains locked during active work"); Invoke("SetAnalysisBusy", false);
                 var targets = ConversionWorkspace.GetTargets(list.Cast<AnalysisItem>().ToList(), "HDR10_SDR_HEVC");
                 Check(targets.Count == 1 && ReferenceEquals(targets[0], hdr), "Mixed selection targets only the HDR files stated in the dialog");
-                var dv = JsonSerializer.Deserialize("""{"RelativePath":"Yellowjackets S03E04.mkv","DolbyVision":true,"VideoCodec":"hevc","Resolution":"3840x2160","Container":"mkv","AudioCodecs":"eac3","SubtitleCodecs":"subrip","Status":"REVISAR","SelectedConversionType":"AUDIO","Reasons":["Dolby Vision detected. Convert to HDR10 if playback fails or colors look purple."]}""", itemType)!;
+                var dv = JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Yellowjackets S03E04.mkv","DolbyVision":true,"VideoCodec":"hevc","Resolution":"3840x2160","Container":"mkv","AudioCodecs":"eac3","SubtitleCodecs":"subrip","Status":"REVISAR","SelectedConversionType":"AUDIO","Reasons":["Dolby Vision detected. Convert to HDR10 if playback fails or colors look purple."]}""")!;
                 list.Add(dv);
                 Invoke("UpdateDashboard"); Invoke("ApplyFilter"); grid.SelectedItem = dv;
                 Check(fix.IsEnabled && summary.Text.Contains("Dolby Vision → HDR10", StringComparison.Ordinal), "Focused Dolby Vision explains its recommended HDR10 action");
@@ -498,6 +504,8 @@ internal static partial class Program
         var original = await File.ReadAllBytesAsync(first);
         using var analysis = await Bridge("-BridgeAnalyze", "-NoSubfolders");
         Check(analysis.RootElement.GetProperty("Items").GetArrayLength() == 2, "Real two-file library analysis");
+        Check(!analysis.RootElement.TryGetProperty("Probes", out _), "Default bridge responses omit raw probe data");
+        await LibraryCacheWorkflow(Path.Combine(work, "metadata-cache"), first, 2);
         using var tracks = await Bridge("-BridgeInspectTracks", "-BridgeFilePath", first);
         Check(tracks.RootElement.GetProperty("Items").GetArrayLength() == 4, "Video, two audio tracks and subtitle inspected");
         using var preview = await Bridge("-BridgePreviewConvert", "-BridgeConversionType", "REMUX_CONTAINER", "-BridgeFilePath", first, second);
@@ -534,16 +542,22 @@ internal static partial class Program
         catch (InvalidOperationException ex) { Check(ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase), "Cancellation returns controlled error"); }
         var longVideo = Path.Combine(work, "cancel-input.mkv");
         await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=8", "-c:v", "libx264", "-preset", "ultrafast", longVideo);
-        var activeCancel = Path.Combine(work, "active-cancel.signal");
-        var activeJob = Bridge("-BridgeConvert", "-BridgeConversionType", "VIDEO", "-BridgeCancelSignalPath", activeCancel, "-BridgeFilePath", longVideo);
+        using var activeCancel = new CancellationTokenSource();
+        var request = Request(script, "-BridgeConvert", "-Carpeta", work, "-FfmpegPath", ffmpeg, "-FfprobePath", ffprobe,
+            "-BridgeConversionType", "VIDEO", "-BridgeFilePath", longVideo);
+        var activeJob = new MediaTask().RunAsync<ConversionResponse>(request, _ => { }, activeCancel.Token);
         var started = Stopwatch.StartNew();
         while (!activeJob.IsCompleted && started.Elapsed < TimeSpan.FromSeconds(20))
         {
-            if (Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-"))) { await File.WriteAllTextAsync(activeCancel, "cancel"); break; }
+            if (Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-"))) { activeCancel.Cancel(); break; }
             await Task.Delay(10);
         }
-        try { using var ignored = await activeJob; throw new Exception("Active cancellation was not observed"); }
-        catch (InvalidOperationException ex) { Check(ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase) && !Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-")), "Cancellation during encoding removes partial output"); }
+        try { await activeJob; throw new Exception("Active cancellation was not observed"); }
+        catch (OperationCanceledException) when (activeCancel.IsCancellationRequested)
+        {
+            Check(!Directory.GetFiles(work).Any(x => x.Contains(".fixmyvid-part-")), "Cancellation during encoding removes partial output");
+            Check(!File.Exists(request.ArgumentList[^1]) && !File.Exists(request.ArgumentList[^3]), "The shared runner removes progress and cancellation files");
+        }
         await File.WriteAllTextAsync(Path.Combine(work, "broken.mkv"), "not media");
         using var broken = await Bridge("-BridgeAnalyze");
         Check(broken.RootElement.GetProperty("Items").EnumerateArray().Any(x => x.GetProperty("Status").GetString() == "ERROR"), "Corrupt media is an error row, not a crash");

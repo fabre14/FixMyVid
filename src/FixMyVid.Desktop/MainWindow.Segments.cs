@@ -102,10 +102,8 @@ public partial class MainWindow
         CancelConversionButton.Visibility = Visibility.Visible;
         try
         {
-            var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(
-                script, "-BridgeGetSettings", folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true));
-            if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
-            await action(new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected), operation.Token);
+            var engine = await MediaBridge.OpenEngineAsync(script, folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true);
+            await action(engine, operation.Token);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { report("Cancelled."); }
         catch (Exception ex) { report(ex.Message); }

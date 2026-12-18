@@ -22,6 +22,14 @@ On the development PC, RIFE + SPAN took 17.0–20.9 s with the streaming worker 
 
 The paired Real-ESRGAN benchmark measured 394.7 s with PNGs and 352.3 s streaming for x4plus. Peak PNG storage fell from 87.0 MiB to zero, with SSIM 0.9958. AnimeVideo v3 2× took 22.5 s with PNGs and 14.2 s streaming. Peak PNG storage fell from 47.0 MiB to zero, with SSIM 0.9960. Each run produced 576 frames at the same output resolution and cadence.
 
+### Library performance and caching
+
+Run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --benchmark-library` for 12 off-screen filter edits on 10,000 rows and five scans of 30 synthetic videos. It checks cold, warm, one changed file, one damaged entry and forced rescan. Times include process startup for the scans. Cache hit counts and matching decisions are assertions. Timings depend on the machine.
+
+The desktop passes the last successful scan's raw FFprobe entries over stdin only for library analysis. The combined keys and payloads are capped at 4,194,304 characters. Keys include the absolute path, byte length and UTC modification time of the video and FFprobe executable. Identical lengths and timestamps can conceal replacements. Use **Rescan folder** to bypass the cache. Opening another library also clears it. Playback rules run on every scan, and preview, conversion and integrity checks read the source independently.
+
+On the 1.1.0 development machine, the off-screen filter benchmark measured a median of 7.23 ms and a maximum of 59.57 ms per edit. Scanning 30 synthetic videos took 1,816 ms cold, 806 ms on a profile switch with all 30 probes reused, and 1,807 ms on a forced rescan. Changing one timestamp or damaging one entry retained 29 hits. These are local measurements of library operations only.
+
 ### Desktop stability validation · 2026-12-18
 
 The Release build with .NET SDK 8.0.423 and FFmpeg 8.1.2 passed 419 checks without skips. After adjusting the subtitle key header contrast, the UI-only run passed 93 checks including the new foreground assertion. These runs overlap. All 20 isolated simulated HDR10 NVENC fallback runs passed.
@@ -44,11 +52,14 @@ On the profiled 12-second fixture, x4plus ran for 319.7 s with 313.6 s inside sc
 
 | Area | Responsibility |
 | --- | --- |
-| `src/FixMyVid.Desktop/MainWindow.xaml.cs` | Library, selection and inspector |
+| `src/FixMyVid.Desktop/MainWindow.xaml.cs` | Desktop navigation, library events and inspector |
+| `LibraryViewModel.cs` | Filtered rows, batch safety, focused fallback and season matching |
+| `WorkflowQueue.cs`, `WorkflowAutomation.cs` | Scheduling, durable state, presets and watch rules |
 | `MainWindow.Conversions.cs`, `MainWindow.Preview.cs` | Conversion and track workflows |
 | `MainWindow.Subtitles.cs`, `MainWindow.Rename.cs`, `MainWindow.Settings.cs` | Respective desktop workflows |
-| `MainWindow.Tasks.cs` | Shared task progress, cancellation and busy state |
-| `RestorationWindow.xaml.cs`, `RestorationEngine*.cs` | Recommendations, samples, picture preparation, frame processing and output encoding |
+| `MainWindow.Tasks.cs` | Busy state, progress display and output locations |
+| `MediaTask.cs` | Shared PowerShell progress, cancellation and cleanup for direct and queued work |
+| `RestorationEditor.xaml.cs`, `RestorationEngine*.cs` | Recommendations, samples, picture preparation, frame processing and output encoding |
 | `MediaBridge.cs` | Request construction, typed transport, process execution and response errors |
 | `MediaModels.cs` | Data returned by the media engine, independent of WPF |
 | `App.xaml` | Shared visual styles |
@@ -56,7 +67,7 @@ On the profiled 12-second fixture, x4plus ran for 319.7 s with 313.6 s inside sc
 | `FixMyVid.Legacy/profiles.json` | Playback compatibility profiles |
 | `tests/FixMyVid.Smoke` | Executable UI and real-media regression suite |
 
-The `MainWindow.*` files are partial sections of the same window: this is a practical separation of workflows, not a full MVVM migration. Business rules and media execution belong in the engine/bridge rather than new click handlers.
+The desktop uses an incremental MVVM approach. Keep library decisions testable without WPF in `LibraryViewModel`. The `MainWindow.*` partials still coordinate dialogs, workspace navigation and rendering. `MediaTask` and `MediaBridge` own the PowerShell process lifecycle. The desktop uses .NET 8 and WPF with no additional NuGet dependencies.
 
 ## Historical and optional components
 
