@@ -65,5 +65,24 @@ internal static partial class Program
         scanner.Scan(catalog, reopened, now.AddSeconds(30));
         scanner.Scan(catalog, reopened, now.AddSeconds(45));
         Check(reopened.Snapshot.Jobs.Length == 0, "Watch receipts suppress duplicates after restart and clearing completed jobs");
+        reopened.SetPaused(true);
+        var second = rule with { Id = Guid.NewGuid(), Output = Directory.CreateDirectory(Path.Combine(root, "second")).FullName, Enabled = true };
+        catalog = catalog with { Rules = [catalog.Rules.Single(), second] };
+        store.Save(catalog);
+        scanner.Scan(catalog, reopened, now.AddMinutes(1));
+        scanner.Scan(catalog, reopened, now.AddMinutes(2));
+        Check(reopened.Snapshot.Jobs.Single().Recipe.Destination == second.Output, "A second rule can process the same revision in a new destination");
+        reopened.Remove(reopened.Snapshot.Jobs.Single().Id);
+        scanner.Scan(catalog, reopened, now.AddMinutes(3));
+        Check(reopened.Snapshot.Jobs.Single().Recipe.Destination == second.Output, "Removing a pending job releases only its watch receipt");
+        reopened.Remove(reopened.Snapshot.Jobs.Single().Id, rediscover: false);
+        scanner.Scan(catalog, reopened, now.AddMinutes(4));
+        Check(reopened.Snapshot.Jobs.Length == 0, "An explicit skip suppresses this revision");
+        File.SetLastWriteTimeUtc(source, File.GetLastWriteTimeUtc(source).AddSeconds(-30));
+        scanner.Scan(catalog, reopened, now.AddMinutes(5));
+        scanner.Scan(catalog, reopened, now.AddMinutes(6));
+        scanner.Scan(catalog, reopened, now.AddMinutes(7));
+        Check(reopened.Snapshot.Jobs.Length == 2 && reopened.Snapshot.Jobs.Select(job => job.Recipe.Destination).Distinct().Count() == 2,
+            "Each rule receives a changed revision once, even while the queue is paused");
     }
 }

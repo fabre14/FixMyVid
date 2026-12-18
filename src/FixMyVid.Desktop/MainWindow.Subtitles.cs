@@ -16,7 +16,7 @@ public partial class MainWindow
         if (_busy || HasInlineTool) return;
         var selected = GetActionSelection();
         if (selected.Count == 0) { ActivityText.Text = "Select one or more analyzed videos to use subtitle tools."; return; }
-        var actionDialog = new SubtitlesPanel();
+        var actionDialog = new SubtitlesPanel { AccessKey = AccessSubtitleKeyAsync };
         if (!await ShowInlineToolAsync(actionDialog) || actionDialog.Action is null) return;
         switch (actionDialog.Action)
         {
@@ -25,6 +25,25 @@ public partial class MainWindow
             case SubtitleAction.Extract: await ExtractSubtitlesAsync(selected); break;
             case SubtitleAction.SearchOpenSubtitles: await SearchOpenSubtitlesAsync(selected, actionDialog.SearchLanguage); break;
         }
+    }
+
+    private async Task<bool> AccessSubtitleKeyAsync(string? value)
+    {
+        var script = LocateLegacyFile("analizar_pelis_mejorado.ps1") ?? throw new InvalidOperationException();
+        var request = MediaBridge.CreateRequest(script, value is null ? "-BridgeGetSettings" : "-BridgeSaveSettings",
+            _selectedFolder ?? Directory.GetCurrentDirectory(), CurrentProfile, false);
+        if (value is "")
+            request.ArgumentList.Add("-BridgeClearOpenSubtitlesApiKey");
+        else if (value is not null)
+        {
+            request.ArgumentList.Add("-BridgeSetOpenSubtitlesApiKey");
+            request.ArgumentList.Add("-BridgeOpenSubtitlesApiKey");
+            request.ArgumentList.Add(value);
+        }
+        var result = await MediaBridge.RunAsync<SettingsBridgeResponse>(request);
+        if (value is not null && result.HasOpenSubtitlesApiKey != (value.Length > 0))
+            throw new InvalidOperationException();
+        return result.HasOpenSubtitlesApiKey;
     }
 
     private async Task SearchOpenSubtitlesAsync(List<AnalysisItem> selected, string language)

@@ -14,6 +14,11 @@ public partial class MainWindow
     private async void CheckHealth_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || HasInlineTool || sender is not MenuItem { Tag: string mode } || _selectedFolder is not { } folder) return;
+        if (HasHiddenMarks && !mode.StartsWith("Library", StringComparison.Ordinal))
+        {
+            ActivityText.Text = "Show all marked videos or clear hidden marks before scanning the selection.";
+            return;
+        }
         var marked = _allResults.Where(item => item.SelectedForAction).ToArray();
         var targets = mode.StartsWith("Library", StringComparison.Ordinal) ? _allResults.ToArray() :
             marked.Length > 0 ? marked : FilesGrid.SelectedItem is AnalysisItem focused ? [focused] : [];
@@ -66,7 +71,7 @@ public partial class MainWindow
         if (_busy) return;
         SetFilter("Health issues");
         foreach (var item in _allResults)
-            item.SelectedForAction = item.Status != "ERROR" && item.Health is { Severity: > HealthSeverity.OK };
+            item.SelectedForAction = _visibleRows.Contains(item) && item.Status != "ERROR" && item.Health is { Severity: > HealthSeverity.OK };
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();
         ActivityText.Text = $"{_allResults.Count(item => item.SelectedForAction)} affected files selected for processing";

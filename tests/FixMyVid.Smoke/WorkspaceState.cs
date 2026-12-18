@@ -155,7 +155,7 @@ internal static partial class Program
             "Comparison fits both panes and keeps one comparison pixel per screen pixel at 1:1");
         var source = new AnalysisItem { FilePath = @"C:\Videos\Series\Episode.mkv" };
         Check(StudioWorkspace.OutputFolder(WorkspaceArea.Restoration, [source], @"C:\Videos") == @"C:\Videos\Series" &&
-            StudioWorkspace.OutputFolder(WorkspaceArea.Conversion, [source], @"C:\Videos") == @"C:\Videos",
-            "The output bar follows the job type for a file inside a subfolder");
+            StudioWorkspace.OutputFolder(WorkspaceArea.Conversion, [source], @"C:\Videos") == @"C:\Videos\Series",
+            "Conversion and restoration show the actual destination inside a subfolder");
     }
 }

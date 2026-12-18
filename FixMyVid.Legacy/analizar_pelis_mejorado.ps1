@@ -835,7 +835,8 @@ function Get-SafeOutputPath {
         [Parameter(Mandatory = $true)][string]$RootPath,
         [AllowEmptyString()][string]$OutputRoot,
         [Parameter(Mandatory = $true)][string]$Extension,
-        [switch]$UseOutputRoot
+        [switch]$UseOutputRoot,
+        [hashtable]$ReservedPaths
     )
 
     $baseName = ConvertTo-SafeFileName ([IO.Path]::GetFileNameWithoutExtension($Item.FilePath))
@@ -843,7 +844,7 @@ function Get-SafeOutputPath {
 
     $candidate = Join-Path -Path $targetDir -ChildPath ($baseName + "_fixed" + $Extension)
     $counter = 1
-    while (Test-Path -LiteralPath $candidate) {
+    while ((Test-Path -LiteralPath $candidate) -or ($null -ne $ReservedPaths -and $ReservedPaths.ContainsKey($candidate))) {
         $candidate = Join-Path -Path $targetDir -ChildPath ("{0}_fixed_{1}{2}" -f $baseName, $counter, $Extension)
         $counter++
     }
@@ -1958,7 +1959,8 @@ function New-ConversionPlan {
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
         [string]$ConversionType,
         [string]$FfprobeExe,
-        [int]$DolbyQuality = 18
+        [int]$DolbyQuality = 18,
+        [hashtable]$ReservedPaths
     )
 
     if ([string]::IsNullOrWhiteSpace($ConversionType)) {
@@ -1972,7 +1974,7 @@ function New-ConversionPlan {
     }
 
     $outExt = Get-PreferredOutputExtension -Item $Item -ConversionType $ConversionType
-    $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt -UseOutputRoot:([bool]$BridgeOutputRoot)
+    $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt -UseOutputRoot:([bool]$BridgeOutputRoot) -ReservedPaths $ReservedPaths
     $args = @("-hide_banner", "-n", "-i", $Item.FilePath)
     $label = Get-ConversionChoiceLabel -Item $Item -Type $ConversionType
 
@@ -2006,7 +2008,7 @@ function New-ConversionPlan {
                     Remove-Item -LiteralPath $testPath -Force -ErrorAction SilentlyContinue
                 }
                 if ($test.ExitCode -eq 0) {
-                    if ($mp4) { $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension '.mp4' -UseOutputRoot:([bool]$BridgeOutputRoot) }
+                    if ($mp4) { $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension '.mp4' -UseOutputRoot:([bool]$BridgeOutputRoot) -ReservedPaths $ReservedPaths }
                     $args += $copyArgs + @($outputPath)
                     $label = 'Keep the verified HDR10 base layer. Remove Dolby Vision metadata and copy all tracks without re-encoding.'
                     break
@@ -2119,6 +2121,7 @@ function New-ConversionPlan {
         }
     }
 
+    if ($null -ne $ReservedPaths) { $ReservedPaths[$outputPath] = $true }
     [pscustomobject]@{
         Type       = $ConversionType
         Label      = $label
@@ -2476,6 +2479,7 @@ function Invoke-VideoAnalysis {
         $files = @(foreach ($selectedPath in ($SelectedPaths | Select-Object -Unique)) {
             $file = Get-Item -LiteralPath $selectedPath -ErrorAction Stop
             $prefix = $root.TrimEnd('\') + '\'
+            if ($BridgeAnalyze -and $Extensions -notcontains $file.Extension) { throw "Unsupported video extension: $($file.Extension)" }
             if ($file.PSIsContainer -or -not $file.FullName.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'A selected file is outside the current library.' }
             $file
         })
@@ -2789,6 +2793,7 @@ function Invoke-ConversionPlans {
         [Parameter(Mandatory = $true)][string]$FfmpegExe,
         [string]$FfprobeExe,
         [int]$DolbyQuality = 18,
+        [System.Collections.Generic.List[string]]$PublishedPaths,
         [bool]$ValidateOutput = $false,
         [int]$ThreadLimit = 0,
         [scriptblock]$OnProgress,
@@ -2797,8 +2802,9 @@ function Invoke-ConversionPlans {
     )
 
     $plans = New-Object System.Collections.Generic.List[object]
+    $reserved = @{}
     foreach ($item in $Items) {
-        $plan = New-ConversionPlan -Item $item -RootPath $RootPath -OutputRoot $OutputRoot -FfmpegExe $FfmpegExe -FfprobeExe $FfprobeExe -DolbyQuality $DolbyQuality
+        $plan = New-ConversionPlan -ReservedPaths $reserved -Item $item -RootPath $RootPath -OutputRoot $OutputRoot -FfmpegExe $FfmpegExe -FfprobeExe $FfprobeExe -DolbyQuality $DolbyQuality
         if ($null -ne $plan) {
             $plans.Add([pscustomobject]@{ Item = $item; Plan = $plan })
         }
@@ -2889,7 +2895,9 @@ function Invoke-ConversionPlans {
             }
             if ($null -ne $OnLog) { & $OnLog ("Validated output: {0}" -f ([IO.Path]::GetFileName($finalOutputPath))) }
         }
+        if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) { throw "Conversion cancelled by user." }
         [IO.File]::Move($temporaryOutputPath, $finalOutputPath)
+        if ($null -ne $PublishedPaths) { $PublishedPaths.Add($finalOutputPath) }
         if ($null -ne $OnProgress) { & $OnProgress $index $total $item.FilePath 100 }
         }
         catch {
@@ -5225,7 +5233,9 @@ if ($BridgeGetSettings -or $BridgeSaveSettings) {
             if (-not [string]::IsNullOrWhiteSpace($BridgeFfmpegPath)) { $settings.FfmpegPath = $BridgeFfmpegPath.Trim() }
             if (-not [string]::IsNullOrWhiteSpace($BridgeFfprobePath)) { $settings.FfprobePath = $BridgeFfprobePath.Trim() }
             if ($BridgeSetPostConversionValidation) { $settings.PostConversionValidation = [bool]$BridgePostConversionValidation }
-            Save-AppSettings -Settings $settings
+            if ($BridgeSetPostConversionValidation -or $BridgeFfmpegPath -or $BridgeFfprobePath) {
+                Save-AppSettings -Settings $settings
+            }
             if ($BridgeClearOpenSubtitlesApiKey) { Set-OpenSubtitlesApiKey -ApiKey '' }
             elseif ($BridgeSetOpenSubtitlesApiKey) { Set-OpenSubtitlesApiKey -ApiKey $BridgeOpenSubtitlesApiKey }
             if ($BridgeSetTmdbApiKey) { Set-TmdbApiKey -ApiKey $BridgeTmdbApiKey }
@@ -5257,7 +5267,7 @@ if ($BridgeSearchOpenSubtitles -or $BridgeDownloadOpenSubtitle) {
         if ($null -eq $BridgeFilePath -or $BridgeFilePath.Count -ne 1) { throw 'Select exactly one video for OpenSubtitles search.' }
         $videoPath = (Resolve-Path -LiteralPath $BridgeFilePath[0] -ErrorAction Stop).Path
         $apiKey = Get-OpenSubtitlesApiKey
-        if ([string]::IsNullOrWhiteSpace($apiKey)) { throw 'Set your personal OpenSubtitles API key in Settings before searching.' }
+        if ([string]::IsNullOrWhiteSpace($apiKey)) { throw 'Set your personal OpenSubtitles API key in Subtitle tools before searching.' }
         if ($BridgeSearchOpenSubtitles) {
             $results = @(Get-OpenSubtitlesResults -ApiKey $apiKey -FilePath $videoPath -Language $BridgeSearchLanguage)
             [pscustomobject]@{ Results = @($results) } | ConvertTo-Json -Depth 6 -Compress
@@ -5519,14 +5529,16 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
             $conversionOutput = (Resolve-Path -LiteralPath $BridgeOutputRoot).Path
         }
         if ($BridgePreviewConvert) {
-            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -Item $item -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality; [pscustomobject]@{ RelativePath = $item.RelativePath; Description = $plan.Label; OutputPath = $plan.OutputPath; Command = $plan.Command } })
+            $reserved = @{}
+            $plans = @($selectedItems | ForEach-Object { $item = $_; $plan = New-ConversionPlan -ReservedPaths $reserved -Item $item -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality; [pscustomobject]@{ RelativePath = $item.RelativePath; Description = $plan.Label; OutputPath = $plan.OutputPath; Command = $plan.Command } })
             [pscustomobject]@{ Plans = $plans } | ConvertTo-Json -Depth 5 -Compress
             return
         }
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
         $threadLimit = switch ($BridgeResourceMode) { 'low' { 1 } 'fast' { [Math]::Min(8, [Math]::Max(2, [Environment]::ProcessorCount - 1)) } default { [Math]::Min(4, [Math]::Max(2, [Environment]::ProcessorCount - 2)) } }
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
-        [pscustomobject]@{ Converted = $convertedCount; Items = @($selectedItems | ForEach-Object { $_.RelativePath }) } | ConvertTo-Json -Depth 4 -Compress
+        $published = New-Object 'System.Collections.Generic.List[string]'
+        $convertedCount = Invoke-ConversionPlans -PublishedPaths $published -Items $selectedItems -RootPath $rootPath -OutputRoot $conversionOutput -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -DolbyQuality $BridgeDolbyQuality -ValidateOutput $validateOutput -ThreadLimit $threadLimit -OnProgress { param($Index, $Total, $Path, $FilePercent) Write-BridgeProgress $Index $Total $Path $FilePercent } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
+        [pscustomobject]@{ Converted = $convertedCount; OutputPaths = $published.ToArray(); Items = @($selectedItems | ForEach-Object { $_.RelativePath }) } | ConvertTo-Json -Depth 4 -Compress
     }
     catch {
         [pscustomobject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
@@ -5586,11 +5598,12 @@ if ($BridgeInspectTracks -or $BridgeApplyTracks) {
         }
         $resolvedFfmpeg = Resolve-ToolPath -ToolPath $bridgeFfmpegPath -ToolName 'Ffmpeg'
         $validateOutput = [bool]((Read-AppSettings).PostConversionValidation)
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -OnProgress {
+        $published = New-Object 'System.Collections.Generic.List[string]'
+        $convertedCount = Invoke-ConversionPlans -PublishedPaths $published -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput $validateOutput -OnProgress {
             param($Index, $Total, $Path, $FilePercent)
             Write-BridgeProgress $Index $Total $Path $FilePercent
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
-        [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Depth 3 -Compress
+        [pscustomobject]@{ Converted = $convertedCount; OutputPaths = $published.ToArray() } | ConvertTo-Json -Depth 3 -Compress
     }
     catch {
         [pscustomobject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
@@ -5653,11 +5666,12 @@ if ($BridgeApplyLanguageProfile) {
             $item.SelectedConversionType = 'STREAMS'
             $item.Proceso = Get-ConversionEffort -Item $item -ConversionType 'STREAMS'
         }
-        $convertedCount = Invoke-ConversionPlans -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput ([bool]$savedSettings.PostConversionValidation) -OnProgress {
+        $published = New-Object 'System.Collections.Generic.List[string]'
+        $convertedCount = Invoke-ConversionPlans -PublishedPaths $published -Items $selectedItems -RootPath $rootPath -OutputRoot $rootPath -FfmpegExe $resolvedFfmpeg -FfprobeExe $resolvedFfprobe -ValidateOutput ([bool]$savedSettings.PostConversionValidation) -OnProgress {
             param($Index, $Total, $Path, $FilePercent)
             Write-BridgeProgress $Index $Total $Path $FilePercent
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) }
-        [pscustomobject]@{ Converted = $convertedCount } | ConvertTo-Json -Compress
+        [pscustomobject]@{ Converted = $convertedCount; OutputPaths = $published.ToArray() } | ConvertTo-Json -Compress
     }
     catch { [pscustomobject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Compress; exit 1 }
     return

@@ -41,6 +41,7 @@ public partial class MainWindow
 
     private void RenderWorkspace()
     {
+        ClearOutput();
         var files = _workspaceArea is WorkspaceArea.Conversion or WorkspaceArea.Restoration or WorkspaceArea.Split or WorkspaceArea.WebExport;
         var showingTool = InlineToolPane.Visibility == Visibility.Visible;
         FileWorkspace.Visibility = FileInspector.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
@@ -54,8 +55,8 @@ public partial class MainWindow
         WorkspaceContext.Text = _workspaceArea switch
         {
             WorkspaceArea.Restoration => "Video and audio restoration · one source at a time",
-            WorkspaceArea.Split => "Set In and Out, or export marked chapters and scenes. Outputs are saved beside the source.",
-            WorkspaceArea.WebExport => "Choose a destination profile or set a custom size. Exports are saved beside the source.",
+            WorkspaceArea.Split => "Set In and Out, or export marked chapters and scenes.",
+            WorkspaceArea.WebExport => "Choose a destination profile or set a custom size.",
             WorkspaceArea.Queue => "Set order, retry jobs or pause dispatch",
             WorkspaceArea.Logs => "Activity from this session",
             _ => ""

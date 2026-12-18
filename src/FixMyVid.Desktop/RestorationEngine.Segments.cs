@@ -66,8 +66,7 @@ internal sealed partial class RestorationEngine
         }
         finally
         {
-            foreach (var file in staging.EnumerateFiles()) MediaBridge.TryDelete(file.FullName);
-            staging.Delete();
+            MediaBridge.TryCleanStaging(staging);
         }
     }
 

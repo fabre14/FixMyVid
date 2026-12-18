@@ -33,11 +33,13 @@ public partial class MainWindow
         ActivityText.Text = "Detecting scene changes…";
         try
         {
+            RequireIdleQueue();
             var settings = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(
                 script, "-BridgeGetSettings", folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true));
             if (!StudioWorkspace.HasFfmpeg(settings)) throw new InvalidOperationException("Set working FFmpeg and FFprobe paths in Settings.");
             var engine = new RestorationEngine(settings.FfmpegDetected, settings.FfprobeDetected);
             var (output, chapters) = await engine.WriteSceneChaptersAsync(item.FilePath, scan.Token);
+            if (output is not null) ShowOutputs(output);
             ActivityText.Text = output is null ? "No scene changes found. No copy created." : $"Created {chapters} chapters · {output}";
         }
         catch (OperationCanceledException) when (scan.IsCancellationRequested) { ActivityText.Text = "Scene scan cancelled."; }

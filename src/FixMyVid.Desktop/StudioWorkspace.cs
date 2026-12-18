@@ -7,6 +7,8 @@ internal sealed record WorkspaceLogEntry(DateTime Time, string Message);
 
 internal static class StudioWorkspace
 {
+    public static string Duration(TimeSpan value) => $"{(long)value.TotalHours:00}:{value.Minutes:00}:{value.Seconds:00}";
+
     public static bool IsSameProgress(string previous, string current)
     {
         if (!previous.StartsWith("Working on ", StringComparison.Ordinal) || !current.StartsWith("Working on ", StringComparison.Ordinal))
@@ -17,10 +19,14 @@ internal static class StudioWorkspace
             previous.AsSpan(0, previousPercent).SequenceEqual(current.AsSpan(0, currentPercent));
     }
 
-    public static string? OutputFolder(WorkspaceArea area, IReadOnlyList<AnalysisItem> selection, string? libraryFolder) =>
-        area is WorkspaceArea.Restoration or WorkspaceArea.Split or WorkspaceArea.WebExport
-            ? selection is [var item] ? Path.GetDirectoryName(item.FilePath) : null
-            : libraryFolder;
+    public static string? OutputFolder(WorkspaceArea area, IReadOnlyList<AnalysisItem> selection, string? libraryFolder)
+    {
+        if (selection is [var item]) return Path.GetDirectoryName(item.FilePath);
+        if (area != WorkspaceArea.Conversion) return null;
+        if (selection.Count == 0) return libraryFolder;
+        var folders = selection.Select(file => Path.GetDirectoryName(file.FilePath)).Distinct(StringComparer.OrdinalIgnoreCase);
+        return folders.Take(2).Count() > 1 ? "Beside each original" : folders.First();
+    }
 
     public static bool HasFfmpeg(SettingsBridgeResponse? settings) =>
         settings is not null && File.Exists(settings.FfmpegDetected) && File.Exists(settings.FfprobeDetected);

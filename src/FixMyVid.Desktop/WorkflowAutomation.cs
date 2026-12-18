@@ -50,6 +50,8 @@ internal sealed class AutomationStore(string path)
         var result = WorkflowJson.Read<AutomationCatalog>(path);
         if (result.Version != 1 || result.Presets is null || result.Rules is null)
             throw new InvalidDataException("Unsupported workflow catalog.");
+        if (result.Rules.Any(rule => rule is null) || result.Presets.Any(preset => preset is null))
+            throw new InvalidDataException("A workflow entry is missing.");
         foreach (var preset in result.Presets) Validate(preset);
         ValidateRules(result);
         return result;
@@ -64,6 +66,9 @@ internal sealed class AutomationStore(string path)
 
     private static void ValidateRules(AutomationCatalog catalog)
     {
+        if (catalog.Rules.Select(rule => rule.Id).Distinct().Count() != catalog.Rules.Length ||
+            catalog.Presets.Select(preset => preset.Id).Distinct().Count() != catalog.Presets.Length)
+            throw new InvalidDataException("Duplicate watch rule or preset identity.");
         foreach (var rule in catalog.Rules)
         {
             Validate(rule, catalog.Presets);
@@ -114,10 +119,11 @@ internal sealed class AutomationStore(string path)
 
     public static void Validate(WatchRule rule, IReadOnlyList<WorkflowPreset> presets)
     {
-        if (!Path.IsPathFullyQualified(rule.Input) || !Path.IsPathFullyQualified(rule.Output) ||
+        if (string.IsNullOrWhiteSpace(rule.Input) || string.IsNullOrWhiteSpace(rule.Output) ||
+            !Path.IsPathFullyQualified(rule.Input) || !Path.IsPathFullyQualified(rule.Output) ||
             Within(rule.Input, rule.Output) || Within(rule.Output, rule.Input))
             throw new InvalidDataException("Use separate, non-overlapping input and output folders.");
-        if (!presets.Any(preset => preset.Id == rule.PresetId) || Extensions(rule).Count == 0)
+        if (!presets.Any(preset => preset.Id == rule.PresetId) || string.IsNullOrWhiteSpace(rule.Extensions) || Extensions(rule).Count == 0)
             throw new InvalidDataException("Choose a preset and enter at least one file extension.");
     }
 
@@ -154,7 +160,7 @@ internal sealed class WatchScanner
     public void Scan(AutomationCatalog catalog, WorkflowQueue queue, DateTime now, CancellationToken token = default)
     {
         var observed = new HashSet<(Guid Rule, string Key)>();
-        var jobs = new List<(string Key, QueueRecipe Recipe)>();
+        var jobs = new List<(string Stamp, string Receipt, QueueRecipe Recipe)>();
         foreach (var rule in catalog.Rules.Where(rule => rule.Enabled && IsRegularDirectory(rule.Input) && IsRegularDirectory(rule.Output)))
         {
             var preset = catalog.Presets.First(preset => preset.Id == rule.PresetId);
@@ -177,14 +183,15 @@ internal sealed class WatchScanner
                     using var read = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None);
                     info.Refresh();
                     if (key != AutomationStore.SourceStamp(info)) continue;
-                    jobs.Add((key, AutomationStore.Apply(preset, source, rule.Input, rule.Recursive, rule.Output)));
+                    var receipt = $"{rule.Id:N}|{preset.Id:N}|{rule.Output.ToUpperInvariant()}|{key}";
+                    jobs.Add((key, receipt, AutomationStore.Apply(preset, source, rule.Input, rule.Recursive, rule.Output)));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
         foreach (var entry in _observed.Keys.Where(key => !observed.Contains(key)).ToArray()) _observed.Remove(entry);
         token.ThrowIfCancellationRequested();
-        if (jobs.Count > 0) queue.AddWatched(jobs);
+        if (jobs.Count > 0) queue.AddWatched(jobs, token);
     }
 
     private static bool IsRegularDirectory(string path)

@@ -42,7 +42,7 @@ public partial class SegmentEditor : UserControl
     private static string FormatRange(double seconds)
     {
         var time = TimeSpan.FromSeconds(seconds);
-        return $"{(long)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds:000}";
+        return $"{StudioWorkspace.Duration(time)}.{time.Milliseconds:000}";
     }
 
     private static bool ReadTime(string text, out TimeSpan time)
@@ -72,7 +72,9 @@ public partial class SegmentEditor : UserControl
     private void RefreshRange()
     {
         RangeSummary.Text = !HasDuration ? "Reading source duration…" : TryRange(out var range)
-            ? $"Duration {FormatRange(range.Duration)} · {range.FileName(Source)}"
+            ? $"Duration {FormatRange(range.Duration)} · {range.FileName(Source)}" +
+                (range.Precise ? " · Large lossless file. Subtitles and attachments are omitted."
+                    : " · Starts at the first keyframe in range.")
             : "Enter In and Out as HH:MM:SS.mmm, within the video and in order.";
         Changed?.Invoke();
     }
@@ -150,7 +152,7 @@ public partial class SegmentEditor : UserControl
     private void UpdateSelection()
     {
         var selected = Selection;
-        SelectionSummary.Text = $"{selected.Length} selected · {TimeSpan.FromSeconds(selected.Sum(item => item.Duration)):hh\\:mm\\:ss}";
+        SelectionSummary.Text = $"{selected.Length} selected · {StudioWorkspace.Duration(TimeSpan.FromSeconds(selected.Sum(item => item.Duration)))}";
         Changed?.Invoke();
     }
 
@@ -200,6 +202,6 @@ public partial class SegmentEditor : UserControl
                 PropertyChanged?.Invoke(this, new(nameof(Selected)));
             }
         }
-        private static string Format(double value) => TimeSpan.FromSeconds(value).ToString(@"hh\:mm\:ss\.fff");
+        private static string Format(double value) => FormatRange(value);
     }
 }

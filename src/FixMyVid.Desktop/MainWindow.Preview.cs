@@ -32,6 +32,7 @@ public partial class MainWindow
     private void UpdateQuickActions()
     {
         if (!_workspaceReady) return;
+        UpdateBatchNotice();
         var selection = GetActionSelection();
         var conversion = _workspaceArea == WorkspaceArea.Conversion;
         _conversionEditor.UpdateScope(ConversionScope.FromFiles(selection));
@@ -67,7 +68,7 @@ public partial class MainWindow
                 ?? StudioWorkspace.OutputFolder(WorkspaceArea.Split, selection, _selectedFolder)
             : StudioWorkspace.OutputFolder(_workspaceArea, selection, _selectedFolder);
         OutputLocationText.Text = $"Output · {output ?? "—"}";
-        LibrarySidebarText.Text = _selectedFolder ?? "No folder open";
+        LibrarySidebarText.Text = _selectedFolder is null ? "No folder open" : FolderText.Text;
         UpdatePrimaryAction();
     }
 
@@ -101,6 +102,7 @@ public partial class MainWindow
     private async void WorkspaceAction_Click(object sender, RoutedEventArgs e)
     {
         if (!ConvertButton.IsEnabled) return;
+        ClearOutput();
         if (ActiveWebEditor is { Request: { } options } web)
         {
             await RunWebExportAsync(web, options);

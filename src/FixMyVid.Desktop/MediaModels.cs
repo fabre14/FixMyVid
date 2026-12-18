@@ -6,7 +6,7 @@ internal sealed record UiPreferences(string? ProfileId, bool QueueByDefault = fa
     internal int EffectiveWebMargin => WebExportOptions.ValidMargin(WebMarginPercent) ? WebMarginPercent : 6;
 }
 internal sealed class AnalysisResponse { public string? Error { get; set; } public string? ProfileName { get; set; } public List<AnalysisItem>? Items { get; set; } }
-internal sealed class ConversionResponse { public string? Error { get; set; } public int Converted { get; set; } }
+internal sealed class ConversionResponse { public string? Error { get; set; } public int Converted { get; set; } public string[] OutputPaths { get; set; } = []; }
 internal sealed class ConversionPreviewResponse { public string? Error { get; set; } public List<ConversionPlanItem>? Plans { get; set; } }
 internal sealed class ConversionProgress { public int Index { get; set; } public int Total { get; set; } public string Path { get; set; } = ""; public int FilePercent { get; set; } }
 internal sealed class TrackInspectionResponse { public string? Error { get; set; } public List<TrackBridgeItem>? Items { get; set; } }
@@ -15,7 +15,7 @@ internal sealed class SubtitleResponse { public string? Error { get; set; } publ
 internal sealed class BatchSubtitleResponse { public string? Error { get; set; } public int Completed { get; set; } public int Skipped { get; set; } }
 internal sealed class BatchMatchResponse { public string? Error { get; set; } public List<BatchMatchItem>? Matches { get; set; } }
 internal sealed class BatchMatchItem { public string FilePath { get; set; } = ""; public string RelativePath { get; set; } = ""; public string SrtPath { get; set; } = ""; public string Status { get; set; } = ""; public string? EpisodeKey { get; set; } }
-internal sealed class SettingsBridgeResponse { public string? Error { get; set; } public string FfmpegPath { get; set; } = "ffmpeg"; public string FfprobePath { get; set; } = "ffprobe"; public string FfmpegDetected { get; set; } = ""; public string FfprobeDetected { get; set; } = ""; public bool PostConversionValidation { get; set; } }
+internal sealed class SettingsBridgeResponse { public string? Error { get; set; } public bool HasOpenSubtitlesApiKey { get; set; } public string FfmpegPath { get; set; } = "ffmpeg"; public string FfprobePath { get; set; } = "ffprobe"; public string FfmpegDetected { get; set; } = ""; public string FfprobeDetected { get; set; } = ""; public bool PostConversionValidation { get; set; } }
 internal sealed class OpenSubtitlesSearchResponse { public string? Error { get; set; } public List<OpenSubtitleResult>? Results { get; set; } }
 internal sealed class OpenSubtitlesDownloadResponse { public string? Error { get; set; } public string OutputPath { get; set; } = ""; }
 internal sealed class RenamePreviewResponse { public string? Error { get; set; } public List<RenamePreviewEntry>? Entries { get; set; } }

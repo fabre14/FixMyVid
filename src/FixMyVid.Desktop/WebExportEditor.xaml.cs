@@ -10,6 +10,7 @@ public partial class WebExportEditor : UserControl
     private IReadOnlySet<string>? _encoders;
     private RestorationMedia? _source;
     private bool _updating;
+    internal bool HasSource => _source is not null;
     internal event Action? Changed;
     internal WebExportOptions? Request { get; private set; }
 

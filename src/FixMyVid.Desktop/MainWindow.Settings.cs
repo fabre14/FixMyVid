@@ -28,6 +28,12 @@ public partial class MainWindow
             if (dialog.Update.QueueLimit is { } limit && _queue?.Snapshot.Limit != limit) _queue?.SetLimit(limit);
             SaveUiPreferences(_preferences with { QueueByDefault = dialog.Update.QueueByDefault,
                 WebMarginPercent = dialog.Update.WebMarginPercent, ExportFolder = dialog.Update.ExportFolder });
+            if (!string.Equals(info.FfmpegDetected, saved.FfmpegDetected, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(info.FfprobeDetected, saved.FfprobeDetected, StringComparison.OrdinalIgnoreCase))
+            {
+                _webEditor = null;
+                _segmentEditor = null;
+            }
             if (_webEditor is not null) _webEditor.SafetyMarginPercent = _preferences.EffectiveWebMargin;
             UpdateQuickActions();
             DispatchMode.SelectedIndex = _preferences.QueueByDefault ? 1 : 0;

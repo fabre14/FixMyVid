@@ -109,6 +109,18 @@ public static class MediaBridge
         }
     }
 
+    internal static void TryCleanStaging(DirectoryInfo staging)
+    {
+        // A locked temporary file must not turn a published result into a failed job.
+        try
+        {
+            foreach (var file in staging.EnumerateFiles()) TryDelete(file.FullName);
+            staging.Delete();
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     public static void TryDelete(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return;

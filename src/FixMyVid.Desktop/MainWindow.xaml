@@ -74,7 +74,7 @@
                         <TextBlock Text="Open folder" />
                     </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="1" x:Name="FolderText" Text="Or drop a folder here" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <TextBlock Grid.Column="1" x:Name="FolderText" Text="Or drop videos or a folder here" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Playback target" Style="{StaticResource CompactLabel}" Margin="0,0,8,0" />
                     <ComboBox x:Name="BrandCombo" Width="100" AutomationProperties.Name="TV brand" SelectionChanged="BrandSelectionChanged" />
@@ -108,7 +108,8 @@
                         </StackPanel>
                         <TextBlock x:Name="WorkspaceTitle" Text="Video library" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
-                    <Grid Grid.Row="1" Margin="14,0,14,12">
+                    <StackPanel Grid.Row="1" Margin="14,0,14,10">
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="126" />
@@ -155,6 +156,13 @@
                             </ContextMenu></Button.ContextMenu>
                         </Button>
                     </Grid>
+                    <WrapPanel x:Name="BatchNotice" Visibility="Collapsed" Margin="0,6,0,0">
+                        <TextBlock x:Name="BatchStatus" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="310" TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="ShowBatch" Content="Show all" Click="ShowBatch_Click" Margin="0,0,4,0" />
+                        <Button x:Name="UseVisible" Content="Keep visible marks" Click="UseVisible_Click" Margin="0,0,4,0" />
+                        <Button Content="Clear batch" Click="ClearSelection_Click" />
+                    </WrapPanel>
+                    </StackPanel>
                     <DataGrid Grid.Row="2" x:Name="FilesGrid" Style="{StaticResource StudioTable}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" GridLinesVisibility="None" EnableRowVirtualization="True" HeadersVisibility="Column" SelectionMode="Single" SelectionUnit="FullRow" SelectionChanged="FilesGrid_SelectionChanged" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderThickness="0" RowBackground="{StaticResource Surface}" AlternatingRowBackground="{StaticResource Surface}" AlternationCount="2" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Resources>
                             <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{StaticResource SelectionSurfaceColor}" />
@@ -210,7 +218,7 @@
                             <DataGridTemplateColumn Header="" Width="34">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <CheckBox AutomationProperties.Name="Include file in batch" IsChecked="{Binding SelectedForAction, Mode=TwoWay}" Checked="ActionSelectionChanged" Unchecked="ActionSelectionChanged" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <CheckBox AutomationProperties.Name="Include file in batch" IsChecked="{Binding SelectedForAction, Mode=TwoWay}" Click="ActionSelectionChanged" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

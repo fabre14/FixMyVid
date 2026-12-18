@@ -12,11 +12,13 @@ namespace FixMyVid.Next;
 public partial class MainWindow : Window
 {
     private readonly List<AnalysisItem> _allResults = [];
+    private HashSet<AnalysisItem> _visibleRows = [];
     private readonly List<ProfileOption> _profiles = [];
     private bool _loadingProfileSelection;
     private bool _busy;
     private UiPreferences _preferences = LoadUiPreferences();
     private string? _selectedFolder;
+    private string[]? _droppedFiles;
     private string? _conversionCancelSignalPath;
     private string? _conversionProgressPath;
     private DateTimeOffset _conversionStartedAt;
@@ -140,18 +142,51 @@ public partial class MainWindow : Window
     {
         if (_busy || HasInlineTool) return;
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
-        var firstPath = paths[0];
-        var folder = Directory.Exists(firstPath) ? firstPath : Path.GetDirectoryName(firstPath);
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) { ActivityText.Text = "Drop a folder or a file from an existing folder."; return; }
-        await OpenFolderAsync(folder);
+        await OpenDropAsync(paths);
     }
 
-    private async Task OpenFolderAsync(string folder)
+    internal async Task OpenDropAsync(string[] paths)
+    {
+        if (_busy || HasInlineTool || paths.Length == 0) return;
+        if (paths.Length == 1 && Directory.Exists(paths[0]))
+        {
+            await OpenFolderAsync(paths[0]);
+            return;
+        }
+        if (!paths.All(File.Exists))
+        {
+            ActivityText.Text = "Drop one folder or a selection of existing video files.";
+            return;
+        }
+        var files = paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var root = new FileInfo(files[0]).Directory;
+        foreach (var file in files)
+        {
+            while (root is not null && !file.StartsWith(root.FullName.TrimEnd('\\') + "\\",
+                StringComparison.OrdinalIgnoreCase)) root = root.Parent;
+            if (root is null)
+            {
+                ActivityText.Text = "Drop files from one drive or network share at a time.";
+                return;
+            }
+        }
+        await OpenLibraryAsync(root!.FullName, files);
+    }
+
+    private Task OpenFolderAsync(string folder) => OpenLibraryAsync(folder, null);
+
+    private async Task OpenLibraryAsync(string folder, string[]? files)
     {
         _selectedFolder = folder;
-        FolderText.Text = folder;
+        _droppedFiles = files;
+        FolderText.Text = files is null ? folder : files.Length == 1 ? files[0] : $"{files.Length} dropped files · {folder}";
+        _allResults.Clear();
+        ClearOutput();
         SearchText.Clear();
         FilterCombo.SelectedIndex = 0;
+        UpdateDashboard();
+        ApplyFilter();
+        if (_workspaceArea is WorkspaceArea.Queue or WorkspaceArea.Logs) NavigateTo(WorkspaceArea.Conversion);
         await AnalyzeFolderAsync();
     }
 
@@ -178,7 +213,7 @@ public partial class MainWindow : Window
             SetAnalysisBusy(true);
             ActivityText.Text = "Analyzing files and checking compatibility…";
             _allResults.Clear(); UpdateDashboard(); ApplyFilter();
-            OpenOutputFolderButton.Visibility = Visibility.Collapsed;
+            ClearOutput();
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             var result = await RunLegacyAnalysisAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
             _allResults.Clear();
@@ -189,7 +224,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ActivityText.Text = $"The folder could not be analysed: {ex.Message}";
+            ActivityText.Text = ex.Message.Contains("cancelled by user", StringComparison.OrdinalIgnoreCase)
+                ? "Analysis cancelled." : $"Analysis failed: {ex.Message}";
         }
         finally
         {
@@ -199,12 +235,21 @@ public partial class MainWindow : Window
     }
 
     private Task<AnalysisResponse> RunLegacyAnalysisAsync(string script, string folder, string profileId, bool includeSubfolders)
-        => RunBridgeWithTaskProgressAsync<AnalysisResponse>(MediaBridge.CreateRequest(script, "-BridgeAnalyze", folder, profileId, includeSubfolders));
+    {
+        var request = MediaBridge.CreateRequest(script, "-BridgeAnalyze", folder, profileId, includeSubfolders);
+        if (_droppedFiles is { Length: > 0 } files)
+        {
+            request.ArgumentList.Add("-BridgeFilePath");
+            foreach (var file in files) request.ArgumentList.Add(file);
+        }
+        return RunBridgeWithTaskProgressAsync<AnalysisResponse>(request);
+    }
 
     private void FilterSelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
 
     private void FilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        ClearOutput();
         UpdateDetails();
         UpdateConversionAvailability();
     }
@@ -231,16 +276,52 @@ public partial class MainWindow : Window
 
     private void ActionSelectionChanged(object sender, RoutedEventArgs e)
     {
+        ClearOutput();
         if (sender is CheckBox checkBox && checkBox.DataContext is AnalysisItem item)
             item.SelectedForAction = checkBox.IsChecked == true;
         UpdateConversionAvailability();
     }
 
-    private List<AnalysisItem> GetActionSelection() =>
-        ConversionWorkspace.SelectFiles(_allResults, FilesGrid?.SelectedItem as AnalysisItem);
+    private List<AnalysisItem> GetActionSelection()
+    {
+        if (_allResults.Any(item => item.SelectedForAction && (item.Status == "ERROR" || !_visibleRows.Contains(item)))) return [];
+        return ConversionWorkspace.SelectFiles(_allResults, FilesGrid.SelectedItem as AnalysisItem);
+    }
+
+    private bool HasHiddenMarks => _allResults.Any(item => item.SelectedForAction && !_visibleRows.Contains(item));
+
+    private void UpdateBatchNotice()
+    {
+        var marked = _allResults.Where(item => item.SelectedForAction).ToList();
+        var hidden = marked.Count(item => !_visibleRows.Contains(item));
+        BatchNotice.Visibility = marked.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BatchNotice.IsEnabled = !_busy && !HasInlineTool;
+        ShowBatch.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UseVisible.Visibility = hidden > 0 && hidden < marked.Count ? Visibility.Visible : Visibility.Collapsed;
+        BatchStatus.Text = hidden > 0 ? $"Batch paused · {hidden} of {marked.Count} hidden" :
+            marked.Count == 1 ? $"Batch · {Path.GetFileName(marked[0].RelativePath)}" : $"Batch · {marked.Count} marked";
+        if (marked.Any(item => item.Status == "ERROR"))
+            BatchStatus.Text = "Batch paused · uncheck unreadable files";
+        BatchStatus.ToolTip = string.Join(Environment.NewLine, marked.Take(20).Select(item => item.RelativePath));
+    }
+
+    private void ShowBatch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchText.Clear();
+        FilterCombo.SelectedIndex = 0;
+        FilesGrid.SelectedItem = _allResults.FirstOrDefault(item => item.SelectedForAction);
+    }
+
+    private void UseVisible_Click(object sender, RoutedEventArgs e)
+    {
+        ClearOutput();
+        foreach (var item in _allResults.Where(item => !_visibleRows.Contains(item))) item.SelectedForAction = false;
+        UpdateConversionAvailability();
+    }
 
     private void ClearSelection_Click(object sender, RoutedEventArgs e)
     {
+        ClearOutput();
         foreach (var item in _allResults) item.SelectedForAction = false;
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();
@@ -274,6 +355,7 @@ public partial class MainWindow : Window
             visible = visible.Where(item => item.RelativePath.Contains(SearchText.Text.Trim(), StringComparison.OrdinalIgnoreCase));
         var focused = FilesGrid.SelectedItem as AnalysisItem;
         var rows = visible.ToList();
+        _visibleRows = rows.ToHashSet();
         FilesGrid.ItemsSource = rows;
         FilesGrid.SelectedItem = focused is not null && rows.Contains(focused) ? focused : rows.FirstOrDefault();
         UpdateEmptyState();
@@ -331,21 +413,36 @@ public partial class MainWindow : Window
         var reference = FilesGrid.SelectedItem as AnalysisItem ?? GetActionSelection().FirstOrDefault();
         if (reference is null) { ActivityText.Text = "Select one episode first, then use Select detected season to select its whole season."; return; }
         var season = DetectSeason(reference.RelativePath);
-        if (season is null) { ActivityText.Text = "No season-and-episode pattern was found in the selected filename. Expected S01E02 or 1x02."; return; }
-        var visible = FilesGrid.ItemsSource as IEnumerable<AnalysisItem> ?? _allResults;
-        var matches = visible.Where(item => string.Equals(DetectSeason(item.RelativePath), season, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (season is null || reference.Status == "ERROR")
+        {
+            ActivityText.Text = "Choose a readable episode with a series name or folder and S01E02 or 1x02.";
+            return;
+        }
+        var matches = _visibleRows.Where(item => item.Status != "ERROR" && DetectSeason(item.RelativePath) == season).ToList();
+        var added = matches.Count(item => !item.SelectedForAction);
+        ClearOutput();
         foreach (var item in matches) item.SelectedForAction = true;
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();
-        ActivityText.Text = $"Added {matches.Count} episode(s) from {season} to the action selection.";
+        ActivityText.Text = $"Added {added} episode(s) from {season.Value.Title} · S{season.Value.Number:00}.";
     }
 
-    private static string? DetectSeason(string value)
+    internal static (string Directory, string Title, int Number)? DetectSeason(string value)
     {
-        var standard = Regex.Match(value, @"\b[Ss](\d{1,2})[ ._-]?[Ee]\d{1,3}\b");
-        if (standard.Success) return $"S{int.Parse(standard.Groups[1].Value):00}";
-        var alternate = Regex.Match(value, @"\b(\d{1,2})x\d{1,3}\b", RegexOptions.IgnoreCase);
-        return alternate.Success ? $"S{int.Parse(alternate.Groups[1].Value):00}" : null;
+        var name = Path.GetFileNameWithoutExtension(value);
+        var match = Regex.Match(name, @"(?<![\p{L}\d])(?:s(?<season>[0-9]{1,2})[ ._-]?e|(?<season>[0-9]{1,2})x)[0-9]{1,3}(?!\d)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success) return null;
+        var folder = Path.GetDirectoryName(value) ?? "";
+        var title = Regex.Replace(name[..match.Index], @"[ ._-]+", " ").Trim();
+        if (title.Length == 0)
+        {
+            title = Path.GetFileName(folder);
+            if (Regex.IsMatch(title, @"^(?:season|temporada|s)[ ._-]*\d+$", RegexOptions.IgnoreCase))
+                title = Path.GetFileName(Path.GetDirectoryName(folder)) ?? "";
+            if (title.Length == 0) return null;
+        }
+        return (folder.ToUpperInvariant(), title.ToUpperInvariant(), int.Parse(match.Groups["season"].Value));
     }
 
     private void SearchText_Changed(object sender, TextChangedEventArgs e) => ApplyFilter();
@@ -353,6 +450,7 @@ public partial class MainWindow : Window
     private void SelectVisible_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || HasInlineTool) return;
+        ClearOutput();
         foreach (var item in FilesGrid.Items.OfType<AnalysisItem>().Where(item => item.Status != "ERROR")) item.SelectedForAction = true;
         FilesGrid.Items.Refresh();
         UpdateConversionAvailability();

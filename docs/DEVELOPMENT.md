@@ -14,11 +14,19 @@ dotnet run --project tests/FixMyVid.Smoke -c Release -- .
 
 The desktop build writes to `bin/Release/net8.0-windows/`. Run `Abrir_FixMyVid.cmd` from the checkout to open it. Tests generate synthetic media under ignored `tests/artifacts`; they need local FFmpeg/FFprobe and do not use the user's video library. Inno Setup 6 is needed only to build the installer.
 
+For quick desktop feedback, run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --ui-only`. This renders the studio off screen and checks selection, editor state, the subtitle key controls with an in-memory callback and layout. Run the full suite as well to exercise the media bridge, queue, watch folders, conversions and restoration.
+
 Run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --benchmark` with the native [RIFE](../tools-preparation/rife-stream/README.md) and [SPAN](../tools-preparation/span-stream/README.md) workers staged and the SPAN model package installed. Both runs use the same deterministic 12-second clip and output settings as the PNG baseline. The JSON report records total time, decoded frame count and peak intermediate PNG bytes. Append `--cugan` to benchmark Real-CUGAN with its verified package and a worker built with Real-CUGAN support. Append `--esrgan` for paired Real-ESRGAN CLI and streaming benchmarks of the film and animation models, with decoded frame count and SSIM. Stage the verified Real-ESRGAN package and build the worker with Real-ESRGAN support first. The smoke suite checks audio separately with a synthetic clip that includes a hard cut.
 
 On the development PC, RIFE + SPAN took 17.0–20.9 s with the streaming worker and 23.2–27.3 s with PNG batches. Peak intermediate PNG storage fell from 54.0 MiB to zero. RIFE + Real-CUGAN took 21.4–24.7 s with the streaming worker and 29.8–30.9 s with PNG batches. Its peak intermediate PNG storage fell from 40.4 MiB to zero. All configurations produced 576 decoded frames per run.
 
 The paired Real-ESRGAN benchmark measured 394.7 s with PNGs and 352.3 s streaming for x4plus. Peak PNG storage fell from 87.0 MiB to zero, with SSIM 0.9958. AnimeVideo v3 2× took 22.5 s with PNGs and 14.2 s streaming. Peak PNG storage fell from 47.0 MiB to zero, with SSIM 0.9960. Each run produced 576 frames at the same output resolution and cadence.
+
+### Desktop stability validation · 2026-12-18
+
+The Release build with .NET SDK 8.0.423 and FFmpeg 8.1.2 passed 419 checks without skips. After adjusting the subtitle key header contrast, the UI-only run passed 93 checks including the new foreground assertion. These runs overlap. All 20 isolated simulated HDR10 NVENC fallback runs passed.
+
+An independent replay with synthetic inputs confirmed that a hidden mark disables execution, two series sharing S01 stay separate, and replacing a paused 160×90 source with a 1280×720 file stops the job before publication. Two watch rules each wrote to the configured destination after removing and rediscovering one pending job. A 27-hour estimate displayed all 27 hours. A synthetic OpenSubtitles key was encrypted, read back and removed using in-memory storage. No live provider account, network share, physical TV or installer was exercised in this pass.
 
 ### Reading the restoration profile
 

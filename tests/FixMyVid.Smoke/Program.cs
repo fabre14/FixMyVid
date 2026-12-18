@@ -23,6 +23,12 @@ internal static partial class Program
             script = Path.Combine(root, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
             var benchmark = args.Skip(1).Contains("--benchmark");
             var repeatNvenc = args.Skip(1).Contains("--repeat-nvenc");
+            if (args.Skip(1).Contains("--ui-only"))
+            {
+                Ui();
+                Console.WriteLine($"PASS: {checks} UI checks. Artifacts: {work}");
+                return 0;
+            }
             if (!benchmark && !repeatNvenc) Ui();
             using var settings = MediaBridge.RunAsync<JsonDocument>(Request(script, "-BridgeGetSettings")).GetAwaiter().GetResult();
             ffmpeg = settings.RootElement.GetProperty("FfmpegDetected").GetString()!;
@@ -84,6 +90,7 @@ internal static partial class Program
                 Source = new Uri($"/FixMyVid;component/src/FixMyVid.Desktop/Themes/{theme}.xaml", UriKind.Relative)
             });
         WorkspaceStateWorkflow();
+        LibrarySelectionWorkflow();
         SegmentSelectionWorkflow();
         WebExportEditorWorkflow();
         StudioThemeWorkflow();
@@ -242,10 +249,14 @@ internal static partial class Program
             convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             WaitUntil(() => convert.IsEnabled);
             Check(File.Exists(Path.Combine(folder, "Example_fixed.mkv")) && File.Exists(source), "Convert creates a playable copy beside the original in one click");
+            var openOutput = (System.Windows.Controls.Button)main.FindName("OpenOutputFolderButton");
+            Check(openOutput.Visibility == Visibility.Visible && Equals(openOutput.ToolTip, Path.Combine(folder, "Example_fixed.mkv")),
+                "Show output targets the published file");
             var probe = Run(ffprobe, "-v", "error", "-show_entries", "stream=codec_name", Path.Combine(folder, "Example_fixed.mkv"));
             WaitUntil(() => probe.IsCompleted);
             Check(probe.GetAwaiter().GetResult().Contains("codec_name=h264", StringComparison.Ordinal), "FFprobe reads the video produced by the desktop workflow");
             navigation.SelectedIndex = 1;
+            Check(openOutput.Visibility == Visibility.Collapsed, "Changing tools clears the previous output shortcut");
             Check(ReferenceEquals(editorHost.Content, restoration) && convert.IsEnabled,
                 "Returning to the same source preserves restoration settings");
             ((System.Windows.Controls.ComboBox)restoration.FindName("SizeCombo")).SelectedIndex = 0;
@@ -265,6 +276,34 @@ internal static partial class Program
             convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             WaitUntil(() => convert.IsEnabled);
             Check(File.Exists(Path.Combine(folder, "Example_corte_01.mkv")), "The studio exports a manual cut from Split");
+            navigation.SelectedIndex = 0;
+            var nested = Directory.CreateDirectory(Path.Combine(folder, "nested")).FullName;
+            var copied = Path.Combine(nested, "Example.mp4");
+            var twin = Path.Combine(nested, "Example.avi");
+            File.Copy(source, copied);
+            File.Copy(source, twin);
+            var drop = main.OpenDropAsync([copied, source, copied]);
+            WaitUntil(() => drop.IsCompleted);
+            drop.GetAwaiter().GetResult();
+            Check(grid.Items.Count == 2 && grid.Items.Cast<AnalysisItem>().Select(item => item.FilePath).ToHashSet().SetEquals([source, copied]),
+                "Dropping several files ignores siblings and duplicate paths across subfolders");
+            var single = main.OpenDropAsync([twin]);
+            WaitUntil(() => single.IsCompleted);
+            single.GetAwaiter().GetResult();
+            Check(grid.Items.Count == 1 && grid.SelectedItem is AnalysisItem dropped && dropped.FilePath == twin,
+                "Dropping one video selects only that file");
+            var pair = new[] { new AnalysisItem { FilePath = copied }, new AnalysisItem { FilePath = twin } };
+            var planned = MediaBridge.RunAsync<ConversionPreviewResponse>(ConversionWorkspace.PrepareConversion(script,
+                folder, "samsung_tizen_qled", true, pair, "REMUX_CONTAINER", "18", preview: true));
+            WaitUntil(() => planned.IsCompleted);
+            var paths = planned.GetAwaiter().GetResult().Plans!.Select(plan => plan.OutputPath).ToArray();
+            var converted = MediaBridge.RunAsync<ConversionResponse>(ConversionWorkspace.PrepareConversion(script,
+                folder, "samsung_tizen_qled", true, pair, "REMUX_CONTAINER", "18"));
+            WaitUntil(() => converted.IsCompleted);
+            Check(paths.Distinct().Count() == 2 && paths.All(File.Exists) && paths.All(path => Path.GetDirectoryName(path) == nested) &&
+                converted.GetAwaiter().GetResult().OutputPaths.SequenceEqual(paths) &&
+                File.ReadAllBytes(twin).SequenceEqual(File.ReadAllBytes(source)) && File.ReadAllBytes(copied).SequenceEqual(File.ReadAllBytes(source)),
+                "Same-stem batch preview matches distinct published copies and preserves both originals");
 
 
         }

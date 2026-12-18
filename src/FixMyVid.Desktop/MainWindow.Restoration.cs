@@ -56,7 +56,7 @@ public partial class MainWindow
             var editor = new RestorationEditor(item.FilePath, engine, media, mode == RestoreSetup.Crop, loudnessOnly)
             {
                 ActivityReported = status => ActivityText.Text = status,
-                CanStartImmediately = () => _queue?.HasActive != true,
+                TryReserveForeground = () => _queue?.TryReserveForeground() != false,
                 ForegroundChanged = busy => SetRestorationBusy(busy),
                 QueueRequested = (request, track) => Enqueue([new QueueRecipe(kind, item.FilePath, Path.GetDirectoryName(item.FilePath)!,
                     CurrentProfile, include, Restoration: request, AudioTrack: track)])

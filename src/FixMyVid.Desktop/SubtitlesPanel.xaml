@@ -17,6 +17,20 @@
             <TextBlock Text="Match SRT files by name or episode number, with a preview of the matches." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="12,6,0,14" />
             <Button Content="Extract subtitle tracks (batch)" Click="Extract_Click" HorizontalContentAlignment="Left" Padding="14,10" />
             <TextBlock Text="Export tracks next to the video, with optional conversion to SRT for text tracks." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="12,6,0,14" />
+            <Expander x:Name="KeyPanel" Header="OpenSubtitles API key" Expanded="KeyPanel_Expanded"
+                      Foreground="{StaticResource TextPrimary}" Margin="4,0,0,10">
+                <StackPanel Margin="10,6,0,4">
+                    <TextBlock x:Name="KeyStatus" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <PasswordBox x:Name="ApiKey" AutomationProperties.Name="New OpenSubtitles API key"
+                                     Width="210" Padding="6,4" VerticalContentAlignment="Center"
+                                     Background="{StaticResource SurfaceRaised}" Foreground="{StaticResource TextPrimary}"
+                                     BorderBrush="{StaticResource Divider}" />
+                        <Button x:Name="SaveKey" Content="Save key" Click="SaveKey_Click" Margin="6,0,0,0" />
+                        <Button x:Name="RemoveKey" Content="Remove key" Click="RemoveKey_Click" IsEnabled="False" Margin="6,0,0,0" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
             <Button Content="Search OpenSubtitles (API key)" Click="SearchOpenSubtitles_Click" HorizontalContentAlignment="Left" Padding="14,10" />
             <StackPanel Orientation="Horizontal" Margin="12,8,0,0">
                 <TextBlock Text="Search one selected video with your personal API key. Language:" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center" />

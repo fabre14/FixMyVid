@@ -27,6 +27,7 @@ public partial class MainWindow
                 var media = await engine.InspectAsync(source.FilePath, token);
                 editor.SetSource(media, await engine.FindWebEncodersAsync(token));
             });
+            if (!editor.HasSource && ReferenceEquals(_webEditor, editor)) _webEditor = null;
         });
         return editor;
     }
@@ -53,8 +54,10 @@ public partial class MainWindow
         }
         return WithMediaEditorAsync(editor, editor.Report, async (engine, token) =>
         {
+            RequireIdleQueue();
             var progress = new Progress<RestorationProgress>(update => ActivityText.Text = update.Status);
             var output = await engine.ExportWebAsync(source.FilePath, destination, options, progress, token);
+            ShowOutputs(output);
             editor.Report($"Saved {Path.GetFileName(output)}");
             ActivityText.Text = $"Web export saved · {output}";
         });

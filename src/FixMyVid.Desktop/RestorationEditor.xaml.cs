@@ -22,7 +22,7 @@ public partial class RestorationEditor : UserControl
         ActionStateChanged?.Invoke();
     }
 
-    internal Func<bool>? CanStartImmediately { get; set; }
+    internal Func<bool>? TryReserveForeground { get; set; }
     internal Action<Func<WorkflowPreset?>>? WorkflowRequested { get; set; }
     internal void EnablePresets() => PresetsButton.Visibility = Visibility.Visible;
     internal Action<bool>? ForegroundChanged { get; set; }
@@ -275,11 +275,6 @@ public partial class RestorationEditor : UserControl
     private async Task RunAsync(double? sample)
     {
         if (_job is not null) return;
-        if (CanStartImmediately?.Invoke() == false)
-        {
-            StatusText.Text = "The queue is running. Wait for the active jobs or add this restoration to the queue.";
-            return;
-        }
         var loudness = LoudnessTrack;
         var state = _workspace.LoudnessOnly ? null :
             _workspace.Evaluate(ReadOptions(), RestorationTools.Find(RestorationMode.Dnn) is not null, sample);
@@ -287,6 +282,11 @@ public partial class RestorationEditor : UserControl
         if (_workspace.LoudnessOnly ? !_workspace.HasLoudnessTrack(loudness) : request is null)
         {
             StatusText.Text = state?.Error ?? "Select an available audio track.";
+            return;
+        }
+        if (TryReserveForeground?.Invoke() == false)
+        {
+            StatusText.Text = "Wait for active queue jobs to finish before starting this task.";
             return;
         }
         using var job = new CancellationTokenSource();
@@ -372,6 +372,11 @@ public partial class RestorationEditor : UserControl
     private async void Compare_Click(object sender, RoutedEventArgs e)
     {
         if (_job is not null || _sampleRequest is null || _result is null) return;
+        if (TryReserveForeground?.Invoke() == false)
+        {
+            StatusText.Text = "Wait for active queue jobs to finish before starting this task.";
+            return;
+        }
         using var job = new CancellationTokenSource();
         _job = job;
         Options.IsEnabled = PresetsButton.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = false;

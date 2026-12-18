@@ -29,7 +29,7 @@ public partial class MainWindow
                 selected, manualConversionType, dolbyQuality);
             var result = await RunBridgeWithTaskProgressAsync<ConversionResponse>(request);
             ActivityText.Text = $"Conversion completed: {result.Converted} _fixed file(s) created. Originals are unchanged.";
-            OpenOutputFolderButton.Visibility = Visibility.Visible;
+            ShowOutputs(result.OutputPaths);
         }
         catch (Exception ex)
         {
@@ -70,7 +70,8 @@ public partial class MainWindow
             SetAnalysisBusy(true);
             ActivityText.Text = $"Applying the chosen tracks to {selected.Count} file(s)…";
             var result = await RunTrackApplyAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true, selected.Select(item => item.FilePath), dialog.Selection);
-            ActivityText.Text = $"Acción por lote completada: {result.Converted} archivo(s) _fixed creados.";
+            ShowOutputs(result.OutputPaths);
+            ActivityText.Text = $"Tracks updated in {result.Converted} new _fixed file(s).";
         }
         catch (Exception ex)
         {
@@ -102,7 +103,7 @@ public partial class MainWindow
                 IncludeSubfoldersCheck.IsChecked == true, selected, dialog.Selection);
             var result = await RunBridgeWithTaskProgressAsync<ConversionResponse>(startInfo);
             ActivityText.Text = $"Batch audio profile completed: {result.Converted} _fixed file(s) created.";
-            OpenOutputFolderButton.Visibility = Visibility.Visible;
+            ShowOutputs(result.OutputPaths);
         }
         catch (Exception ex) { ActivityText.Text = $"Batch media profile could not be completed: {ex.Message}"; }
         finally { SetAnalysisBusy(false); UpdateConversionAvailability(); }

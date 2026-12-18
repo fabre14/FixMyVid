@@ -37,7 +37,7 @@ internal static class QueuedMediaJobs
                     token.ThrowIfCancellationRequested();
                     throw new InvalidOperationException("The conversion did not create an output.");
                 }
-                return recipe.OutputFolder;
+                return result.OutputPaths.SingleOrDefault() ?? recipe.OutputFolder;
             }
             catch (InvalidOperationException) when (token.IsCancellationRequested)
             { throw new OperationCanceledException(token); }
@@ -71,8 +71,7 @@ internal static class QueuedMediaJobs
             }
             finally
             {
-                foreach (var file in staging.EnumerateFiles()) MediaBridge.TryDelete(file.FullName);
-                staging.Delete();
+                MediaBridge.TryCleanStaging(staging);
             }
         }
         if (recipe.Kind == JobKind.Loudness)
@@ -103,7 +102,7 @@ internal static class QueuedMediaJobs
             restoration = state.Request ?? throw new InvalidOperationException(state.Error);
         }
         if (restoration is null) throw new InvalidOperationException("Missing restoration settings.");
-        return await engine.RestoreAsync(restoration with { OutputDirectory = recipe.Destination }, media, progress, token);
+        return await engine.RestoreAsync(restoration with { Source = recipe.Source, OutputDirectory = recipe.Destination }, media, progress, token);
     }
 
     private static async Task MonitorConversionAsync(string path, IProgress<RestorationProgress> progress, CancellationToken token)

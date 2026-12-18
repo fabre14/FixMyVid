@@ -14,8 +14,8 @@ internal static partial class Program
         async Task<string> Execute(QueueRecipe recipe, IProgress<RestorationProgress> progress, CancellationToken token)
         {
             var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            gates[recipe.Source] = gate;
-            starts.Enqueue(recipe.Source);
+            gates[Path.GetFileName(recipe.Source)] = gate;
+            starts.Enqueue(Path.GetFileName(recipe.Source));
             return await gate.Task.WaitAsync(token);
         }
         static async Task Wait(Func<bool> ready)
@@ -23,8 +23,13 @@ internal static partial class Program
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (!ready()) await Task.Delay(20, timeout.Token);
         }
-        QueueRecipe Job(string name) => new(JobKind.Conversion, name, Path.Combine(folder, name), "profile", false,
-            Conversion: "VIDEO", EstimatedSeconds: 30);
+        QueueRecipe Job(string name)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
+            var file = Path.Combine(directory, name);
+            File.WriteAllText(file, name);
+            return new(JobKind.Conversion, file, directory, "profile", false, Conversion: "VIDEO", EstimatedSeconds: 30);
+        }
 
         using (var queue = new WorkflowQueue(path, Execute))
         {
@@ -43,6 +48,7 @@ internal static partial class Program
             await Wait(() => starts.Count == 1);
             Check(starts.Single() == "b" && queue.Snapshot.Jobs.Count(job => job.State == JobState.Running) == 1,
                 "The default limit runs exactly one job in priority order");
+            Check(!queue.TryReserveForeground(), "An active job blocks an immediate foreground reservation");
             queue.SetLimit(2);
             await Wait(() => starts.Count == 2);
             Check(queue.Snapshot.Jobs.Count(job => job.State == JobState.Running) == 2 &&
@@ -77,6 +83,56 @@ internal static partial class Program
             await queue.StopAsync();
         }
 
+        var changed = Job("replacement");
+        var estimated = new QueueJob(Guid.NewGuid(), changed, EtaSeconds: 27 * 3600);
+        Check(estimated.Estimate == "27:00:00" && (estimated with { EtaSeconds = 86400 }).Estimate == "24:00:00" &&
+            (estimated with { State = JobState.Completed }).Estimate == "—", "Queue shows total hours and hides elapsed estimates");
+        var stalePath = Path.Combine(folder, "stale.json");
+        using (var paused = new WorkflowQueue(stalePath, Execute))
+        {
+            paused.SetPaused(true);
+            Check(paused.TryReserveForeground(), "Idle queue grants an exclusive foreground reservation");
+            paused.Start();
+            paused.Add([changed]);
+            paused.SetPaused(false);
+            Check(!paused.HasActive && paused.Snapshot.Jobs.Single().State == JobState.Pending,
+                "Pending dispatch waits for the foreground operation even when the queue resumes");
+            paused.SetPaused(true);
+            paused.ForegroundBusy(false);
+        }
+        File.WriteAllText(changed.Source, "a different file");
+        using (var reopened = new WorkflowQueue(stalePath, Execute))
+        {
+            reopened.Start();
+            reopened.SetPaused(false);
+            await Wait(() => reopened.Snapshot.Jobs.Single().State == JobState.Failed);
+            var stale = reopened.Snapshot.Jobs.Single();
+            reopened.Retry(stale.Id);
+            await Wait(() => reopened.Snapshot.Jobs.Single().State == JobState.Failed);
+            Check(stale.Message.Contains("Source changed") && !starts.Contains("replacement"),
+                "A replaced source never reaches the executor, even after queue restart and retry");
+        }
+        var locked = Job("locked");
+        using (var guard = new WorkflowQueue(Path.Combine(folder, "guard.json"), Execute))
+        {
+            guard.Add([locked]);
+            guard.Start();
+            await Wait(() => starts.Contains("locked"));
+            try
+            {
+                using var writer = File.Open(locked.Source, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                Check(false, "An active source must reject writers");
+            }
+            catch (IOException) { Check(true, "A source cannot be modified during queue execution"); }
+            await guard.StopAsync();
+            using var unlocked = File.Open(locked.Source, FileMode.Open, FileAccess.Write, FileShare.None);
+            Check(unlocked.CanWrite, "Stopping the queue releases the source file");
+        }
+        var staging = Directory.CreateDirectory(Path.Combine(folder, "staging"));
+        var temporary = Path.Combine(staging.FullName, "temporary.log");
+        using (File.Create(temporary)) MediaBridge.TryCleanStaging(staging);
+        MediaBridge.TryCleanStaging(staging);
+        Check(!Directory.Exists(staging.FullName), "Temporary cleanup tolerates a locked file and can be retried");
         var source = Path.Combine(folder, "source.mkv");
         await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=24:d=1", "-c:v", "libx264", source);
         using var real = new WorkflowQueue(Path.Combine(folder, "real.json"),
@@ -87,7 +143,7 @@ internal static partial class Program
         real.Start();
         await Wait(() => real.Snapshot.Jobs.All(job => job.State is JobState.Completed or JobState.Failed));
         var jobs = real.Snapshot.Jobs;
-        Check(jobs.All(job => job.State == JobState.Completed) && File.Exists(jobs[1].Output) &&
+        Check(jobs.All(job => job.State == JobState.Completed && File.Exists(job.Output)) &&
             Directory.EnumerateFiles(folder, "*_fixed*.mkv").Any(),
             "The persistent queue executes real conversion and restoration jobs through the application engines");
         await real.StopAsync();

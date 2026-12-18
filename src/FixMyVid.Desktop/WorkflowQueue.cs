@@ -11,16 +11,19 @@ internal sealed record QueueRecipe(JobKind Kind, string Source, string Folder, s
     RestorationRequest? Restoration = null, int? AudioTrack = null, string? Conversion = null, string Quality = "18",
     double? EstimatedSeconds = null, string? Destination = null, WorkflowPreset? Preset = null, MediaSegment? Segment = null, WebExportOptions? WebExport = null)
 {
-    public string OutputFolder => Destination ?? Folder;
+    public string OutputFolder => Destination ?? Path.GetDirectoryName(Source) ?? Folder;
 }
 
 internal sealed record QueueJob(Guid Id, QueueRecipe Recipe, JobState State = JobState.Pending, string Message = "Waiting",
-    double? Percent = null, double? EtaSeconds = null, string? Output = null, string? SourceStamp = null)
+    double? Percent = null, double? EtaSeconds = null, string? Output = null, string? SourceStamp = null,
+    string? WatchReceipt = null)
 {
     public string Name => Recipe.Segment?.FileName(Recipe.Source) ?? Path.GetFileName(Recipe.Source);
     public string Operation => Recipe.Restoration?.Mode.ToString() ?? Recipe.Conversion ?? Recipe.Kind.ToString();
     public string Progress => Percent is { } percent ? $"{percent:0}%" : "—";
-    public string Estimate => (EtaSeconds ?? Recipe.EstimatedSeconds) is { } seconds ? TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss") : "—";
+    public string Estimate => State is JobState.Pending or JobState.Running &&
+        (EtaSeconds ?? Recipe.EstimatedSeconds) is double seconds && seconds >= 0 && seconds < TimeSpan.MaxValue.TotalSeconds
+        ? StudioWorkspace.Duration(TimeSpan.FromSeconds(seconds)) : "—";
 }
 
 internal sealed record QueueSnapshot(int Version, bool Paused, int Limit, QueueJob[] Jobs, string[]? WatchReceipts = null);
@@ -53,6 +56,17 @@ internal sealed class WorkflowQueue : IDisposable
                 : new(1, false, 1, []);
             if (_snapshot.Version != 1 || _snapshot.Limit is < 1 or > 4 || _snapshot.Jobs is null)
                 throw new InvalidDataException("Unsupported queue data.");
+            if (_snapshot.Jobs.Any(job => job?.Recipe is null || string.IsNullOrWhiteSpace(job.Recipe.Source)) ||
+                _snapshot.Jobs.Select(job => job.Id).Distinct().Count() != _snapshot.Jobs.Length)
+                throw new InvalidDataException("Invalid queue jobs.");
+            // Recover the receipt of a watched job created before receipts included rule IDs.
+            if (_snapshot.WatchReceipts is { Length: > 0 } receipts)
+            {
+                var legacy = receipts.ToHashSet(StringComparer.Ordinal);
+                _snapshot = _snapshot with { Jobs = _snapshot.Jobs.Select(job =>
+                    job is { WatchReceipt: null, SourceStamp: { } stamp, Recipe: { Preset: not null, Destination: not null, Segment: null } }
+                    && legacy.Contains(stamp) ? job with { WatchReceipt = stamp } : job).ToArray() };
+            }
             if (_snapshot.Jobs.Any(job => job.State == JobState.Running))
                 Save(_snapshot with { Jobs = _snapshot.Jobs.Select(job => job.State == JobState.Running
                     ? job with { State = JobState.Interrupted, Message = "Interrupted. Retry after checking the output.", EtaSeconds = null }
@@ -92,29 +106,46 @@ internal sealed class WorkflowQueue : IDisposable
     }
 
     public void Start() { lock (_gate) { _started = true; Pump(); Changed?.Invoke(); } }
+    public bool TryReserveForeground()
+    {
+        lock (_gate)
+        {
+            if (_stopping || _foreground || _active.Count != 0) return false;
+            _foreground = true;
+            return true;
+        }
+    }
+
     public void ForegroundBusy(bool busy) { lock (_gate) { _foreground = busy; Pump(); } }
     public void Add(IEnumerable<QueueRecipe> recipes) =>
         Change(state => state with { Jobs = [.. state.Jobs, .. recipes.Select(recipe =>
             new QueueJob(Guid.NewGuid(), recipe, SourceStamp: AutomationStore.SourceStamp(new FileInfo(recipe.Source))))] });
-    public void AddWatched(IEnumerable<(string Key, QueueRecipe Recipe)> candidates) => Change(state =>
+    public void AddWatched(IEnumerable<(string Stamp, string Receipt, QueueRecipe Recipe)> candidates, CancellationToken token) => Change(state =>
     {
+        token.ThrowIfCancellationRequested();
         var known = new HashSet<string>(state.WatchReceipts ?? [], StringComparer.Ordinal);
-        var completed = state.Jobs.Where(job => job.State == JobState.Completed).Select(job => job.SourceStamp).ToHashSet(StringComparer.Ordinal);
-        var activeSources = state.Jobs.Where(job => job.State is JobState.Pending or JobState.Running)
-            .Select(job => job.Recipe.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var additions = new List<QueueJob>();
-        foreach (var (key, recipe) in candidates)
+        foreach (var (stamp, receipt, recipe) in candidates)
         {
-            if (known.Contains(key) || completed.Contains(key) || !activeSources.Add(recipe.Source)) continue;
-            known.Add(key);
-            additions.Add(new(Guid.NewGuid(), recipe, SourceStamp: key));
+            // Legacy receipts had no rule identity. Respect them to avoid replaying a library on upgrade.
+            if (known.Contains(stamp) || !known.Add(receipt)) continue;
+            additions.Add(new(Guid.NewGuid(), recipe, SourceStamp: stamp, WatchReceipt: receipt));
         }
+        token.ThrowIfCancellationRequested();
         return additions.Count == 0 ? state : state with { Jobs = [.. state.Jobs, .. additions], WatchReceipts = [.. known] };
     });
     public void SetPaused(bool paused) => Change(state => state with { Paused = paused });
     public void SetLimit(int limit) => Change(state => state with { Limit = Math.Clamp(limit, 1, 4) });
     public void ClearCompleted() => Change(state => state with { Jobs = state.Jobs.Where(job => job.State != JobState.Completed).ToArray() });
-    public void Remove(Guid id) => Change(state => state with { Jobs = state.Jobs.Where(job => job.Id != id || job.State == JobState.Running).ToArray() });
+    public void Remove(Guid id, bool rediscover = true) => Change(state =>
+    {
+        var job = state.Jobs.FirstOrDefault(item => item.Id == id);
+        if (job is null || job.State == JobState.Running) return state;
+        var receipts = state.WatchReceipts;
+        if (rediscover && job.State != JobState.Completed && job.WatchReceipt is { } receipt)
+            receipts = receipts?.Where(key => key != receipt).ToArray();
+        return state with { Jobs = state.Jobs.Where(item => item.Id != id).ToArray(), WatchReceipts = receipts };
+    });
     public void Retry(Guid id) => Update(id, job => job.State is JobState.Failed or JobState.Cancelled or JobState.Interrupted
         ? job with { State = JobState.Pending, Message = "Waiting", Percent = null, EtaSeconds = null, Output = null } : job);
     public void Cancel(Guid id)
@@ -192,7 +223,17 @@ internal sealed class WorkflowQueue : IDisposable
         JobState state;
         string message;
         string? output = null;
-        try { output = await _execute(job.Recipe, progress, token); state = JobState.Completed; message = "Completed"; }
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            // Keep the same file readable but deny writers and replacements throughout processing.
+            using var source = new FileStream(job.Recipe.Source, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (job.SourceStamp is null || job.SourceStamp != AutomationStore.SourceStamp(new FileInfo(job.Recipe.Source)))
+                throw new InvalidOperationException("Source changed or unverified. Rescan and add a new job.");
+            output = await _execute(job.Recipe, progress, token);
+            state = JobState.Completed;
+            message = "Completed";
+        }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { state = JobState.Cancelled; message = "Cancelled"; }
         catch (Exception ex) { state = JobState.Failed; message = ex.Message; }
         lock (_gate)

@@ -84,9 +84,18 @@ public partial class MainWindow
         if (!_renderingQueue && QueueLimit.SelectedIndex >= 0) EditQueue(queue => queue.SetLimit(QueueLimit.SelectedIndex + 1));
     }
     private void QueueClear_Click(object sender, RoutedEventArgs e) => EditQueue(queue => queue.ClearCompleted());
-    private void QueueJob_Click(object sender, RoutedEventArgs e)
+    private async void QueueJob_Click(object sender, RoutedEventArgs e)
     {
         if (QueueJobs.SelectedItem is not QueueJob job || sender is not Button { Tag: string action }) return;
+        if (action == "Remove" && job.WatchReceipt is not null && job.State is not (JobState.Running or JobState.Completed))
+        {
+            var choice = await ChooseInlineAsync("Remove watched job", job.Name +
+                " will be detected again if its rule is active. You can also skip this revision for this rule.",
+                "Detect again", "Skip this revision");
+            if (choice != MessageBoxResult.Cancel)
+                EditQueue(queue => queue.Remove(job.Id, rediscover: choice == MessageBoxResult.Yes));
+            return;
+        }
         EditQueue(queue =>
         {
             switch (action)

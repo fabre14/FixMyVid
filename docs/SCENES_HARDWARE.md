@@ -10,7 +10,7 @@ The restoration editor suggests a queue limit using source and target dimensions
 
 In **Split**, select one video and choose **Scenes and chapters**. The first analysis prefers existing chapters and falls back to scene detection. Switch to **Scenes only** to rerun detection without using chapters. The table shows each start, end and duration. Mark rows individually or use **All**, **None** and **Invert**. If analysis finds no segments, the Run action is disabled.
 
-Use **Copy streams** and **Run now** to export directly, or **Add to queue** for independent extraction jobs. Pick a saved conversion or restoration preset to enqueue one processing job per selected segment. Preset jobs extract a temporary MKV, apply the preset to it and clean the temporary copy. Outputs are saved beside the source.
+Use **Copy streams** and **Run now** to export directly, or **Add to queue** for independent extraction jobs. Pick a saved conversion or restoration preset to enqueue one processing job per selected segment. Preset jobs extract a temporary MKV, apply the preset to it and clean the temporary copy. Outputs use the Split / Web export folder in Settings, or the source folder when that setting is empty.
 
 Copy mode starts at the first keyframe inside the range and can shorten the clip. A segment with no keyframe in its range reports an error without publishing a file. Audio and subtitle packet boundaries may differ slightly from the video. The tool uses timestamp references rather than thumbnails.
 

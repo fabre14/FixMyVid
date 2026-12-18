@@ -21,6 +21,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(async () =>
         {
             if (ReferenceEquals(ActiveSegments, editor)) await LoadSplitModeAsync(editor);
+            if (!editor.HasDuration && !editor.HasSceneResults && ReferenceEquals(_segmentEditor, editor)) _segmentEditor = null;
         });
         return editor;
     }
@@ -62,19 +63,26 @@ public partial class MainWindow
                 Destination: destination, Preset: editor.SelectedPreset, Segment: segment)));
             return Task.CompletedTask;
         }
+        if (_queue?.HasActive == true)
+        {
+            editor.Report("Wait for active jobs or select Add to queue.");
+            return Task.CompletedTask;
+        }
         return WithSegmentEngineAsync(editor, async (engine, token) =>
         {
-            var completed = 0;
+            RequireIdleQueue();
+            var outputs = new List<string>();
             var failures = new List<string>();
             foreach (var segment in selected)
             {
                 token.ThrowIfCancellationRequested();
-                try { await engine.ExportSegmentAsync(editor.Source, segment, destination, token); completed++; }
+                try { outputs.Add(await engine.ExportSegmentAsync(editor.Source, segment, destination, token)); }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
                 { failures.Add($"#{segment.Index:00} {ex.Message}"); }
             }
-            editor.Report($"{completed} exported · {failures.Count} failed. {string.Join(" ", failures)}".Trim());
-            ActivityText.Text = $"Segments · {completed} exported · {failures.Count} failed";
+            ShowOutputs(outputs.ToArray());
+            editor.Report($"{outputs.Count} exported · {failures.Count} failed. {string.Join(" ", failures)}".Trim());
+            ActivityText.Text = $"Segments · {outputs.Count} exported · {failures.Count} failed";
         });
     }
 

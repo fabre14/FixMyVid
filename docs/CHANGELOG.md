@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · Desktop stability
+
+- A batch with hidden marks pauses until the user shows the selection, keeps only visible marks or clears the batch. Season selection checks the series and folder. Dropping videos limits analysis and rescans to the dropped paths.
+- Queued jobs check the source revision on every attempt. Watch rules track revisions independently, and removing an unfinished watched job offers rediscovery or an explicit skip. Queue and segment durations show total hours.
+- Conversion previews reserve distinct names for same-stem inputs. The desktop can reveal the actual published outputs. Split and Web export respect the chosen destination and wait for active jobs when running directly.
+- Subtitle tools can configure or remove the current user's encrypted OpenSubtitles key. Precise cuts explain the lossless format and omitted tracks.
+- Cancellation is checked before conversion publication. Temporary cleanup tolerates locked files. Invalid queue and workflow records produce diagnostics.
+
 ## v1.0.0 · 2026-12-10
 
 - Split shows an inline In/Out reference frame without writing image files.
