@@ -6,6 +6,8 @@ Fix My Vid is a local video workbench for Windows. Open a library, inspect its m
 
 ![Current source build showing the media library, inspector, and integrated editor](docs/images/desktop.png)
 
+**New in 1.1.0** · Switching playback profiles reuses metadata for unchanged videos. **Rescan folder** forces a fresh read. When a filter hides marked files, you can show the full batch or keep only visible marks before running.
+
 ## Work in the studio
 
 | View | What it does |
@@ -20,7 +22,7 @@ Use **Library → Analyze integrity** for quick or full checks for decode failur
 
 ## Get started on Windows
 
-[Fix My Vid 1.0.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.0.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
+[Fix My Vid 1.1.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.1.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1

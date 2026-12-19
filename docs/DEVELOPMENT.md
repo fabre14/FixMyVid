@@ -30,6 +30,12 @@ The desktop passes the last successful scan's raw FFprobe entries over stdin onl
 
 On the 1.1.0 development machine, the off-screen filter benchmark measured a median of 7.23 ms and a maximum of 59.57 ms per edit. Scanning 30 synthetic videos took 1,816 ms cold, 806 ms on a profile switch with all 30 probes reused, and 1,807 ms on a forced rescan. Changing one timestamp or damaging one entry retained 29 hits. These are local measurements of library operations only.
 
+### Desktop 1.1.0 validation · 2026-12-19
+
+The Release build passed 442 local checks with no skips, warnings or build errors. All 20 isolated simulated HDR10 NVENC fallback runs also passed. In three paired runs of the same filter benchmark, the median per edit ranged from 49.63 to 59.98 ms before the refactor and from 7.19 to 8.77 ms after it.
+
+Windows Sandbox build 26100 started without the .NET 8 Desktop Runtime. After provisioning the runtime, the release installer passed version and bundled worker checks, Start menu launch, a synthetic conversion and uninstall. Both media files survived uninstall, and the original SHA-256 matched. The test excluded SmartScreen, the interactive runtime prompt and the first optional model download. See the [release notes](https://github.com/fabre14/FixMyVid/releases/tag/v1.1.0) for the installer digest and CI links.
+
 ### Desktop stability validation · 2026-12-18
 
 The Release build with .NET SDK 8.0.423 and FFmpeg 8.1.2 passed 419 checks without skips. After adjusting the subtitle key header contrast, the UI-only run passed 93 checks including the new foreground assertion. These runs overlap. All 20 isolated simulated HDR10 NVENC fallback runs passed.
