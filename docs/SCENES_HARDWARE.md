@@ -1,6 +1,6 @@
 # Scene chapters and hardware guidance
 
-In **Conversion**, select one video, choose **Create chapters from scene changes**, select **Run now** and press **Run**. FFmpeg detects hard cuts in the first video track using scdet. Chapter boundaries are at least one second apart. A new numbered MKV is written beside the original when at least one cut is found. The MKV copies all compatible streams and uses the detected chapters in place of any previous chapter list. If the source streams cannot be muxed into MKV, the action reports the FFmpeg error. This is an interactive conversion action.
+In **Library**, select one video, choose **Create chapters from scene changes** and press **Create chapters**. FFmpeg detects hard cuts in the first video track using scdet. Chapter boundaries are at least one second apart. A new numbered MKV is written beside the original when at least one cut is found. The MKV copies all compatible streams and uses the detected chapters in place of any previous chapter list. If the source streams cannot be muxed into MKV, the action reports the FFmpeg error. This is an interactive conversion action.
 
 The System area shows physical RAM available and, when detected, the free VRAM reported by a single NVIDIA adapter. VRAM is shown as unavailable on unsupported systems or when adapter selection is ambiguous. Figures are snapshots taken at startup.
 

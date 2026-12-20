@@ -1,17 +1,8 @@
 <UserControl x:Class="FixMyVid.Next.ConversionEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Typography.NumeralAlignment="Tabular" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}"
-        FontFamily="{StaticResource UiFont}" UseLayoutRounding="True">
-    <StackPanel Margin="12,7">
-        <DockPanel x:Name="EditorHeading" Margin="0,0,0,5">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="PreviewButton" Content="Preview commands" Style="{StaticResource QuietButton}" Margin="0,0,5,0" Click="Preview_Click" />
-                <Button x:Name="PresetsButton" Content="Presets" Style="{StaticResource QuietButton}" Click="Presets_Click" />
-            </StackPanel>
-            <TextBlock Text="Conversion" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
-            <TextBlock x:Name="ScopeText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" />
-        </DockPanel>
+        Typography.NumeralAlignment="Tabular" Foreground="{StaticResource TextPrimary}" FontFamily="{StaticResource UiFont}">
+    <StackPanel>
         <DockPanel>
-            <DockPanel x:Name="DolbyQualityPanel" DockPanel.Dock="Right" Width="196" Margin="10,0,0,0" Visibility="Collapsed">
+            <DockPanel x:Name="DolbyQualityPanel" DockPanel.Dock="Bottom" Margin="0,6,0,0" Visibility="Collapsed">
                 <TextBlock Text="Quality" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,7,0" />
                 <ComboBox x:Name="DolbyQualityCombo" SelectedIndex="1" AutomationProperties.Name="Video quality when re-encoding">
                 <ComboBoxItem Content="CQ 16 · Higher" Tag="16" />
@@ -19,9 +10,9 @@
                 <ComboBoxItem Content="CQ 22 · Smaller" Tag="22" />
             </ComboBox>
             </DockPanel>
-            <TextBlock Text="Action" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,9,0" />
+            <TextBlock Text="Action" Width="98" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
             <ComboBox x:Name="ActionCombo" AutomationProperties.Name="Conversion action" SelectedIndex="0" SelectionChanged="ActionChanged">
-            <ComboBoxItem Content="Recommended action for each file" Tag="" />
+            <ComboBoxItem Content="Recommended fix" Tag="" />
             <ComboBoxItem Content="Convert audio to AC3 640k 5.1" Tag="AUDIO" />
             <ComboBoxItem Content="Remove subtitles" Tag="SUBS" />
             <ComboBoxItem Content="AC3 audio + remove subtitles" Tag="AUDIO_SUBS" />
@@ -38,7 +29,13 @@
             <ComboBoxItem Content="Remux container" Tag="REMUX_CONTAINER" />
         </ComboBox>
         </DockPanel>
-        <TextBlock x:Name="ActionDescription" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"
-                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <WrapPanel x:Name="EditorHeading" Margin="0,6,0,0">
+            <Button x:Name="PreviewButton" Style="{StaticResource FlatButton}" Click="Preview_Click">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconVideo}" /><TextBlock Text="Preview commands" Margin="7,0,0,0" /></StackPanel>
+            </Button>
+            <Button x:Name="PresetsButton" Style="{StaticResource FlatButton}" Click="Presets_Click">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSliders}" /><TextBlock Text="Presets" Margin="7,0,0,0" /></StackPanel>
+            </Button>
+        </WrapPanel>
     </StackPanel>
 </UserControl>

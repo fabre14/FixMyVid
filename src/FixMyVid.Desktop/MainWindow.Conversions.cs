@@ -43,6 +43,13 @@ public partial class MainWindow
         }
     }
 
+    private void ClearTracks_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in GetActionSelection()) item.PendingTracks = null;
+        UpdateQuickActions();
+        ActivityText.Text = "Track selection cleared.";
+    }
+
     private async void Tracks_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || HasInlineTool) return;
@@ -63,14 +70,12 @@ public partial class MainWindow
             var tracks = inspect.Items ?? [];
             var dialog = new TracksPanel(tracks.Where(track => track.Type == "video").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "audio").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "subtitle").Select(track => new TrackOption(track.Position, track.Label)));
             SetAnalysisBusy(false);
+            dialog.Restore(selected[0].PendingTracks);
             var accepted = await ShowInlineToolAsync(dialog);
             if (dialog.ChooseByLanguage) { await ApplyLanguageProfileAsync(selected); return; }
             if (accepted != true || dialog.Selection is null) return;
-            SetAnalysisBusy(true);
-            ActivityText.Text = $"Applying the chosen tracks to {selected.Count} file(s)…";
-            var result = await RunTrackApplyAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true, selected.Select(item => item.FilePath), dialog.Selection);
-            ShowOutputs(result.OutputPaths);
-            ActivityText.Text = $"Tracks updated in {result.Converted} new _fixed file(s).";
+            foreach (var item in selected) item.PendingTracks = dialog.Selection;
+            ActivityText.Text = $"Track selection saved for {selected.Count} video(s). Create a copy to apply the changes.";
         }
         catch (Exception ex)
         {

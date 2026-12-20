@@ -58,19 +58,57 @@ internal sealed partial class RestorationEngine
 
             // Cover beginning, middle and end in quick mode. Deep mode reads the full timeline.
             double[] offsets = deep || duration <= 30 ? [0] : [0, duration / 2, duration - 10];
+            var recovered = new HashSet<string>();
             foreach (var offset in offsets)
             {
                 string[] seek = offset > 0 ? ["-ss", Invariant(offset)] : [];
                 string[] limit = deep ? [] : ["-t", offsets.Length == 1 ? "30" : "10"];
-                await RunAsync(ffmpeg, ["-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
-                    ..seek, "-i", path, ..limit, "-map", "0:V?", "-map", "0:a?", "-sn", "-dn", "-f", "null", "-"], token)
-                    .ConfigureAwait(false);
+                string[] strict = ["-nostdin", "-v", "error", "-xerror", "-err_detect", "explode"];
+                try
+                {
+                    await RunAsync(ffmpeg, [..strict, ..seek, "-i", path, ..limit, "-map", "0:V?", "-map", "0:a?", "-sn", "-dn", "-f", "null", "-"], token)
+                        .ConfigureAwait(false);
+                }
+                catch (InvalidOperationException failure) when (failure.Message.Contains("ac3", StringComparison.OrdinalIgnoreCase)
+                    && audio.Any(a => Read(a, "codec_name") == "ac3"))
+                {
+                    // Keep video and other codecs strict. A single damaged AC-3 packet can stop -xerror.
+                    if (video.ValueKind != JsonValueKind.Undefined)
+                        await RunAsync(ffmpeg, [..strict, ..seek, "-i", path, ..limit, "-map", "0:V", "-f", "null", "-"], token).ConfigureAwait(false);
+                    var recoveredHere = false;
+                    foreach (var track in audio)
+                    {
+                        var id = Read(track, "index");
+                        try
+                        {
+                            await RunAsync(ffmpeg, [..strict, ..seek, "-i", path, ..limit, "-map", $"0:{id}", "-f", "null", "-"], token).ConfigureAwait(false);
+                        }
+                        catch (InvalidOperationException) when (Read(track, "codec_name") == "ac3")
+                        {
+                            try
+                            {
+                                await RunAsync(ffmpeg, ["-nostdin", "-v", "error", "-max_error_rate", "0.01", "-abort_on", "empty_output",
+                                    ..seek, "-i", path, ..limit, "-map", $"0:{id}", "-f", "null", "-"], token).ConfigureAwait(false);
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                Error($"AC-3 audio #{id} failed to decode near {offset:0.#} s. Check playback or exclude this track in Media tracks.");
+                                return new(deep, [..findings]);
+                            }
+                            recoveredHere = true;
+                            if (recovered.Add(id))
+                                Warn($"AC-3 audio #{id} decoded with packet errors. Listen for dropouts or exclude this track in Media tracks.");
+                        }
+                    }
+                    if (!recoveredHere) throw;
+                }
             }
             foreach (var stream in audio)
             {
                 var index = Read(stream, "index");
                 string[] limit = deep ? [] : ["-t", "30"];
-                using var process = Start(ffmpeg, ["-nostdin", "-nostats", "-v", "info", "-xerror", "-i", path, ..limit,
+                string[] policy = recovered.Contains(index) ? ["-max_error_rate", "0.01", "-abort_on", "empty_output"] : ["-xerror"];
+                using var process = Start(ffmpeg, ["-nostdin", "-nostats", "-hide_banner", "-v", "info", ..policy, "-i", path, ..limit,
                     "-map", $"0:{index}", "-af", "volumedetect", "-f", "null", "-"]);
                 using var cancellation = token.Register(() => Stop(process));
                 var log = process.StandardError.ReadToEndAsync();
@@ -82,7 +120,9 @@ internal sealed partial class RestorationEngine
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or KeyNotFoundException)
         {
-            Error($"Read or decode failed. {ex.Message[..Math.Min(ex.Message.Length, 800)]}");
+            var lines = ex.Message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            var detail = string.Join(" ", lines.TakeLast(4));
+            Error($"Read or decode failed. {detail[..Math.Min(detail.Length, 800)]}");
         }
         return new(deep, [..findings]);
     }

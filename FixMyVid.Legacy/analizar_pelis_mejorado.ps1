@@ -56,6 +56,7 @@ param(
     [string]$BridgeSeriesName,
     [string]$BridgeRenameFormat = 'NumberAndFileTitle',
     [string]$BridgeConversionType,
+    [string]$BridgeTrackPlans,
     [ValidateSet(16, 18, 22)]
     [int]$BridgeDolbyQuality = 18,
     [ValidateSet('low', 'balanced', 'fast')][string]$BridgeResourceMode = 'balanced',
@@ -2126,6 +2127,36 @@ function New-ConversionPlan {
         }
     }
 
+    # Replace only the stream maps, keeping the selected fix and its output reservation.
+    $edit = Get-PropertyValue -InputObject $Item -Name 'PendingTracks'
+    if ($null -ne $edit) {
+        if (@($edit.VideoPositions).Count -lt 1) { throw 'Keep at least one video track.' }
+        $maps = @()
+        foreach ($kind in @('video','audio','subtitle')) {
+            $streams = @(Get-StreamsOfType -Item $Item -Type $kind)
+            $positions = $edit.("${kind}Positions")
+            foreach ($position in $positions) {
+                if ($position -lt 0 -or $position -ge $streams.Count) { throw "Missing $kind track in $($Item.RelativePath)." }
+                if ($kind -eq 'subtitle' -and $args -contains '-sn') { continue }
+                $maps += @('-map', "0:$([int]$streams[$position].index)")
+            }
+        }
+        if ($ConversionType -match '^(DOVI_|HDR10_|REMUX_HEVC_TAG)' -and
+            ($edit.VideoPositions.Count -ne 1 -or $edit.VideoPositions[0] -ne 0)) { throw 'Keep only the first video for this fix.' }
+        $filtered = @()
+        for ($i = 0; $i -lt $args.Count - 1; $i++) {
+            if ($args[$i] -eq '-map') { $i++; continue }
+            $filtered += $args[$i]
+        }
+        if ($edit.ConvertVideo -and $ConversionType -notmatch '^(VIDEO|HDR10_|DOVI_)') {
+            if ($Item.Flags.Hdr10 -or $Item.Flags.DolbyVision -or $ConversionType -eq 'REMUX_HEVC_TAG') { throw 'Choose a compatible video conversion before changing the video codec.' }
+            $filtered += @('-c:v','libx264','-preset','medium','-crf','18')
+        }
+        if ($edit.ConvertAudio -and $ConversionType -notmatch '^(AUDIO|VIDEO|HDR10_)') {
+            $filtered += @('-c:a','ac3','-b:a','640k','-ac:a','6')
+        }
+        $args = $filtered + $maps + @($outputPath)
+    }
     if ($null -ne $ReservedPaths) { $ReservedPaths[$outputPath] = $true }
     [pscustomobject]@{
         Type       = $ConversionType
@@ -5549,11 +5580,27 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
             Write-BridgeProgress $Index $Total $Path 0
         } -OnShouldCancel { -not [string]::IsNullOrWhiteSpace($BridgeCancelSignalPath) -and (Test-Path -LiteralPath $BridgeCancelSignalPath -PathType Leaf) })
         $selectedItems = @($bridgeItems | Where-Object { $wantedPaths.Contains($_.FilePath) })
+        $trackPlans = @{}
+        if ($BridgeTrackPlans) {
+            foreach ($plan in (ConvertFrom-Json -InputObject $BridgeTrackPlans)) {
+                $trackPlans[$plan.FilePath] = $plan.Tracks
+            }
+        }
+        foreach ($item in $selectedItems) {
+            if ($trackPlans.ContainsKey($item.FilePath)) {
+                $item | Add-Member -NotePropertyName PendingTracks -NotePropertyValue $trackPlans[$item.FilePath]
+            }
+        }
         if ($BridgeConversionType -eq 'RECOMMENDED') {
             foreach ($item in $selectedItems) {
                 if ($item.Status -eq 'ERROR') { throw "Cannot convert unreadable media: $($item.RelativePath)" }
                 if ($item.Flags.DolbyVision) { $item.SelectedConversionType = 'DOVI_HDR10' }
                 elseif ($item.Flags.Hdr10 -and $item.SelectedConversionType -in @('VIDEO', 'VIDEO_NO_SUBS')) { $item.SelectedConversionType = 'NONE' }
+            }
+            foreach ($item in $selectedItems) {
+                if ($trackPlans.ContainsKey($item.FilePath) -and $item.SelectedConversionType -in @('', 'NONE', $null)) {
+                    $item.SelectedConversionType = 'REMUX_CONTAINER'
+                }
             }
             $selectedItems = @($selectedItems | Where-Object { $_.SelectedConversionType -notin @('', 'NONE') })
         }

@@ -15,6 +15,21 @@ public partial class TracksPanel : StudioToolPanel
         SubtitleList.ItemsSource = subtitles.ToList();
     }
 
+    internal void Restore(TrackSelection? selection)
+    {
+        if (selection is null) return;
+        void Set(System.Windows.Controls.ItemsControl list, IReadOnlyList<int> positions)
+        {
+            foreach (TrackOption track in list.Items) track.IsSelected = positions.Contains(track.Position);
+            list.Items.Refresh();
+        }
+        Set(VideoList, selection.VideoPositions);
+        Set(AudioList, selection.AudioPositions);
+        Set(SubtitleList, selection.SubtitlePositions);
+        ConvertAudioCheck.IsChecked = selection.ConvertAudio;
+        ConvertVideoCheck.IsChecked = selection.ConvertVideo;
+    }
+
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
         Selection = TrackSelection.FromOptions(VideoList.Items.Cast<TrackOption>(), AudioList.Items.Cast<TrackOption>(),

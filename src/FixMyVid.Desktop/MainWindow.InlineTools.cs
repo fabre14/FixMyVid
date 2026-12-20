@@ -29,7 +29,7 @@ public partial class MainWindow
         KeyDown += Dismiss;
         InlineToolHost.Content = panel;
         InlineToolPane.Visibility = Visibility.Visible;
-        WorkspaceNavigation.IsEnabled = ChooseFolderButton.IsEnabled = BrandCombo.IsEnabled =
+        WorkspaceNavigation.IsEnabled = ChooseFolderButton.IsEnabled =
             ProfileCombo.IsEnabled = AnalyzeButton.IsEnabled = SettingsButton.IsEnabled = false;
         RenderWorkspace();
         panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
@@ -42,7 +42,7 @@ public partial class MainWindow
             KeyDown -= Dismiss;
             InlineToolHost.Content = null;
             InlineToolPane.Visibility = Visibility.Collapsed;
-            WorkspaceNavigation.IsEnabled = ChooseFolderButton.IsEnabled = BrandCombo.IsEnabled =
+            WorkspaceNavigation.IsEnabled = ChooseFolderButton.IsEnabled =
                 ProfileCombo.IsEnabled = AnalyzeButton.IsEnabled = SettingsButton.IsEnabled = !_busy;
             if (_workspaceReady) RenderWorkspace();
         }

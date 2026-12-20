@@ -1,12 +1,12 @@
 <UserControl x:Class="FixMyVid.Next.RestorationEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Typography.NumeralAlignment="Tabular" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}"
+        Typography.NumeralAlignment="Tabular" Background="Transparent" Foreground="{StaticResource TextPrimary}"
         FontFamily="{StaticResource UiFont}" UseLayoutRounding="True">
     <UserControl.Resources>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="MinHeight" Value="30" />
         </Style>
         <Style x:Key="EditorField" TargetType="DockPanel">
-            <Setter Property="Margin" Value="0,0,10,2" />
+            <Setter Property="Margin" Value="0,0,12,8" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="Width" Value="61" />
@@ -49,20 +49,19 @@
             <Setter Property="Margin" Value="0,0,5,0" />
         </Style>
     </UserControl.Resources>
-    <Grid Margin="12,7,2,7">
+    <Grid Margin="0,3,0,3">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <StackPanel x:Name="Options">
-            <DockPanel Margin="0,0,10,5">
+            <DockPanel Margin="0,0,10,11">
                 <TextBlock x:Name="SourceFormatText" MaxWidth="200" TextTrimming="CharacterEllipsis" DockPanel.Dock="Right" Style="{StaticResource NumericText}"
                            Foreground="{StaticResource TextMuted}" Margin="8,0,0,0" />
-                <TextBlock x:Name="WindowHeading" DockPanel.Dock="Left" Text="Restoration" FontWeight="SemiBold" Margin="0,0,8,0" />
-                <TextBlock x:Name="SourceNameText" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" />
+                <TextBlock x:Name="SourceNameText" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
             </DockPanel>
-            <DockPanel x:Name="EditorNavigation" LastChildFill="False" Margin="0,0,10,7">
+            <DockPanel x:Name="EditorNavigation" LastChildFill="False" Margin="0,0,10,14">
                 <StackPanel x:Name="MediaKindOptions" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,12,0">
                     <RadioButton x:Name="VideoTab" Style="{StaticResource EditorTab}" Content="Video" IsChecked="True" Checked="Group_Changed" />
                     <RadioButton x:Name="AudioTab" Style="{StaticResource EditorTab}" Content="Audio" Checked="Group_Changed" />
@@ -119,6 +118,16 @@
                         <CheckBox x:Name="DoubleFpsCheck" Content="Double FPS with RIFE" VerticalAlignment="Center"
                               Margin="0,3,8,3" Click="Options_Changed" />
 
+                        <DockPanel x:Name="LoudnessOptions" Style="{StaticResource EditorField}">
+                            <TextBlock Text="Loudness" Style="{StaticResource FieldLabel}" />
+                            <ComboBox x:Name="LoudnessCombo" DisplayMemberPath="Label" SelectionChanged="Options_Changed"
+                            AutomationProperties.Name="Audio tracks to normalize with EBU R128" />
+                        </DockPanel>
+                        <TextBlock x:Name="HardwareAdvice" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
+                                   Margin="0,0,10,5" />
+            </UniformGrid>
+            <Expander x:Name="AdvancedPicture" Header="Picture and encoding" Margin="0,3,0,10" Foreground="{StaticResource TextMuted}">
+                <UniformGrid Columns="2" Margin="0,8,0,0">
                         <DockPanel x:Name="FieldOptions" Style="{StaticResource EditorField}">
                             <TextBlock Text="Fields" Style="{StaticResource FieldLabel}" />
                             <ComboBox x:Name="FieldCombo" SelectedIndex="0" SelectionChanged="Options_Changed" AutomationProperties.Name="Field order">
@@ -165,14 +174,8 @@
                             </ComboBox>
                         </DockPanel>
 
-                        <DockPanel x:Name="LoudnessOptions" Style="{StaticResource EditorField}">
-                            <TextBlock Text="Loudness" Style="{StaticResource FieldLabel}" />
-                            <ComboBox x:Name="LoudnessCombo" DisplayMemberPath="Label" SelectionChanged="Options_Changed"
-                            AutomationProperties.Name="Audio tracks to normalize with EBU R128" />
-                        </DockPanel>
-                        <TextBlock x:Name="HardwareAdvice" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
-                                   Margin="0,0,10,5" />
-            </UniformGrid>
+                </UniformGrid>
+            </Expander>
             <DockPanel x:Name="CropOptions" Margin="0,0,10,0">
                         <Button x:Name="DetectCropButton" Content="Detect black bars" Style="{StaticResource EditorButton}" Click="DetectCrop_Click" />
                         <CheckBox x:Name="ApplyCropCheck" Content="Apply crop" IsEnabled="False"
@@ -185,33 +188,44 @@
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Visibility="Collapsed" />
         </StackPanel>
         <StackPanel Grid.Row="2">
-        <DockPanel x:Name="OptionSummary" Margin="0,2,10,4">
+        <DockPanel x:Name="OptionSummary" Margin="0,12,10,10">
             <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
                 <TextBlock x:Name="DimensionsText" MaxWidth="205" TextTrimming="CharacterEllipsis" Style="{StaticResource NumericText}" Foreground="{StaticResource TextMuted}" />
                 <TextBlock x:Name="InterpolationText" MaxWidth="205" TextTrimming="CharacterEllipsis" Style="{StaticResource NumericText}" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
             </StackPanel>
             <TextBlock x:Name="GuideTitle" DockPanel.Dock="Left" FontWeight="SemiBold" Margin="0,0,8,0" Visibility="Collapsed"
                        ToolTip="{Binding Text, ElementName=DescriptionText}" />
-            <TextBlock x:Name="DescriptionText" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}"
+            <TextBlock x:Name="DescriptionText" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
         </DockPanel>
-        <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="0,5,0,0" Margin="0,0,10,0">
+        <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,10,0">
             <StackPanel>
+                <Border x:Name="SampleTime" Background="{StaticResource SelectionSurface}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Left" Width="92" Height="52" Background="{StaticResource AppBackground}" Margin="0,0,10,0">
+                            <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconVideo}" Stroke="{StaticResource TextMuted}" />
+                            <Image x:Name="SampleFrame" Stretch="Uniform" />
+                        </Grid>
+                        <Button x:Name="SampleButton" DockPanel.Dock="Right" Content="Preview &amp; compare" Padding="12,8" VerticalAlignment="Center"
+                                Style="{StaticResource PrimaryButton}" Click="Sample_Click" Margin="10,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="SampleTitle" FontWeight="SemiBold" Text="Side-by-side preview" />
+                            <TextBlock x:Name="SampleRange" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                            <Slider x:Name="SampleSlider" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True"
+                                    AutomationProperties.Name="Preview start time" SmallChange="1" LargeChange="20"
+                                    ValueChanged="PreviewPositionChanged" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <WrapPanel>
-                    <StackPanel x:Name="SampleTime" Orientation="Horizontal" Margin="0,0,5,0">
-                        <TextBlock Text="At" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,5,0" />
-                        <TextBox x:Name="SampleStartText" Text="0" Width="45" MinHeight="28" AutomationProperties.Name="Sample start in seconds" />
-                        <TextBlock Text="s" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="3,0,3,0" />
-                    </StackPanel>
-                    <Button x:Name="SampleButton" Content="Sample 20 s" Style="{StaticResource EditorButton}" Click="Sample_Click" />
-                    <Button x:Name="CompareButton" Content="Compare" Style="{StaticResource EditorButton}" Click="Compare_Click" Visibility="Collapsed"
+                    <Button x:Name="CompareButton" Content="Replay side by side" Style="{StaticResource EditorButton}" Click="Compare_Click" Visibility="Collapsed"
                             ToolTip="Play the same moment side by side, with the original on the left." />
                     <Button x:Name="OpenButton" Content="Open result" Style="{StaticResource EditorButton}" Click="Open_Click" Visibility="Collapsed" />
                     <Button x:Name="PresetsButton" Content="Presets" Style="{StaticResource EditorButton}" Click="Presets_Click" Visibility="Collapsed" />
                 </WrapPanel>
                 <ProgressBar x:Name="ProgressBar" Height="4" Margin="0,4,0,0" Visibility="Collapsed" />
                 <TextBlock x:Name="StatusText" Foreground="{StaticResource TextMuted}"
-                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+                           TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource NumericText}">
                             <Setter Property="Margin" Value="0,4,0,0" />

@@ -1,6 +1,6 @@
 # Persistent desktop queue
 
-Configure the conversion, restoration, crop or EBU R128 in the studio. Choose **Add to queue** in the bottom bar, then press **Enqueue**. **Settings** sets the default dispatch for new sessions and shares the parallel-job limit with **Queue**. Conversion batches create one job per source file so a retry affects only that file. Samples and command previews remain interactive.
+In the editor, open the arrow next to the main action and choose **Add to queue**. Check the destination, then press **Add to queue** to submit the job. **Settings** sets the default dispatch for new sessions and shares the parallel-job limit with **Queue**. Conversion batches create one job per source file so a retry affects only that file. Samples and command previews remain interactive.
 
 The **Queue** view shows the source, operation, status, progress, ETA when available and output. New completed jobs show the published file. Conversion records from older builds may only show the folder. The ETA includes total hours and disappears when the job finishes. Move pending jobs up or down to change priority. Retry failed, cancelled or interrupted jobs individually. Clearing completed jobs removes their queue records.
 

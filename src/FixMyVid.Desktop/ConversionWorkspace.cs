@@ -2,17 +2,26 @@ using System.Diagnostics;
 
 namespace FixMyVid.Next;
 
-internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVisionCount, bool ContainsHdr)
+internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVisionCount, bool ContainsHdr,
+    bool AllHaveAudio, bool AllHaveSubtitles)
 {
     public static ConversionScope FromFiles(IReadOnlyCollection<AnalysisItem> files) =>
         new(files.Count(item => item.CanToneMap), files.Count, files.Count(item => item.CanConvertDolbyVision),
-            files.Any(item => item.Hdr10 || item.DolbyVision));
+            files.Any(item => item.Hdr10 || item.DolbyVision),
+            files.All(item => AnalysisItem.HasTrack(item.AudioCodecs)),
+            files.All(item => AnalysisItem.HasTrack(item.SubtitleCodecs)));
 
     public string DefaultAction => DolbyVisionCount > 0 ? "DOVI_HDR10" : HdrCount > 0 ? "HDR10_SDR_HEVC" : "";
 
     public bool Offers(string? type) => type switch
     {
-        "CROP_BARS" or "NORMALIZE_R128" or "SCENE_CHAPTERS" => TotalCount == 1,
+        // A manual stream operation is rejected by the bridge if even one source lacks that track.
+        "AUDIO" => AllHaveAudio,
+        "SUBS" => AllHaveSubtitles,
+        "AUDIO_SUBS" => AllHaveAudio && AllHaveSubtitles,
+        "VIDEO_NO_SUBS" when !AllHaveSubtitles => false,
+        "NORMALIZE_R128" => TotalCount == 1 && AllHaveAudio,
+        "CROP_BARS" or "SCENE_CHAPTERS" => TotalCount == 1,
         "DOVI_HDR10" or "DOVI_SDR" => DolbyVisionCount > 0,
         "VIDEO" or "VIDEO_NO_SUBS" => !ContainsHdr && HdrCount == 0 && DolbyVisionCount == 0,
         _ when ConversionWorkspace.IsHdrToSdr(type) => HdrCount > 0,
@@ -56,7 +65,7 @@ internal static class ConversionWorkspace
     public static List<AnalysisItem> GetTargets(List<AnalysisItem> selected, string? type) =>
         IsDolbyAction(type) ? selected.Where(item => item.CanConvertDolbyVision).ToList() :
         IsHdrToSdr(type) ? selected.Where(item => item.CanToneMap).ToList() :
-        type == "RECOMMENDED" ? selected.Where(item => item.CanConvertDolbyVision || (item.HasSafeAutomaticConversion &&
+        type == "RECOMMENDED" ? selected.Where(item => item.PendingTracks != null || item.CanConvertDolbyVision || (item.HasSafeAutomaticConversion &&
             (!item.Hdr10 || item.SelectedConversionType is not ("VIDEO" or "VIDEO_NO_SUBS")))).ToList() :
         string.IsNullOrWhiteSpace(type) ? selected.Where(item => item.HasSafeAutomaticConversion).ToList() : selected;
 
@@ -81,7 +90,11 @@ internal static class ConversionWorkspace
             folder, profileId, includeSubfolders);
         if (!string.IsNullOrWhiteSpace(type)) AddOption(request, "-BridgeConversionType", type);
         if (IsDolbyAction(type) || type == "RECOMMENDED") AddOption(request, "-BridgeDolbyQuality", dolbyQuality);
-        AddFiles(request, files.Select(file => file.FilePath));
+        var sources = files.ToList();
+        var edits = sources.Where(file => file.PendingTracks != null)
+            .Select(file => new { file.FilePath, Tracks = file.PendingTracks }).ToArray();
+        if (edits.Length > 0) AddOption(request, "-BridgeTrackPlans", System.Text.Json.JsonSerializer.Serialize(edits));
+        AddFiles(request, sources.Select(file => file.FilePath));
         return request;
     }
 

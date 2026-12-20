@@ -36,6 +36,9 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _workspaceReady = false;
+            foreach (var image in _realized) CancelStill(image);
+            Stills.Clear();
+            _automaticScan?.Cancel();
             _sourceInspection?.Cancel();
         };
         Closing += CloseQueue;
@@ -54,29 +57,16 @@ public partial class MainWindow : Window
                     profile.GetProperty("name").GetString() ?? "Perfil compatible",
                     profile.TryGetProperty("brand", out var brand) ? brand.GetString() ?? "Otros" : "Otros"))
                 .ToList());
-            BrandCombo.ItemsSource = _profiles.Select(profile => profile.Brand).Distinct().OrderBy(brand => brand).ToList();
-            var savedProfileId = _preferences.ProfileId;
-            var initial = _profiles.FirstOrDefault(profile => profile.Id == savedProfileId) ?? _profiles.FirstOrDefault(profile => profile.Id == "samsung_tizen_qled") ?? _profiles.FirstOrDefault();
-            _loadingProfileSelection = true;
-            BrandCombo.SelectedItem = initial?.Brand;
-            PopulateProfileFamilies(initial?.Id);
-            _loadingProfileSelection = false;
         }
         catch
         {
             _profiles.Add(new ProfileOption("samsung_tizen_qled", "Samsung QLED / Neo QLED", "Samsung"));
-            BrandCombo.ItemsSource = new[] { "Samsung" };
-            _loadingProfileSelection = true;
-            BrandCombo.SelectedIndex = 0;
-            PopulateProfileFamilies("samsung_tizen_qled");
-            _loadingProfileSelection = false;
         }
-    }
-
-    private void BrandSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (BrandCombo.SelectedItem is not string brand) return;
-        PopulateProfileFamilies(_profiles.FirstOrDefault(profile => profile.Brand == brand)?.Id);
+        _loadingProfileSelection = true;
+        ProfileCombo.ItemsSource = _profiles.OrderBy(profile => profile.Brand).ThenBy(profile => profile.Name).ToList();
+        ProfileCombo.SelectedValue = _profiles.FirstOrDefault(p => p.Id == _preferences.ProfileId)?.Id
+            ?? _profiles.FirstOrDefault(p => p.Id == "samsung_tizen_qled")?.Id ?? _profiles.FirstOrDefault()?.Id;
+        _loadingProfileSelection = false;
     }
 
     private async void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -102,12 +92,16 @@ public partial class MainWindow : Window
         catch { return new UiPreferences(null); }
     }
 
-    private void PopulateProfileFamilies(string? preferredId)
+    private async void ChooseVideos_Click(object sender, RoutedEventArgs e)
     {
-        if (BrandCombo.SelectedItem is not string brand) return;
-        var families = _profiles.Where(profile => profile.Brand == brand).OrderBy(profile => profile.Name).ToList();
-        ProfileCombo.ItemsSource = families;
-        ProfileCombo.SelectedValue = families.FirstOrDefault(profile => profile.Id == preferredId)?.Id ?? families.FirstOrDefault()?.Id;
+        if (_busy || HasInlineTool) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Choose videos",
+            Multiselect = true,
+            Filter = "Video files|*.mkv;*.mp4;*.m4v;*.avi;*.mov;*.wmv;*.ts;*.m2ts;*.mpg;*.mpeg;*.webm;*.divx;*.flv|All files|*.*"
+        };
+        if (dialog.ShowDialog(this) == true) await OpenDropAsync(dialog.FileNames);
     }
 
     private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
@@ -166,7 +160,7 @@ public partial class MainWindow : Window
         _probes = [];
         _selectedFolder = folder;
         _droppedFiles = files;
-        FolderText.Text = files is null ? folder : files.Length == 1 ? files[0] : $"{files.Length} dropped files · {folder}";
+        FolderText.Text = files is null ? folder : files.Length == 1 ? files[0] : $"{files.Length} selected files · {folder}";
         _filtering = true;
         try { SearchText.Clear(); FilterCombo.SelectedIndex = 0; }
         finally { _filtering = false; }
@@ -198,6 +192,7 @@ public partial class MainWindow : Window
 
         try
         {
+            Stills.Clear();
             SetAnalysisBusy(true);
             ActivityText.Text = "Analyzing files and checking compatibility…";
             Library.Items.Clear(); UpdateDashboard(); ApplyFilter();
@@ -208,7 +203,7 @@ public partial class MainWindow : Window
             Library.Items.AddRange(result.Items ?? []);
             UpdateDashboard();
             ApplyFilter();
-            ActivityText.Text = Library.Items.Count == 0 ? "No supported videos found." : $"{Library.Items.Count} video(s) analysed · {result.ProfileName ?? profileId}";
+            ActivityText.Text = Library.Items.Count == 0 ? "No supported videos found." : "Analysis complete  ·  Originals unchanged";
         }
         catch (Exception ex)
         {
@@ -239,7 +234,9 @@ public partial class MainWindow : Window
     {
         if (_filtering) return;
         ClearOutput();
+        PlanScroll.ScrollToHome();
         UpdateDetails();
+        ScheduleQuickScan();
         UpdateQuickActions();
     }
 
@@ -310,9 +307,6 @@ public partial class MainWindow : Window
         UpdateQuickActions();
     }
 
-    private void AllFilesFilter_Click(object sender, RoutedEventArgs e) => SetFilter(LibraryFilter.All);
-    private void CompatibleFilter_Click(object sender, RoutedEventArgs e) => SetFilter(LibraryFilter.Compatible);
-    private void AttentionFilter_Click(object sender, RoutedEventArgs e) => SetFilter(LibraryFilter.Attention);
     private void SetFilter(LibraryFilter filter) => FilterCombo.SelectedValue = filter.ToString();
 
     private void ApplyFilter()
@@ -330,6 +324,7 @@ public partial class MainWindow : Window
         finally { _filtering = false; }
         if (previous != focus) ClearOutput();
         UpdateDetails();
+        ScheduleQuickScan();
         UpdateEmptyState();
         UpdateQuickActions();
     }
@@ -337,17 +332,33 @@ public partial class MainWindow : Window
     private void UpdateEmptyState()
     {
         if (EmptyText is null || FilesGrid is null) return;
-        EmptyState.Visibility = FilesGrid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTitle.Text = _selectedFolder is null ? "Open your video folder" : _busy ? "Scanning folder…" : Library.Items.Count == 0 ? "No videos found" : "No matching videos";
-        EmptyText.Text = _selectedFolder is null ? "Fix My Vid will inspect the videos when you open it." : Library.Items.Count > 0 ? "Try a different search or filter." : "";
+        var empty = FilesGrid.Items.Count == 0;
+        var start = Library.Items.Count == 0 && !_busy;
+        EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        StartActions.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTitle.Text = _busy ? "Scanning folder…" : _selectedFolder is null ? "Choose videos to work on" :
+            start ? "No videos to show" : "No matching videos";
+        EmptyText.Text = _busy ? "Reading video and audio tracks." : start ?
+            "Drop videos here or open a folder to check playback compatibility." : "Try a different search or filter.";
+        LibraryCount.Text = Library.Visible.Count == Library.Items.Count
+            ? $"{Library.Items.Count} video{(Library.Items.Count == 1 ? "" : "s")}"
+            : $"{Library.Visible.Count} of {Library.Items.Count} videos";
+        ApplyWorkspaceLayout();
     }
 
     private void UpdateDashboard()
     {
+        WorkspaceTitle.Text = _selectedFolder is null ? "Library" : new DirectoryInfo(_selectedFolder).Name;
+        WorkspaceTitle.ToolTip = FolderText.Text;
         var compatible = Library.Items.Count(item => item.Status == "OK");
-        TotalText.Text = Library.Items.Count.ToString();
-        CompatibleText.Text = compatible.ToString();
-        AttentionText.Text = (Library.Items.Count - compatible).ToString();
+        foreach (ComboBoxItem item in FilterCombo.Items)
+            item.Content = item.Tag switch
+            {
+                "All" => $"All files  ·  {Library.Items.Count}",
+                "Attention" => $"Review  ·  {Library.Items.Count - compatible}",
+                "Compatible" => $"Compatible  ·  {compatible}",
+                _ => item.Content
+            };
     }
 
     private void UpdateDetails()

@@ -10,13 +10,13 @@ Use **Show output** after a conversion, cut or web export to locate the publishe
 
 ## Save and apply a preset
 
-In **Conversion** or **Restoration**, including the inline crop and loudness tools, choose the settings and open **Presets**. Give the preset a name and optional description, then save it in the studio panel. **Import** and **Export** exchange versioned JSON presets. Exported presets contain settings and track positions, without source file paths or account credentials.
+In **Library** or **Restore**, including the inline crop and loudness tools, choose the settings and open **Presets**. Give the preset a name and optional description, then save it in the studio panel. **Import** and **Export** exchange versioned JSON presets. Exported presets contain settings and track positions, without source file paths or account credentials.
 
-Choose **Add selected files to queue** in the preset manager or open **Presets & watch folders** from the main sidebar. The app checks conversion eligibility against the current selection and validates restoration options against each source before running. A preset with crop enabled detects bars on each source and reports a failure if it cannot find a safe crop. Audio track numbers refer to the order in each source. Choose an all-track R128 preset when every audio track should be normalized. Codec, size, cadence, color handling and encoder settings are part of the preset.
+Choose **Add selected files to queue** in the preset manager or open **Workflows** from the top bar. The app checks conversion eligibility against the current selection and validates restoration options against each source before running. A preset with crop enabled detects bars on each source and reports a failure if it cannot find a safe crop. Audio track numbers refer to the order in each source. Choose an all-track R128 preset when every audio track should be normalized. Codec, size, cadence, color handling and encoder settings are part of the preset.
 
 ## Watch a folder
 
-1. Open **Presets & watch folders**, choose **New rule**, and select separate input and output folders, extensions and a preset.
+1. Open **Workflows**, choose **New rule**, and select separate input and output folders, extensions and a preset.
 2. Save the rule. New and edited rules start paused.
 3. Use **Activate / pause** to start scanning. An active rule also picks up existing eligible input files. Enable **Include subfolders** if needed.
 

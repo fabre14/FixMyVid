@@ -31,6 +31,9 @@ public partial class MainWindow
         if (!_workspaceReady || WorkspaceNavigation.SelectedItem is not ListBoxItem { Tag: string tag } ||
             !Enum.TryParse(tag, out _workspaceArea)) return;
         RenderWorkspace();
+        if (IsLoaded && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            WorkspaceBody.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(
+                .78, 1, TimeSpan.FromMilliseconds(125)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
     }
 
     private void NavigateTo(WorkspaceArea area)
@@ -44,25 +47,12 @@ public partial class MainWindow
         ClearOutput();
         var files = _workspaceArea is WorkspaceArea.Conversion or WorkspaceArea.Restoration or WorkspaceArea.Split or WorkspaceArea.WebExport;
         var showingTool = InlineToolPane.Visibility == Visibility.Visible;
-        FileWorkspace.Visibility = FileInspector.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.Width = new GridLength(files && !showingTool ? 266 : 0);
-        InspectorGap.Width = new GridLength(files && !showingTool ? 12 : 0);
-        WorkspaceTitle.Text = _workspaceArea == WorkspaceArea.Restoration ? "Restoration library" : "Video library";
-        InspectorTitle.Text = _workspaceArea == WorkspaceArea.Split ? "Split source" : "Source";
+        FileWorkspace.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         QueueWorkspace.Visibility = _workspaceArea == WorkspaceArea.Queue && !showingTool ? Visibility.Visible : Visibility.Collapsed;
         if (QueueWorkspace.Visibility == Visibility.Visible) RenderQueue();
         LogWorkspace.Visibility = _workspaceArea == WorkspaceArea.Logs && !showingTool ? Visibility.Visible : Visibility.Collapsed;
-        ContextTools.Visibility = _workspaceArea == WorkspaceArea.Conversion && !showingTool ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceContext.Text = _workspaceArea switch
-        {
-            WorkspaceArea.Restoration => "Video and audio restoration · one source at a time",
-            WorkspaceArea.Split => "Set In and Out, or export marked chapters and scenes.",
-            WorkspaceArea.WebExport => "Choose a destination profile or set a custom size.",
-            WorkspaceArea.Queue => "Set order, retry jobs or pause dispatch",
-            WorkspaceArea.Logs => "Activity from this session",
-            _ => ""
-        };
-        ConvertButton.Visibility = DispatchMode.Visibility = files && !showingTool ? Visibility.Visible : Visibility.Collapsed;
+        PlanScroll.ScrollToHome();
+        ApplyWorkspaceLayout();
         UpdateQuickActions();
     }
 
@@ -105,6 +95,8 @@ public partial class MainWindow
             }
             if (!IsLoaded || refresh != _toolRefresh) return;
             ToolFfmpeg.Text = StudioWorkspace.HasFfmpeg(settings) ? "Ready" : "Check settings";
+            Stills.Configure(StudioWorkspace.HasFfmpeg(settings) ? settings!.FfmpegDetected : null);
+            ReloadStills();
             var gpu = await StudioWorkspace.ProbeGpuAsync(settings);
             if (IsLoaded && refresh == _toolRefresh) ToolGpu.Text = gpu;
         }

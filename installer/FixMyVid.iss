@@ -1,5 +1,5 @@
 ﻿#define MyAppName "Fix My Vid"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Isaac Fàbregas"
 #define MyAppURL "https://github.com/fabre14/FixMyVid"
 #define MyAppExeName "FixMyVid.exe"
@@ -33,7 +33,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.2.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Fix My Vid desktop media toolkit
 VersionInfoProductName={#MyAppName}

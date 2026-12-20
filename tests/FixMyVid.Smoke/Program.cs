@@ -34,6 +34,15 @@ internal static partial class Program
             ffmpeg = settings.RootElement.GetProperty("FfmpegDetected").GetString()!;
             ffprobe = settings.RootElement.GetProperty("FfprobeDetected").GetString()!;
             Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
+            if (args.Contains("--check-fixes"))
+            {
+                LibraryHealthWorkflow().GetAwaiter().GetResult();
+                CropWorkflow().GetAwaiter().GetResult();
+                QuickWorkflow();
+                Integration().GetAwaiter().GetResult();
+                Console.WriteLine($"PASS: {checks} checks. Artifacts: {work}");
+                return 0;
+            }
             if (args.Contains("--benchmark-library"))
             {
                 var sample = Path.Combine(work, "source.mkv");
@@ -56,6 +65,12 @@ internal static partial class Program
             {
                 if (args.Contains("--esrgan")) EsrganBenchmarkAsync(args.Contains("--streaming-only"), args.Contains("--memory-stress")).GetAwaiter().GetResult();
                 else RestorationBenchmarkAsync(args.Contains("--cugan") ? RestorationMode.Cugan : RestorationMode.Span).GetAwaiter().GetResult();
+                return 0;
+            }
+            if (args.Contains("--studio-only"))
+            {
+                QuickWorkflow();
+                Console.WriteLine($"PASS: {checks} studio checks. Artifacts: {work}");
                 return 0;
             }
             LibraryHealthWorkflow().GetAwaiter().GetResult();
@@ -105,7 +120,7 @@ internal static partial class Program
         ComparisonLayoutWorkflow();
         var restoration = RestorationGuideWorkflow();
         var conversion = new ConversionEditor();
-        conversion.UpdateScope(new ConversionScope(1, 1, 0, true));
+        conversion.UpdateScope(ConversionScope.FromFiles([new AnalysisItem { Hdr10 = true, VideoCodec = "hevc", SubtitleCodecs = "subrip" }]));
         var combo = (System.Windows.Controls.ComboBox)conversion.FindName("ActionCombo");
         Check(conversion.ConversionType == "RECOMMENDED" &&
             combo.Items.Cast<System.Windows.Controls.ComboBoxItem>().Any(item => Equals(item.Tag, "HDR10_SDR_HEVC") && item.Visibility == Visibility.Visible),
@@ -132,6 +147,7 @@ internal static partial class Program
                 Check(((Window)view).Icon is not null, $"{view.GetType().Name} uses the bundled Windows icon");
             if (view is MainWindow main)
             {
+                CaptureStudio(main, "Welcome");
                 var list = main.Library.Items;
                 list.Add(JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Arrival (2016).mkv","VideoCodec":"hevc","Resolution":"3840x2160","AudioCodecs":"truehd, ac3","SubtitleCodecs":"subrip","Status":"AUDIO","SelectedConversionType":"AUDIO","Action":"Convert audio to AC3; copy the video unchanged."}""")!);
                 list.Add(JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Planet Earth S01E02.mkv","VideoCodec":"h264","Resolution":"1920x1080","AudioCodecs":"aac","SubtitleCodecs":"subrip","Status":"OK"}""")!);
@@ -140,10 +156,10 @@ internal static partial class Program
                 var grid = (System.Windows.Controls.DataGrid)main.FindName("FilesGrid"); grid.SelectedIndex = 0;
                 var dock = (System.Windows.Controls.DockPanel)((System.Windows.Controls.ContentControl)main.FindName("EditorHost")).Content;
                 var editor = (ConversionEditor)dock.Children[0];
-                var summary = (System.Windows.Controls.TextBlock)editor.FindName("ActionDescription");
+                var summary = (System.Windows.Controls.TextBlock)main.FindName("PlanTitle");
                 ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
                 var fix = (System.Windows.Controls.Button)main.FindName("ConvertButton");
-                Check(fix.IsEnabled && (string)fix.Content == "Run", "A focused row enables its recommended action without a batch checkbox");
+                Check(fix.IsEnabled && (string)fix.Content == "Create copy", "A focused row enables its recommended action without a batch checkbox");
                 Invoke("SetAnalysisBusy", true);
                 Check(!((System.Windows.Controls.Button)main.FindName("ChooseFolderButton")).IsEnabled && !grid.IsEnabled &&
                     !((System.Windows.Controls.TextBox)main.FindName("SearchText")).IsEnabled &&
@@ -161,9 +177,9 @@ internal static partial class Program
                 var dv = JsonSerializer.Deserialize<AnalysisItem>("""{"RelativePath":"Yellowjackets S03E04.mkv","DolbyVision":true,"VideoCodec":"hevc","Resolution":"3840x2160","Container":"mkv","AudioCodecs":"eac3","SubtitleCodecs":"subrip","Status":"REVISAR","SelectedConversionType":"AUDIO","Reasons":["Dolby Vision detected. Convert to HDR10 if playback fails or colors look purple."]}""")!;
                 list.Add(dv);
                 Invoke("UpdateDashboard"); Invoke("ApplyFilter"); grid.SelectedItem = dv;
-                Check(fix.IsEnabled && summary.Text.Contains("Dolby Vision → HDR10", StringComparison.Ordinal), "Focused Dolby Vision explains its recommended HDR10 action");
+                Check(fix.IsEnabled && summary.Text.Contains("Dolby Vision to HDR10", StringComparison.Ordinal), "Focused Dolby Vision explains its recommended HDR10 action");
                 Invoke("SelectVisible_Click", main, new RoutedEventArgs());
-                Check(summary.Text.Contains("2 of 4 selected videos"), "Mixed batches show how many videos have a recommended fix");
+                Check(summary.Text.Contains("2 of 4 videos") && ((System.Windows.Controls.TextBlock)main.FindName("PlanReason")).Text.Contains("2 excluded"), "Mixed batches show how many videos have a recommended fix");
                 Invoke("ClearSelection_Click", main, new RoutedEventArgs());
                 grid.SelectedItem = dv;
                 var dvTargets = ConversionWorkspace.GetTargets(list.Cast<AnalysisItem>().ToList(), "DOVI_HDR10");
@@ -186,6 +202,30 @@ internal static partial class Program
             (view as Window)?.Close();
         }
     }
+    private static System.Windows.Controls.Image? FindStill(DependencyObject node)
+    {
+        if (node is System.Windows.Controls.Image image && image.Name == "Still") return image;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindStill(VisualTreeHelper.GetChild(node, i)) is { } result) return result;
+        return null;
+    }
+
+    private static void CaptureStudio(MainWindow main, string section, int width = 1004, int height = 701)
+    {
+        var root = (FrameworkElement)main.Content;
+        root.Measure(new Size(width, height));
+        root.Arrange(new Rect(0, 0, width, height));
+        root.UpdateLayout();
+        main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        root.UpdateLayout();
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(Path.Combine(work, $"Studio-{section}.png"));
+        encoder.Save(stream);
+    }
+
     static void QuickWorkflow()
     {
         var folder = Directory.CreateDirectory(Path.Combine(work, "quick-workflow")).FullName;
@@ -210,6 +250,13 @@ internal static partial class Program
             }
 
             var open = typeof(MainWindow).GetMethod("OpenFolderAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var emptyFolder = Directory.CreateDirectory(Path.Combine(work, "empty-library")).FullName;
+            var emptyScan = (Task)open.Invoke(main, new object[] { emptyFolder })!;
+            WaitUntil(() => emptyScan.IsCompleted);
+            emptyScan.GetAwaiter().GetResult();
+            Check(((FrameworkElement)main.FindName("FileFilters")).Visibility == Visibility.Visible &&
+                ((FrameworkElement)main.FindName("StartActions")).Visibility == Visibility.Visible,
+                "Empty folders keep subfolder controls and both open actions available");
             var analysis = (Task)open.Invoke(main, new object[] { folder })!;
             WaitUntil(() => analysis.IsCompleted);
             analysis.GetAwaiter().GetResult();
@@ -220,6 +267,29 @@ internal static partial class Program
                 "The source inspector shows frame rate and pixel format from the scan");
             ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
             var navigation = (System.Windows.Controls.ListBox)main.FindName("WorkspaceNavigation");
+            main.Stills.Configure(ffmpeg);
+            CaptureStudio(main, "Library");
+            var item = grid.SelectedItem as AnalysisItem ?? throw new Exception("No selected source");
+            var frame = main.Stills.GetAsync(item, CancellationToken.None);
+            WaitUntil(() => frame.IsCompleted);
+            var repeat = main.Stills.GetAsync(item, CancellationToken.None);
+            Check(frame.Result is { IsFrozen: true } && repeat.IsCompletedSuccessfully && ReferenceEquals(frame.Result, repeat.Result),
+                "A library thumbnail decodes in memory and is reused for this source");
+            var row = (System.Windows.Controls.DataGridRow)grid.ItemContainerGenerator.ContainerFromIndex(0);
+            var image = FindStill(row) ?? throw new Exception("Missing library thumbnail");
+            image.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Check(image.Source != null, "A realized video row displays its source thumbnail");
+            CaptureStudio(main, "Library");
+            var toggle = (System.Windows.Controls.MenuItem)main.FindName("PreviewStills");
+            toggle.IsChecked = false;
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            ((FrameworkElement)main.Content).UpdateLayout();
+            Check(image.Source == null && image.FindResource("ThumbnailVisibility") is Visibility.Collapsed,
+                "Turning thumbnails off hides the frame and releases its image");
+            image.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            var reason = (System.Windows.Controls.TextBlock)main.FindName("PlanReason");
+            Check(!reason.Text.Contains("AC-3") && ((System.Windows.Controls.TextBlock)main.FindName("PlanAudio")).Text == "None",
+                "The output plan makes no audio promise on a silent video");
             var editorHost = (System.Windows.Controls.ContentControl)main.FindName("EditorHost");
             navigation.SelectedIndex = 1;
             WaitUntil(() => editorHost.Content is RestorationEditor);
@@ -235,6 +305,10 @@ internal static partial class Program
             navigation.SelectedIndex = 0;
             var conversion = (ConversionEditor)((System.Windows.Controls.DockPanel)editorHost.Content).Children[0];
             var action = (System.Windows.Controls.ComboBox)conversion.FindName("ActionCombo");
+            Check(action.Items.Cast<System.Windows.Controls.ComboBoxItem>()
+                .Where(option => option.Tag is "AUDIO" or "AUDIO_SUBS" or "SUBS" or "VIDEO_NO_SUBS" or "NORMALIZE_R128")
+                .All(option => option.Visibility == Visibility.Collapsed), "A silent video without subtitles only offers applicable actions");
+            // Programmatic selection must remain safe even if a hidden option is restored.
             action.SelectedItem = action.Items.Cast<System.Windows.Controls.ComboBoxItem>().Single(item => Equals(item.Tag, "NORMALIZE_R128"));
             WaitUntil(() => ((System.Windows.Controls.ContentControl)((System.Windows.Controls.DockPanel)editorHost.Content).Children[1]).Content is RestorationEditor);
             Check(((System.Windows.Controls.Button)main.FindName("ConvertButton")).IsEnabled == false,
@@ -278,10 +352,18 @@ internal static partial class Program
             var split = (SegmentEditor)editorHost.Content;
             ((System.Windows.Controls.ComboBox)split.FindName("CutEncoding")).SelectedIndex = 1;
             ((System.Windows.Controls.TextBox)split.FindName("OutTime")).Text = "00:00:00.500";
+            CaptureStudio(main, "Split");
             Check(convert.IsEnabled, "The dedicated Split view uses the shared Run action");
             convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             WaitUntil(() => convert.IsEnabled);
             Check(File.Exists(Path.Combine(folder, "Example_corte_01.mkv")), "The studio exports a manual cut from Split");
+            navigation.SelectedIndex = 3;
+            WaitUntil(() => editorHost.Content is WebExportEditor { HasSource: true });
+            CaptureStudio(main, "Web");
+            navigation.SelectedIndex = 4;
+            CaptureStudio(main, "Queue");
+            navigation.SelectedIndex = 5;
+            CaptureStudio(main, "Activity");
             navigation.SelectedIndex = 0;
             var nested = Directory.CreateDirectory(Path.Combine(folder, "nested")).FullName;
             var copied = Path.Combine(nested, "Example.mp4");
@@ -298,6 +380,27 @@ internal static partial class Program
             single.GetAwaiter().GetResult();
             Check(grid.Items.Count == 1 && grid.SelectedItem is AnalysisItem dropped && dropped.FilePath == twin,
                 "Dropping one video selects only that file");
+            var active = (AnalysisItem)grid.SelectedItem!;
+            WaitUntil(() => active.Health != null);
+            Check(active.Health is { Deep: false, Severity: HealthSeverity.OK }, "A focused video receives a quick check automatically");
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (var mode in new[] { "SelectedQuick", "SelectedDeep" })
+            {
+                active.Health = null;
+                typeof(MainWindow).GetMethod("CheckHealth_Click", flags)!.Invoke(main,
+                    [new System.Windows.Controls.MenuItem { Tag = mode }, new RoutedEventArgs()]);
+                WaitUntil(() => grid.IsEnabled);
+                Check(active.Health is { Severity: HealthSeverity.OK } && active.Health.Deep == mode.EndsWith("Deep") &&
+                    ((System.Windows.Controls.Expander)main.FindName("DetailsContent")).IsExpanded && picture.Text.Contains("12 FPS"),
+                    $"The {mode} scan opens the source details without losing metadata");
+            }
+            typeof(MainWindow).GetMethod("Tracks_Click", flags)!.Invoke(main, [main, new RoutedEventArgs()]);
+            WaitUntil(() => toolHost.Content is TracksPanel);
+            var tracksPanel = (TracksPanel)toolHost.Content;
+            typeof(TracksPanel).GetMethod("Apply_Click", flags)!.Invoke(tracksPanel, [tracksPanel, new RoutedEventArgs()]);
+            WaitUntil(() => active.PendingTracks != null);
+            Check(!Directory.EnumerateFiles(nested, "*_fixed*").Any() && convert.IsEnabled,
+                "Saving tracks creates no file and leaves the fix available");
             var pair = new[] { new AnalysisItem { FilePath = copied }, new AnalysisItem { FilePath = twin } };
             var planned = MediaBridge.RunAsync<ConversionPreviewResponse>(ConversionWorkspace.PrepareConversion(script,
                 folder, "samsung_tizen_qled", true, pair, "REMUX_CONTAINER", "18", preview: true));
@@ -524,6 +627,24 @@ internal static partial class Program
             "Published conversion reports 100 percent through the shared progress file");
         using var selection = await Bridge("-BridgeApplyTracks", "-BridgeVideoPosition", "0", "-BridgeAudioPosition", "0", "1", "-BridgeFilePath", first, second);
         Check(selection.RootElement.GetProperty("Converted").GetInt32() == 2, "Multiple exact audio tracks and no subtitles across batch");
+        var staged = new AnalysisItem { FilePath = first, PendingTracks = new TrackSelection([0], [1], [], false, false) };
+        var combined = ConversionWorkspace.PrepareConversion(script, work, "samsung_tizen_qled", false, [staged], "AUDIO", "18");
+        using var combinedResult = await MediaBridge.RunAsync<JsonDocument>(combined);
+        var combinedFile = combinedResult.RootElement.GetProperty("OutputPaths").EnumerateArray().Single().GetString()!;
+        using var combinedInfo = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", combinedFile));
+        var streamsKept = combinedInfo.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Check(streamsKept.Length == 2 && streamsKept[1].GetProperty("codec_name").GetString() == "ac3" &&
+            streamsKept[1].GetProperty("tags").GetProperty("language").GetString() == "eng",
+            "A single fix converts only the second audio track and removes subtitles");
+        var recipePath = Path.Combine(work, "queued-track-plan.json");
+        WorkflowJson.Write(recipePath, new QueueRecipe(JobKind.Conversion, first, work, "samsung_tizen_qled", false,
+            Conversion: "RECOMMENDED", Tracks: staged.PendingTracks));
+        var queuedFile = await QueuedMediaJobs.RunAsync(script, WorkflowJson.Read<QueueRecipe>(recipePath),
+            new Progress<RestorationProgress>(), CancellationToken.None);
+        using var queuedInfo = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", queuedFile));
+        var queuedStreams = queuedInfo.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Check(queuedStreams.Length == 2 && queuedStreams[1].GetProperty("tags").GetProperty("language").GetString() == "eng",
+            "A persisted recommended queue job retains the exact track plan");
         using var languages = await Bridge("-BridgeApplyLanguageProfile", "-BridgeAudioLanguage", "spa", "eng", "-BridgeRemoveAllSubtitles", "-BridgeFilePath", first, second);
         Check(languages.RootElement.GetProperty("Converted").GetInt32() == 2, "Spanish and English language batch");
         using var embed = await Bridge("-BridgeEmbedSrt", "-BridgeSrtPath", srt, "-BridgeFilePath", first);
@@ -562,7 +683,7 @@ internal static partial class Program
         using var broken = await Bridge("-BridgeAnalyze");
         Check(broken.RootElement.GetProperty("Items").EnumerateArray().Any(x => x.GetProperty("Status").GetString() == "ERROR"), "Corrupt media is an error row, not a crash");
         Check(original.SequenceEqual(await File.ReadAllBytesAsync(first)), "Original media remains byte-for-byte intact");
-        using var exactProbe = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", Path.Combine(work, "Prueba S01E01 [á]_fixed_1.mkv")));
+        using var exactProbe = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", selection.RootElement.GetProperty("OutputPaths")[0].GetString()!));
         var exactStreams = exactProbe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         Check(exactStreams.Count(x => x.GetProperty("codec_type").GetString() == "audio") == 2 && exactStreams.All(x => x.GetProperty("codec_type").GetString() != "subtitle"), "Exact stream selection matches the resulting media");
         foreach (var output in Directory.GetFiles(work, "*_fixed*.mkv"))

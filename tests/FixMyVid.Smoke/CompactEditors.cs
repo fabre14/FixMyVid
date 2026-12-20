@@ -18,6 +18,8 @@ internal static partial class Program
             root.Measure(viewport);
             root.Arrange(new Rect(viewport));
             root.UpdateLayout();
+            root.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            root.UpdateLayout();
         }
 
         bool Fits(FrameworkElement element)
@@ -41,22 +43,29 @@ internal static partial class Program
         var content = Find("ContentCombo").TranslatePoint(default, root);
         var goal = Find("GoalCombo").TranslatePoint(default, root);
         Check(goal.X > content.X && Math.Abs(goal.Y - content.Y) <= 1 &&
-            Fits(Find("SampleStartText")) && Fits(Find("SampleButton")),
+            Fits(Find("SampleSlider")) && Fits(Find("SampleButton")),
             "Setup uses two columns and keeps sample controls within the minimum-size studio");
         var host = (ContentControl)main.FindName("EditorHost");
         var sample = Find("SampleButton");
         Check(sample.TranslatePoint(new Point(0, sample.ActualHeight), host).Y <= host.ActualHeight,
             "The sample button stays entirely inside the panel at the minimum height");
-        var originalHeight = editor.ActualHeight;
+        var advanced = (Expander)Find("AdvancedPicture");
+        Check(!advanced.IsExpanded, "Encoding controls start folded away for a simple SDR video");
+        var action = (Button)main.FindName("ConvertButton");
+        var originalAction = action.TranslatePoint(default, root);
+        Capture("Video");
+        advanced.IsExpanded = true;
+        Layout();
         Check(Fits(Find("FieldCombo")) && Fits(Find("DetectCropButton")) && Fits(Find("PreCleanupCombo")) &&
             Fits(Find("CodecCombo")) && Fits(Find("EncoderCombo")) && Fits((Button)main.FindName("ConvertButton")),
             "Video setup, picture and output fit together at the minimum window size");
-        Capture("Video");
+        Capture("Advanced");
 
         ((RadioButton)Find("AudioTab")).IsChecked = true;
         Layout();
         Check(Find("EncoderOptions").Visibility == Visibility.Collapsed && Fits(Find("TrackCombo")) &&
-            editor.ActualHeight == originalHeight, "Video and Audio share the same panel height");
+            Fits(action) && originalAction == action.TranslatePoint(default, root), "Video and audio keep the primary action fixed");
+        Capture("Audio");
         ((RadioButton)Find("VideoTab")).IsChecked = true;
         ((ComboBox)Find("GoalCombo")).SelectedIndex = 1;
     }

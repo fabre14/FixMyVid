@@ -5,7 +5,7 @@ namespace FixMyVid.Next;
 
 public partial class ConversionEditor : UserControl
 {
-    private ConversionScope _scope = new(0, 0, 0, false);
+    private ConversionScope _scope = ConversionScope.FromFiles([]);
     private bool _updatingScope;
     internal Action? OptionsChanged { get; set; }
     internal Action? PreviewRequested { get; set; }
@@ -38,7 +38,7 @@ public partial class ConversionEditor : UserControl
 
     private void ActionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingScope || ActionDescription is null) return;
+        if (_updatingScope || !IsInitialized) return;
         RenderAction();
         OptionsChanged?.Invoke();
     }
@@ -47,18 +47,18 @@ public partial class ConversionEditor : UserControl
     {
         var state = _scope.Describe(SelectedAction);
         DolbyQualityPanel.Visibility = state.ShowDolbyQuality ? Visibility.Visible : Visibility.Collapsed;
-        ScopeText.Text = state.Scope;
-        ActionDescription.Text = state.Description;
+        ActionCombo.ToolTip = state.Description;
     }
 
     internal void UpdateAvailability(bool canPreview, bool canUsePresets, string? recommendation)
     {
         var standard = IsSpecialized ? Visibility.Collapsed : Visibility.Visible;
-        EditorHeading.Visibility = ActionDescription.Visibility = standard;
+        EditorHeading.Visibility = standard;
         PreviewButton.Visibility = PresetsButton.Visibility = CreatesSceneChapters ? Visibility.Collapsed : standard;
         PreviewButton.IsEnabled = canPreview;
         PresetsButton.IsEnabled = canUsePresets;
-        if (recommendation is not null) ActionDescription.Text = recommendation;
+        if (!canUsePresets && IsEnabled) PresetsButton.Visibility = Visibility.Collapsed;
+        PreviewButton.ToolTip = recommendation ?? _scope.Describe(SelectedAction).Description;
     }
 
     private void Preview_Click(object sender, RoutedEventArgs e) => PreviewRequested?.Invoke();

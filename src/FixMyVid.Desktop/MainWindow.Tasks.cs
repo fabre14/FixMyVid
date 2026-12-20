@@ -10,18 +10,19 @@ public partial class MainWindow
     private void SetAnalysisBusy(bool busy)
     {
         _busy = busy;
+        ScheduleQuickScan();
         _queue?.ForegroundBusy(busy);
-        if (!busy) WorkspaceEtaText.Text = "ETA · —";
+        if (!busy) WorkspaceEtaText.Text = "";
         WorkspaceNavigation.IsEnabled = !busy && !HasInlineTool;
         ChooseFolderButton.IsEnabled = !busy && !HasInlineTool;
         SettingsButton.IsEnabled = !busy;
-        BrandCombo.IsEnabled = !busy;
         ProfileCombo.IsEnabled = !busy;
         IncludeSubfoldersCheck.IsEnabled = !busy && _droppedFiles is null;
         SelectionTools.IsEnabled = !busy;
         FilesGrid.IsEnabled = SearchText.IsEnabled = FilterCombo.IsEnabled = FileFilters.IsEnabled = !busy;
         AnalyzeButton.IsEnabled = !busy;
         UpdateQuickActions();
+        UpdateEmptyState();
         AnalysisProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -82,13 +83,14 @@ public partial class MainWindow
 
     private void RevealOutput(string file)
     {
-        if (!File.Exists(file)) { ActivityText.Text = "The output is no longer available."; return; }
+        var directory = Directory.Exists(file);
+        if (!directory && !File.Exists(file)) { ActivityText.Text = "The output is no longer available."; return; }
         try
         {
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
             {
                 UseShellExecute = false,
-                Arguments = $"/select,\"{file}\""
+                Arguments = directory ? $"\"{file}\"" : $"/select,\"{file}\""
             });
         }
         catch (Exception ex) { ActivityText.Text = $"The output folder could not be opened: {ex.Message}"; }

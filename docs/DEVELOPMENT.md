@@ -14,7 +14,7 @@ dotnet run --project tests/FixMyVid.Smoke -c Release -- .
 
 The desktop build writes to `bin/Release/net8.0-windows/`. Run `Abrir_FixMyVid.cmd` from the checkout to open it. Tests generate synthetic media under ignored `tests/artifacts`; they need local FFmpeg/FFprobe and do not use the user's video library. Inno Setup 6 is needed only to build the installer.
 
-For quick desktop feedback, run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --ui-only`. This renders the studio off screen and checks selection, editor state, the subtitle key controls with an in-memory callback and layout. Run the full suite as well to exercise the media bridge, queue, watch folders, conversions and restoration.
+For quick desktop feedback, run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --ui-only`. This renders the studio off screen and checks selection, editor state, the subtitle key controls with an in-memory callback and layout. Use `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --studio-only` to include synthetic media analysis, thumbnail decoding, conversion, restoration and clip export through the desktop controls. Inspect the `Studio-*.png` and `Compact-*.png` captures in the reported artifacts folder. Run the full suite as well to exercise the media bridge, queue, watch folders, conversions and restoration.
 
 Run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --benchmark` with the native [RIFE](../tools-preparation/rife-stream/README.md) and [SPAN](../tools-preparation/span-stream/README.md) workers staged and the SPAN model package installed. Both runs use the same deterministic 12-second clip and output settings as the PNG baseline. The JSON report records total time, decoded frame count and peak intermediate PNG bytes. Append `--cugan` to benchmark Real-CUGAN with its verified package and a worker built with Real-CUGAN support. Append `--esrgan` for paired Real-ESRGAN CLI and streaming benchmarks of the film and animation models, with decoded frame count and SSIM. Stage the verified Real-ESRGAN package and build the worker with Real-ESRGAN support first. The smoke suite checks audio separately with a synthetic clip that includes a hard cut.
 
@@ -29,6 +29,10 @@ Run `dotnet run --project tests/FixMyVid.Smoke -c Release -- . --benchmark-libra
 The desktop passes the last successful scan's raw FFprobe entries over stdin only for library analysis. The combined keys and payloads are capped at 4,194,304 characters. Keys include the absolute path, byte length and UTC modification time of the video and FFprobe executable. Identical lengths and timestamps can conceal replacements. Use **Rescan folder** to bypass the cache. Opening another library also clears it. Playback rules run on every scan, and preview, conversion and integrity checks read the source independently.
 
 On the 1.1.0 development machine, the off-screen filter benchmark measured a median of 7.23 ms and a maximum of 59.57 ms per edit. Scanning 30 synthetic videos took 1,816 ms cold, 806 ms on a profile switch with all 30 probes reused, and 1,807 ms on a forced rescan. Changing one timestamp or damaging one entry retained 29 hits. These are local measurements of library operations only.
+
+### Desktop 1.2.0 validation · 2026-12-20
+
+The Release build completed without warnings or errors. All 478 local checks and 20 simulated NVENC fallback runs passed. The unsigned installer passed installation, shortcut launch, a synthetic conversion and uninstall in Windows Sandbox build 26100 with .NET 8 provisioned. The output survived uninstall and the original SHA-256 stayed unchanged. SmartScreen, the runtime prompt and the first model download were outside this test.
 
 ### Desktop 1.1.0 validation · 2026-12-19
 
@@ -59,6 +63,8 @@ On the profiled 12-second fixture, x4plus ran for 319.7 s with 313.6 s inside sc
 | Area | Responsibility |
 | --- | --- |
 | `src/FixMyVid.Desktop/MainWindow.xaml.cs` | Desktop navigation, library events and inspector |
+| `MainWindow.Library.cs`, `OutputPlan.cs` | List and table layouts, track changes, batch summaries and expected filenames |
+| `MainWindow.Thumbnails.cs` | Cancellable FFmpeg previews for realized rows and a 96-frame memory cache |
 | `LibraryViewModel.cs` | Filtered rows, batch safety, focused fallback and season matching |
 | `WorkflowQueue.cs`, `WorkflowAutomation.cs` | Scheduling, durable state, presets and watch rules |
 | `MainWindow.Conversions.cs`, `MainWindow.Preview.cs` | Conversion and track workflows |

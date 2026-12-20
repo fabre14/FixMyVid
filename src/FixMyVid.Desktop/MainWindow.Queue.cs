@@ -46,20 +46,50 @@ public partial class MainWindow
     private void RenderQueue()
     {
         if (_queue is not { } queue || _closingQueue) return;
+        ShowQueue(queue.Snapshot, queue.StorageError);
+    }
+
+    internal void ShowQueue(QueueSnapshot state, string? storageError)
+    {
         _renderingQueue = true;
-        var state = queue.Snapshot;
         if (_workspaceArea == WorkspaceArea.Queue)
         {
             var selected = (QueueJobs.SelectedItem as QueueJob)?.Id;
+            QueueEmpty.Visibility = state.Jobs.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            QueueJobs.Visibility = state.Jobs.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ClearFinished.Visibility = state.Jobs.Any(job => job.State == JobState.Completed) ? Visibility.Visible : Visibility.Collapsed;
             QueueJobs.ItemsSource = state.Jobs;
             QueueJobs.SelectedItem = state.Jobs.FirstOrDefault(job => job.Id == selected);
         }
         QueuePause.Content = state.Paused ? "Resume queue" : "Pause queue";
         QueueLimit.SelectedIndex = state.Limit - 1;
-        QueueStateText.Text = queue.StorageError ??
+        QueueStateText.Text = storageError ??
             $"{(state.Paused ? "Paused · " : "")}{state.Jobs.Count(job => job.State == JobState.Running)} running · {state.Jobs.Count(job => job.State == JobState.Pending)} waiting";
+        var activeCount = state.Jobs.Count(job => job.State is JobState.Pending or JobState.Running);
+        QueueBadge.Text = activeCount > 0 ? $"  {activeCount}" : "";
+        QueueBadge.ToolTip = QueueStateText.Text;
         QueueSidebarText.Text = $"Queue · {QueueStateText.Text} · limit {state.Limit}";
         _renderingQueue = false;
+    }
+
+    private void ReturnToLibrary_Click(object sender, RoutedEventArgs e) => NavigateTo(WorkspaceArea.Conversion);
+
+    private void QueueSelection_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (QueueJobs.SelectedItem is not QueueJob job)
+        {
+            JobInspector.Visibility = Visibility.Collapsed;
+            return;
+        }
+        JobInspector.Visibility = Visibility.Visible;
+        JobTitle.Text = job.Name;
+        JobTitle.ToolTip = job.Recipe.Source;
+        JobNote.Text = job.Output ?? job.Message;
+        MoveUp.Visibility = MoveDown.Visibility = job.State == JobState.Pending ? Visibility.Visible : Visibility.Collapsed;
+        RetryJob.Visibility = job.State is JobState.Failed or JobState.Cancelled or JobState.Interrupted ? Visibility.Visible : Visibility.Collapsed;
+        CancelJob.Visibility = job.State is JobState.Running or JobState.Pending ? Visibility.Visible : Visibility.Collapsed;
+        RevealJob.Visibility = job.State == JobState.Completed && !string.IsNullOrEmpty(job.Output) ? Visibility.Visible : Visibility.Collapsed;
+        RemoveJob.Visibility = job.State == JobState.Running ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void EditQueue(Action<WorkflowQueue> change)
@@ -90,6 +120,7 @@ public partial class MainWindow
     private async void QueueJob_Click(object sender, RoutedEventArgs e)
     {
         if (QueueJobs.SelectedItem is not QueueJob job || sender is not Button { Tag: string action }) return;
+        if (action == "Reveal" && job.Output is { } output) { RevealOutput(output); return; }
         if (action == "Remove" && job.WatchReceipt is not null && job.State is not (JobState.Running or JobState.Completed))
         {
             var choice = await ChooseInlineAsync("Remove watched job", job.Name +

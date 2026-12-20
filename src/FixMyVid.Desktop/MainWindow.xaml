@@ -6,353 +6,584 @@
         <CommandBinding Command="ApplicationCommands.Open" Executed="ChooseFolder_Click" />
         <CommandBinding Command="ApplicationCommands.Find" Executed="FocusSearch_Executed" />
     </Window.CommandBindings>
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="16">
-                <StackPanel DockPanel.Dock="Top">
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,22">
-                        <ContentControl ContentTemplate="{StaticResource BrandMark}" Width="28" Height="28" Margin="0,0,8,0" VerticalAlignment="Center" Focusable="False" />
-                        <TextBlock Text="Fix My Vid" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" />
-                    </StackPanel>
-                    <ListBox x:Name="WorkspaceNavigation" Style="{StaticResource StudioList}" BorderThickness="0"
-                             ItemContainerStyle="{StaticResource NavigationItem}" SelectedIndex="0"
-                             SelectionChanged="WorkspaceNavigation_Changed" AutomationProperties.Name="Workspace navigation">
-                        <ListBoxItem Tag="Conversion"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconConversion}" Margin="0,0,10,0" /><TextBlock Text="Conversion" /></StackPanel></ListBoxItem>
-                        <ListBoxItem Tag="Restoration"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconRestoration}" Margin="0,0,10,0" /><TextBlock Text="Restoration" /></StackPanel></ListBoxItem>
-                        <ListBoxItem Tag="Split"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconCrop}" Margin="0,0,10,0" /><TextBlock Text="Split" /></StackPanel></ListBoxItem>
-                        <ListBoxItem Tag="WebExport"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconConversion}" Margin="0,0,10,0" /><TextBlock Text="Web export" /></StackPanel></ListBoxItem>
-                        <ListBoxItem Tag="Queue"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconQueue}" Margin="0,0,10,0" /><TextBlock Text="Queue" /></StackPanel></ListBoxItem>
-                        <ListBoxItem Tag="Logs"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconLogs}" Margin="0,0,10,0" /><TextBlock Text="Logs" /></StackPanel></ListBoxItem>
-                    </ListBox>
-                    <Expander x:Name="ContextTools" Header="Conversion tools" Margin="6,12,0,0" Foreground="{StaticResource TextMuted}">
-                        <StackPanel Margin="10,4,0,0">
-                            <Button Content="Media tracks" Click="Tracks_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" />
-                            <Button Content="Subtitle tools" Click="Subtitles_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" />
-                        </StackPanel>
-                    </Expander>
-                    <TextBlock x:Name="WorkspaceContext" Margin="6,12,0,0" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+    <Window.Resources>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Padding" Value="7" />
+        </Style>
+        <Style x:Key="TrackLine" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,9" />
+        </Style>
+        <Style x:Key="TrackName" TargetType="TextBlock">
+            <Setter Property="Width" Value="98" />
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        </Style>
+        <Style x:Key="Rule" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{StaticResource Divider}" />
+        </Style>
+    </Window.Resources>
+    <Grid Background="{StaticResource AppBackground}" TextElement.FontSize="13" TextElement.Foreground="{StaticResource TextPrimary}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="57" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Padding="18,0,14,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
+                    <ContentControl ContentTemplate="{StaticResource BrandMark}" Width="32" Height="32" VerticalAlignment="Center" Focusable="False" />
+                    <TextBlock Text="Fix My Vid" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold" Margin="6,0,0,0" />
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom">
-                    <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="0,12,0,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="AutomationButton" Style="{StaticResource FlatButton}" Click="Workflow_Click" ToolTip="Presets and watch folders" AutomationProperties.Name="Presets and watch folders">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSliders}" />
+                            <TextBlock Text="Workflows" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SettingsButton" Style="{StaticResource ToolButton}" Click="Settings_Click" ToolTip="Settings" AutomationProperties.Name="Settings">
+                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSettings}" />
+                    </Button>
+                </StackPanel>
+                <ListBox x:Name="WorkspaceNavigation" Background="Transparent" BorderThickness="0" Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         ItemContainerStyle="{StaticResource NavigationItem}" SelectedIndex="0"
+                         SelectionChanged="WorkspaceNavigation_Changed" AutomationProperties.Name="Workspace navigation">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox">
+                            <Border Background="{StaticResource AppBackground}"><ItemsPresenter /></Border>
+                        </ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    <ListBoxItem Tag="Conversion"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconLibrary}" Margin="0,0,8,0" /><TextBlock Text="Library" /></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="Restoration"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconRestoration}" Margin="0,0,8,0" /><TextBlock Text="Restore" /></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="Split"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSplit}" Margin="0,0,8,0" /><TextBlock Text="Split" /></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="WebExport"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconExport}" Margin="0,0,8,0" /><TextBlock Text="Web export" /></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="Queue"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconQueue}" Margin="0,0,8,0" /><TextBlock Text="Queue" /><TextBlock x:Name="QueueBadge" FontWeight="SemiBold" Foreground="{StaticResource Accent}" /></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="Logs"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconLogs}" Margin="0,0,8,0" /><TextBlock Text="Activity" /></StackPanel></ListBoxItem>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1" x:Name="WorkspaceBody">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="InspectorColumn" Width="0.74*" />
+            </Grid.ColumnDefinitions>
+
+            <Grid x:Name="FileWorkspace">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="18,17,14,14">
+                    <Button DockPanel.Dock="Right" x:Name="AnalyzeButton" Style="{StaticResource ToolButton}" Click="Analyze_Click" ToolTip="Rescan folder from disk" AutomationProperties.Name="Rescan folder">
+                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconRefresh}" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Click="ChooseVideos_Click"
+                            Visibility="{Binding Visibility, ElementName=ChooseFolderButton}" IsEnabled="{Binding IsEnabled, ElementName=ChooseFolderButton}"
+                            ToolTip="Open one or more videos" AutomationProperties.Name="Open file">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconVideo}" />
+                            <TextBlock Text="Open file" Margin="7,0,0,0" Visibility="{Binding Visibility, ElementName=OpenFolderLabel}" />
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" x:Name="ChooseFolderButton" Style="{StaticResource FlatButton}" Click="ChooseFolder_Click" ToolTip="Open folder (Ctrl+O)" AutomationProperties.Name="Open folder">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconFolder}" />
+                            <TextBlock x:Name="OpenFolderLabel" Text="Open folder" Margin="7,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
+                        <TextBlock x:Name="WorkspaceTitle" Text="Library" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="LibraryCount" FontSize="12" Margin="0,3,0,0" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1" x:Name="FileFilters" Margin="18,0,14,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="142" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <TextBox x:Name="SearchText" Padding="31,5,8,5" VerticalContentAlignment="Center" AutomationProperties.Name="Search videos" ToolTip="Search filenames (Ctrl+F)" TextChanged="SearchText_Changed" />
+                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSearch}" Margin="9,0,0,0" HorizontalAlignment="Left" />
+                        <TextBlock Text="Search videos" Margin="31,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" IsHitTestVisible="False">
+                            <TextBlock.Style><Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                            </Style></TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <ComboBox x:Name="FilterCombo" SelectedValuePath="Tag" Grid.Column="1" Margin="8,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filter videos" SelectionChanged="FilterSelectionChanged">
+                        <ComboBoxItem Tag="All" Content="All files" />
+                        <ComboBoxItem Tag="Attention" Content="Needs attention" />
+                        <ComboBoxItem Tag="Compatible" Content="Compatible" />
+                        <ComboBoxItem Tag="Errors" Content="Errors" />
+                        <ComboBoxItem Tag="Issues" Content="Health issues" />
+                        <ComboBoxItem Tag="Warnings" Content="Health warnings" />
+                        <ComboBoxItem Tag="HealthErrors" Content="Health errors" />
+                    </ComboBox>
+                    <Button x:Name="DensityButton" Grid.Column="2" Margin="6,0,0,0" Style="{StaticResource ToolButton}" Click="Density_Click" ToolTip="Show technical table" AutomationProperties.Name="Switch library layout">
+                        <Path x:Name="DensityIcon" Style="{StaticResource StudioIcon}" Data="{StaticResource IconTable}" />
+                    </Button>
+                    <Button x:Name="SelectionTools" Grid.Column="3" Style="{StaticResource ToolButton}" Click="OpenMenu_Click" ToolTip="Selection, integrity checks and reports" AutomationProperties.Name="Library tools">
+                        <Path Style="{StaticResource StudioIcon}" StrokeThickness="3" Data="{StaticResource IconMore}" />
+                        <Button.ContextMenu><ContextMenu>
+                            <MenuItem Header="Open videos…" Click="ChooseVideos_Click" />
+                            <Separator />
+                            <MenuItem x:Name="PreviewStills" Header="Show video thumbnails" IsCheckable="True" IsChecked="True" Click="PreviewStills_Click" />
+                            <Separator />
+                            <MenuItem Header="Select visible videos" Click="SelectVisible_Click" />
+                            <MenuItem Header="Select detected season" Click="SelectSeason_Click" />
+                            <MenuItem Header="Clear batch selection" Click="ClearSelection_Click" />
+                            <Separator />
+                            <MenuItem StaysOpenOnClick="True">
+                                <MenuItem.Header><CheckBox x:Name="IncludeSubfoldersCheck" Content="Include subfolders" IsChecked="True" Foreground="{StaticResource TextPrimary}" Click="IncludeSubfolders_Click" /></MenuItem.Header>
+                            </MenuItem>
+                            <MenuItem Header="Analyze integrity">
+                            <MenuItem Header="Check selected · quick" Tag="SelectedQuick" Click="CheckHealth_Click" />
+                            <MenuItem Header="Check selected · deep" Tag="SelectedDeep" Click="CheckHealth_Click" />
+                            <MenuItem Header="Check library · quick" Tag="LibraryQuick" Click="CheckHealth_Click" />
+                            <MenuItem Header="Check library · deep" Tag="LibraryDeep" Click="CheckHealth_Click" />
+                            </MenuItem>
+                            <MenuItem Header="Select files with health issues" Click="SelectHealthIssues_Click" />
+                            <MenuItem Header="Export health report…" Click="ExportHealth_Click" />
+                            <Separator />
+                            <MenuItem Header="Export report…" Click="ExportReport_Click" />
+                        </ContextMenu></Button.ContextMenu>
+                    </Button>
+                </Grid>
+                <WrapPanel x:Name="BatchNotice" Visibility="Collapsed" Grid.Row="2" Margin="18,0,16,10">
+                    <TextBlock x:Name="BatchStatus" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="310" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="ShowBatch" Content="Show all" Click="ShowBatch_Click" Margin="0,0,4,0" />
+                    <Button x:Name="UseVisible" Content="Keep visible marks" Click="UseVisible_Click" Margin="0,0,4,0" />
+                    <Button Content="Clear batch" Click="ClearSelection_Click" />
+                </WrapPanel>
+                <DataGrid Grid.Row="3" x:Name="FilesGrid" Style="{StaticResource StudioTable}" AutoGenerateColumns="False"
+                          IsReadOnly="True" CanUserAddRows="False" CanUserReorderColumns="False" GridLinesVisibility="None"
+                          EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" HeadersVisibility="None"
+                          SelectionMode="Single" SelectionUnit="FullRow" SelectionChanged="FilesGrid_SelectionChanged"
+                          Background="{StaticResource AppBackground}" RowBackground="{StaticResource AppBackground}"
+                          AlternatingRowBackground="{StaticResource AppBackground}" RowHeight="76"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Videos">
+                    <DataGrid.Resources>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{StaticResource SelectionSurfaceColor}" />
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
+                        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="{StaticResource SurfaceRaisedColor}" />
+                        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource Divider}" />
+                            <Setter Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter Property="Padding" Value="5,8" />
+                            <Setter Property="FontSize" Value="11" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Style>
+                        <Visibility x:Key="ThumbnailVisibility">Visible</Visibility>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource Divider}" />
+                            <Setter Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter Property="MinHeight" Value="36" />
+                            <Style.Triggers>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsSelected" Value="False" /></MultiTrigger.Conditions>
+                                    <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+                                </MultiTrigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource SelectionSurface}" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type DataGridCell}">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HeadersVisibility, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="Column">
+                                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                                    <Setter Property="Padding" Value="5,0" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Column.DisplayIndex, RelativeSource={RelativeSource Self}}" Value="0">
+                                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="0" />
+                                </DataTrigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource SelectionSurface}" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.Resources>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="43" CanUserResize="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Border x:Name="Stripe" Width="3" Background="{StaticResource Accent}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                        <CheckBox AutomationProperties.Name="Include file in batch" IsChecked="{Binding SelectedForAction, Mode=TwoWay}" Click="ActionSelectionChanged" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                            <Setter TargetName="Stripe" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn x:Name="PosterColumn" Width="*" MinWidth="280">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,14,0" VerticalAlignment="Center" ToolTip="{Binding RelativePath}">
+                                        <Border x:Name="Frame" Visibility="{DynamicResource ThumbnailVisibility}" Width="84" Height="48" Margin="0,0,14,0" CornerRadius="5" Background="{StaticResource SurfaceRaised}">
+                                            <Grid>
+                                                <Path Data="{StaticResource IconFilm}" Style="{StaticResource StudioIcon}" Stroke="{StaticResource TextMuted}" />
+                                                <Image x:Name="Still" Loaded="Still_Loaded" Unloaded="Still_Unloaded" DataContextChanged="Still_Changed" IsVisibleChanged="Still_Changed"
+                                                       Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                                    <Image.Clip><RectangleGeometry Rect="0,0,84,48" RadiusX="5" RadiusY="5" /></Image.Clip>
+                                                </Image>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock x:Name="Verdict" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"
+                                                   Text="{Binding DisplayStatus}" Foreground="{StaticResource WarningText}" Margin="9,0,0,0" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock VerticalAlignment="Center" Text="{Binding LibrarySummary}" Margin="0,4,0,0" Foreground="{StaticResource TextMuted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="Integrity" Text="{Binding HealthLabel, StringFormat=Integrity · {0}}" Foreground="{StaticResource WarningText}" Visibility="Collapsed" FontSize="11" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Status}" Value="OK">
+                                            <Setter TargetName="Verdict" Property="Foreground" Value="{StaticResource SuccessText}" />
+                                            <Setter TargetName="Verdict" Property="Text" Value="✓  Compatible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="ERROR">
+                                            <Setter TargetName="Verdict" Property="Foreground" Value="{StaticResource ErrorText}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HealthLabel}" Value="Warning"><Setter TargetName="Integrity" Property="Visibility" Value="Visible" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding HealthLabel}" Value="Error">
+                                            <Setter TargetName="Integrity" Property="Visibility" Value="Visible" />
+                                            <Setter TargetName="Integrity" Property="Foreground" Value="{StaticResource ErrorText}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Visibility="Collapsed" Header="File" Binding="{Binding RelativePath}" Width="2.2*" MinWidth="136">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="ToolTip" Value="{Binding RelativePath}" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTemplateColumn Visibility="Collapsed" Header="Video" Width="1.15*" MinWidth="124">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding VideoDimensions}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding VideoRange}" FontSize="10" Foreground="{StaticResource TextMuted}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding VideoRange}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Visibility="Collapsed" Header="Audio" Binding="{Binding AudioCodecs, TargetNullValue=—}" Width="1.05*" MinWidth="91">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding AudioCodecs}" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Visibility="Collapsed" Header="Health" Binding="{Binding HealthLabel}" Width="75" />
+                        <DataGridTemplateColumn Visibility="Collapsed" Header="Status" Width="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="{StaticResource ControlRadius}" Padding="8,3" HorizontalAlignment="Left">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="OK">
+                                                        <Setter Property="Background" Value="{StaticResource SuccessSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="REVISAR">
+                                                        <Setter Property="Background" Value="{StaticResource WarningSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="REMUX">
+                                                        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="AUDIO">
+                                                        <Setter Property="Background" Value="{StaticResource WarningSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="SUBS">
+                                                        <Setter Property="Background" Value="{StaticResource WarningSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="AUDIO_SUBS">
+                                                        <Setter Property="Background" Value="{StaticResource WarningSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="VIDEO">
+                                                        <Setter Property="Background" Value="{StaticResource ErrorSurface}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="ERROR">
+                                                        <Setter Property="Background" Value="{StaticResource ErrorSurface}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                            <TextBlock Text="{Binding DisplayStatus}" Foreground="White" FontWeight="SemiBold" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Visibility="Collapsed" Header="Output" Binding="{Binding RecommendedOutput}" Width="0.85*" MinWidth="83">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding RecommendedOutputHint}" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel Grid.Row="3" x:Name="EmptyState" VerticalAlignment="Center" Margin="22" HorizontalAlignment="Center">
+                    <Viewbox Width="182" Height="112" Margin="0,0,0,10" HorizontalAlignment="Center" IsHitTestVisible="False">
+                        <Canvas Width="182" Height="112">
+                            <Rectangle Canvas.Left="11" Canvas.Top="11" Width="160" Height="90" RadiusX="8" RadiusY="8">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint=".2,1">
+                                        <GradientStop Color="#34547A" Offset="0" />
+                                        <GradientStop Color="#B39298" Offset=".43" />
+                                        <GradientStop Color="#F3BA8E" Offset=".63" />
+                                        <GradientStop Color="#467092" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Ellipse Canvas.Left="107" Canvas.Top="35" Width="22" Height="22" Fill="#FFDFB1" />
+                            <Path Fill="#876F83" Data="M11,61 L31,47 48,51 66,34 85,53 95,49 114,61 144,46 156,51 171,42 V68 H11Z" />
+                            <Path Fill="#364A67" Data="M11,53 L24,61 35,58 51,71 76,75 88,83 72,101 H19 Q11,101 11,93Z M171,54 L149,68 139,74 121,77 112,87 90,101 H163 Q171,101 171,93Z" />
+                            <Path Stroke="#FFE2BC" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M95,72 H122 M102,76 H115 M96,80 H108 M99,84 H105" />
+                            <Path Fill="#1E3049" Data="M11,73 Q36,75 53,89 L79,101 H19 Q11,101 11,93Z M171,69 L146,83 119,92 106,101 H163 Q171,101 171,93Z" />
+                            <Path Data="M1,22 V2 H21 M161,110 H181 V90" Stroke="{StaticResource Accent}" StrokeLineJoin="Round" StrokeThickness="2.5" />
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock x:Name="EmptyTitle" Text="Choose videos to work on" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" Margin="0,8,0,6" />
+                    <TextBlock x:Name="EmptyText" Text="Drop videos here or open a folder to check playback compatibility." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center" />
+                    <StackPanel x:Name="StartActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                        <Button Style="{StaticResource PrimaryButton}" Padding="22,10" Content="Open folder" Click="ChooseFolder_Click" />
+                        <Button Style="{StaticResource SecondaryButton}" Padding="22,10" Margin="10,0,0,0" Content="Open videos" Click="ChooseVideos_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+            <Border x:Name="FileInspector" Grid.Column="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Divider}" BorderThickness="1,0,0,0">
+                <DockPanel>
+                    <Border x:Name="ActionFooter" DockPanel.Dock="Bottom" Padding="22,13,22,18" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0">
                         <StackPanel>
-                            <TextBlock Text="System" Style="{StaticResource CompactLabel}" Margin="0,0,0,7" />
-                            <TextBlock x:Name="QueueSidebarText" Text="Queue · Loading…" TextWrapping="Wrap" Style="{StaticResource NumericText}" Margin="0,0,0,8" />
-                            <TextBlock x:Name="LibrarySidebarText" Text="No folder open" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,8" />
+                            <TextBlock x:Name="DestinationCaption" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                            <DockPanel Margin="0,5,0,14">
+                                <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconFolder}" Margin="0,0,8,0" Stroke="{StaticResource TextMuted}" />
+                                <TextBlock x:Name="OutputLocationText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel>
+                                <ComboBox x:Name="DispatchMode" DockPanel.Dock="Right" Width="44" Height="42" Margin="4,0,0,0" SelectedIndex="0"
+                                          ToolTip="Choose Run now or Add to queue" AutomationProperties.Name="Job dispatch" SelectionChanged="DispatchMode_Changed">
+                                    <ComboBox.Template>
+                                        <ControlTemplate TargetType="ComboBox">
+                                            <Grid>
+                                                <ToggleButton IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand" Focusable="False">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border x:Name="Face" Background="{StaticResource SurfaceRaised}" BorderBrush="{StaticResource Divider}" BorderThickness="1" CornerRadius="6">
+                                                                <Path Width="12" Height="7" Data="M1,1 L6,6 L11,1" StrokeThickness="1.6" Stroke="{StaticResource TextPrimary}" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Top" IsOpen="{TemplateBinding IsDropDownOpen}">
+                                                    <Border Background="{StaticResource SurfaceRaised}" BorderThickness="1" BorderBrush="{StaticResource Divider}" CornerRadius="6" Padding="4" Width="156" Margin="0,0,0,4">
+                                                        <ItemsPresenter />
+                                                    </Border>
+                                                </Popup>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ComboBox.Template>
+                                    <ComboBoxItem Content="Run now" />
+                                    <ComboBoxItem Content="Add to queue" />
+                                </ComboBox>
+                                <Button x:Name="ConvertButton" Style="{StaticResource PrimaryButton}" FontSize="14" Height="42" IsEnabled="False" Click="WorkspaceAction_Click" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer x:Name="PlanScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0">
+                        <StackPanel Margin="22,16,22,10">
+                            <DockPanel x:Name="PlaybackTarget" Margin="0,0,0,18">
+                                <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconInspection}" Stroke="{StaticResource TextMuted}" Margin="0,0,10,0" />
+                                <ComboBox x:Name="ProfileCombo" AutomationProperties.Name="Playback profile" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" ToolTip="Check compatibility with this device" />
+                            </DockPanel>
+                            <TextBlock x:Name="PlanSource" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4" />
+                            <TextBlock x:Name="PlanTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="PlanReason" Margin="0,7,0,14" Foreground="{StaticResource TextMuted}" LineHeight="19" TextWrapping="Wrap" />
+                            <StackPanel x:Name="TrackPlan">
+                                <Border Style="{StaticResource Rule}" />
+                                <DockPanel Style="{StaticResource TrackLine}">
+                                    <TextBlock Text="Video" Style="{StaticResource TrackName}" />
+                                    <TextBlock x:Name="PlanVideo" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Border Style="{StaticResource Rule}" />
+                                <DockPanel Style="{StaticResource TrackLine}">
+                                    <TextBlock Text="Audio" Style="{StaticResource TrackName}" />
+                                    <TextBlock x:Name="PlanAudio" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Border Style="{StaticResource Rule}" />
+                                <DockPanel Style="{StaticResource TrackLine}">
+                                    <TextBlock Text="Subtitles" Style="{StaticResource TrackName}" />
+                                    <TextBlock x:Name="PlanSubtitles" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Border Style="{StaticResource Rule}" />
+                            </StackPanel>
+                            <TextBlock x:Name="BatchPlan" Margin="0,0,0,10" TextWrapping="Wrap" LineHeight="22" />
+                            <ContentControl x:Name="EditorHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="0,10,0,0" />
+                            <TextBlock x:Name="TrackNotice" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,5" />
+                            <WrapPanel x:Name="ContextTools" Margin="0,0,0,2">
+                                <Button Style="{StaticResource FlatButton}" Click="Tracks_Click">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconAudio}" /><TextBlock Text="Media tracks" Margin="7,0,0,0" /></StackPanel>
+                                </Button>
+                                <Button x:Name="ClearTracks" Style="{StaticResource FlatButton}" Click="ClearTracks_Click" Content="Reset tracks" />
+                                <Button Style="{StaticResource FlatButton}" Click="Subtitles_Click">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSubtitles}"/><TextBlock Text="Subtitles" Margin="7,0,0,0"/></StackPanel>
+                                </Button>
+                            </WrapPanel>
+                            <Expander x:Name="DetailsContent" Header="Source details" Margin="0,5,0,0" Foreground="{StaticResource TextMuted}">
+                                <StackPanel Margin="0,10,0,0">
+                                    <TextBlock x:Name="DetailsTitle" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="DetailsStatus" Foreground="{StaticResource TextMuted}" Margin="0,3,0,8" />
+                                    <DockPanel Margin="0,4"><TextBlock Text="Container" Style="{StaticResource TrackName}" /><TextBlock x:Name="DetailsContainer" TextWrapping="Wrap" /></DockPanel>
+                                    <DockPanel Margin="0,4"><TextBlock Text="Video" Style="{StaticResource TrackName}" /><TextBlock x:Name="DetailsVideo" TextWrapping="Wrap" /></DockPanel>
+                                    <DockPanel Margin="0,4"><TextBlock Text="Picture" Style="{StaticResource TrackName}" /><TextBlock x:Name="DetailsPicture" TextWrapping="Wrap" /></DockPanel>
+                                    <DockPanel Margin="0,4"><TextBlock Text="Audio" Style="{StaticResource TrackName}" /><TextBlock x:Name="DetailsAudio" TextWrapping="Wrap" /></DockPanel>
+                                    <DockPanel Margin="0,4"><TextBlock Text="Subtitles" Style="{StaticResource TrackName}" /><TextBlock x:Name="DetailsSubtitles" TextWrapping="Wrap" /></DockPanel>
+                                    <DockPanel Margin="0,4"><TextBlock Text="Integrity" Style="{StaticResource TrackName}" /><TextBlock x:Name="HealthDetails" TextWrapping="Wrap" /></DockPanel>
+                                    <TextBlock x:Name="DetailsReasons" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border x:Name="QueueWorkspace" Grid.ColumnSpan="2" Visibility="Collapsed" Padding="24">
+                <DockPanel x:Name="QueueControls">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,22">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Parallel jobs" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,7,0" />
+                            <ComboBox x:Name="QueueLimit" Width="58" SelectionChanged="QueueLimit_Changed" Margin="0,0,12,0" AutomationProperties.Name="Parallel jobs">
+                                <ComboBoxItem Content="1" /><ComboBoxItem Content="2" /><ComboBoxItem Content="3" /><ComboBoxItem Content="4" />
+                            </ComboBox>
+                            <Button x:Name="QueuePause" Content="Pause queue" Click="QueuePause_Click" />
+                            <Button x:Name="ClearFinished" Content="Clear completed" Click="QueueClear_Click" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Queue" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock x:Name="QueueStateText" Text="No active jobs" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border x:Name="JobInspector" DockPanel.Dock="Bottom" Background="{StaticResource Surface}" Margin="0,12,0,0" Padding="16" CornerRadius="6" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="JobTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="JobNote" TextWrapping="Wrap" MaxHeight="55" Margin="0,5,0,12" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            <WrapPanel>
+                                <Button x:Name="MoveUp" Content="Move up" Tag="Up" Click="QueueJob_Click" Margin="0,0,6,0" />
+                                <Button x:Name="MoveDown" Content="Move down" Tag="Down" Click="QueueJob_Click" Margin="0,0,6,0" />
+                                <Button x:Name="RetryJob" Content="Retry" Tag="Retry" Click="QueueJob_Click" Margin="0,0,6,0" />
+                                <Button x:Name="CancelJob" Content="Cancel job" Tag="Cancel" Click="QueueJob_Click" Margin="0,0,6,0" />
+                                <Button x:Name="RevealJob" Content="Show output" Tag="Reveal" Click="QueueJob_Click" Margin="0,0,6,0" />
+                                <Button x:Name="RemoveJob" Content="Remove" Tag="Remove" Click="QueueJob_Click" Style="{StaticResource FlatButton}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <StackPanel x:Name="QueueEmpty" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <Path Style="{StaticResource StudioIcon}" Stroke="{StaticResource Accent}" Data="{StaticResource IconQueue}" Width="32" Height="32" />
+                            <TextBlock Text="Your queue is empty" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,5" />
+                            <TextBlock Text="Choose Add to queue from the arrow beside the main action." Foreground="{StaticResource TextMuted}" />
+                            <Button Content="Go to library" HorizontalAlignment="Center" Click="ReturnToLibrary_Click" Padding="18,7" Margin="0,16,0,0" />
+                        </StackPanel>
+                        <DataGrid x:Name="QueueJobs" Style="{StaticResource StudioTable}" Visibility="Collapsed" AutoGenerateColumns="False"
+                                  SelectionChanged="QueueSelection_Changed" HeadersVisibility="Column" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
+                                  GridLinesVisibility="Horizontal" RowHeight="50" Background="{StaticResource AppBackground}" RowBackground="{StaticResource AppBackground}">
+                            <DataGrid.Resources>
+                                <Style x:Key="JobCell" TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="Margin" Value="10,0" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                </Style>
+                            </DataGrid.Resources>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource JobCell}" FontWeight="SemiBold" />
+                                <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" Width="*" ElementStyle="{StaticResource JobCell}" />
+                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="100" ElementStyle="{StaticResource JobCell}" />
+                                <DataGridTextColumn Header="Progress" Binding="{Binding Progress}" Width="90" ElementStyle="{StaticResource JobCell}" />
+                                <DataGridTextColumn Header="ETA" Binding="{Binding Estimate}" Width="96" ElementStyle="{StaticResource JobCell}" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Message}" Width="1.5*" ElementStyle="{StaticResource JobCell}" />
+                                <DataGridTextColumn Header="Output" Binding="{Binding Output}" Width="*" ElementStyle="{StaticResource JobCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <Border x:Name="LogWorkspace" Grid.ColumnSpan="2" Visibility="Collapsed" Padding="24">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Button DockPanel.Dock="Right" Content="Copy log" Style="{StaticResource SecondaryButton}" Click="CopyLog_Click" />
+                        <TextBlock Text="Activity" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <Border DockPanel.Dock="Right" BorderThickness="1,0,0,0" BorderBrush="{StaticResource Divider}" Width="252" Padding="20,8,0,0">
+                        <StackPanel>
+                            <TextBlock Text="System" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,16" />
+                            <TextBlock x:Name="QueueSidebarText" Text="Queue" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <TextBlock x:Name="FolderText" Text="No folder open" TextWrapping="Wrap" Margin="0,0,0,18" Foreground="{StaticResource TextMuted}" />
                             <DockPanel Margin="0,0,0,5"><TextBlock DockPanel.Dock="Left" Text="FFmpeg" /><TextBlock x:Name="ToolFfmpeg" Text="Checking…" TextAlignment="Right" Foreground="{StaticResource TextMuted}" /></DockPanel>
                             <DockPanel Margin="0,0,0,5"><TextBlock DockPanel.Dock="Left" Text="GPU" /><TextBlock x:Name="ToolGpu" Text="Checking…" TextAlignment="Right" Foreground="{StaticResource TextMuted}" ToolTip="H.264 hardware encoding probe" /></DockPanel>
                             <TextBlock x:Name="HardwareStatus" Margin="0,6" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" />
                             <DockPanel><TextBlock DockPanel.Dock="Left" Text="Worker" /><TextBlock x:Name="ToolWorker" Text="Checking…" TextAlignment="Right" Foreground="{StaticResource TextMuted}" ToolTip="Installed native RIFE and upscaling executables" /></DockPanel>
                         </StackPanel>
                     </Border>
-                    <Button Style="{StaticResource SecondaryButton}" Content="Presets &amp; watch folders" Click="Workflow_Click"
-                            HorizontalContentAlignment="Left" Margin="0,0,0,6" />
-                    <Button Style="{StaticResource SecondaryButton}" x:Name="SettingsButton" Content="Settings" Click="Settings_Click" HorizontalContentAlignment="Left" />
-                </StackPanel>
-                <Border />
-            </DockPanel>
-        </Border>
-        <Grid Grid.Column="1" Margin="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-        <Border Grid.Row="0" Style="{StaticResource Card}" Background="{StaticResource Surface}" Padding="12" Margin="0,0,0,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Button x:Name="ChooseFolderButton" Style="{StaticResource SecondaryButton}" Click="ChooseFolder_Click" ToolTip="Open folder (Ctrl+O)">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconFolder}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="Open folder" />
-                    </StackPanel>
-                </Button>
-                <TextBlock Grid.Column="1" x:Name="FolderText" Text="Or drop videos or a folder here" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Playback target" Style="{StaticResource CompactLabel}" Margin="0,0,8,0" />
-                    <ComboBox x:Name="BrandCombo" Width="100" AutomationProperties.Name="TV brand" SelectionChanged="BrandSelectionChanged" />
-                    <ComboBox x:Name="ProfileCombo" Width="180" Margin="6,0,0,0" AutomationProperties.Name="Playback profile" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" />
-                    <Button x:Name="AnalyzeButton" Margin="8,0,0,0" Style="{StaticResource QuietButton}" Click="Analyze_Click" ToolTip="Rescan folder" AutomationProperties.Name="Rescan folder">
-                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconRefresh}" />
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition x:Name="InspectorGap" Width="12" />
-                <ColumnDefinition x:Name="InspectorColumn" Width="266" />
-            </Grid.ColumnDefinitions>
-            <Border x:Name="FileWorkspace" Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="76" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <DockPanel Margin="14,12,14,9" LastChildFill="True">
-                        <StackPanel x:Name="FileFilters" DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Style="{StaticResource QuietButton}" Click="AllFilesFilter_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="All" Margin="0,0,6,0"/><TextBlock x:Name="TotalText" Style="{StaticResource NumericText}" Text="0" /></StackPanel></Button>
-                            <Button Style="{StaticResource QuietButton}" Margin="6,0,0,0" Click="AttentionFilter_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="Review" Margin="0,0,6,0"/><TextBlock x:Name="AttentionText" Text="0" Foreground="{StaticResource WarningText}" /></StackPanel></Button>
-                            <Button Style="{StaticResource QuietButton}" Margin="6,0,0,0" Click="CompatibleFilter_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="Compatible" Margin="0,0,6,0"/><TextBlock x:Name="CompatibleText" Text="0" Foreground="{StaticResource SuccessText}" /></StackPanel></Button>
-                        </StackPanel>
-                        <TextBlock x:Name="WorkspaceTitle" Text="Video library" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <StackPanel Grid.Row="1" Margin="14,0,14,10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="126" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid>
-                            <TextBox x:Name="SearchText" Padding="31,6,8,6" VerticalContentAlignment="Center" AutomationProperties.Name="Search videos" ToolTip="Search filenames (Ctrl+F)" TextChanged="SearchText_Changed" />
-                            <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSearch}" Margin="9,0,0,0" HorizontalAlignment="Left" />
-                            <TextBlock Text="Search videos" Margin="31,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" IsHitTestVisible="False">
-                                <TextBlock.Style><Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                                </Style></TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
-                        <ComboBox x:Name="FilterCombo" SelectedValuePath="Tag" Grid.Column="1" Margin="8,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filter videos" SelectionChanged="FilterSelectionChanged">
-                            <ComboBoxItem Tag="All" Content="All files" />
-                            <ComboBoxItem Tag="Attention" Content="Needs attention" />
-                            <ComboBoxItem Tag="Compatible" Content="Compatible" />
-                            <ComboBoxItem Tag="Errors" Content="Errors" />
-                            <ComboBoxItem Tag="Issues" Content="Health issues" />
-                            <ComboBoxItem Tag="Warnings" Content="Health warnings" />
-                            <ComboBoxItem Tag="HealthErrors" Content="Health errors" />
-                        </ComboBox>
-                        <Button x:Name="SelectionTools" Grid.Column="2" Margin="8,0,0,0" Content="Library ▾" Style="{StaticResource QuietButton}" Click="OpenMenu_Click">
-                            <Button.ContextMenu><ContextMenu>
-                                <MenuItem Header="Select visible videos" Click="SelectVisible_Click" />
-                                <MenuItem Header="Select detected season" Click="SelectSeason_Click" />
-                                <MenuItem Header="Clear batch selection" Click="ClearSelection_Click" />
-                                <Separator />
-                                <MenuItem StaysOpenOnClick="True">
-                                    <MenuItem.Header><CheckBox x:Name="IncludeSubfoldersCheck" Content="Include subfolders" IsChecked="True" Foreground="{StaticResource TextPrimary}" Click="IncludeSubfolders_Click" /></MenuItem.Header>
-                                </MenuItem>
-                                <MenuItem Header="Analyze integrity">
-                                <MenuItem Header="Check selected · quick" Tag="SelectedQuick" Click="CheckHealth_Click" />
-                                <MenuItem Header="Check selected · deep" Tag="SelectedDeep" Click="CheckHealth_Click" />
-                                <MenuItem Header="Check library · quick" Tag="LibraryQuick" Click="CheckHealth_Click" />
-                                <MenuItem Header="Check library · deep" Tag="LibraryDeep" Click="CheckHealth_Click" />
-                                </MenuItem>
-                                <MenuItem Header="Select files with health issues" Click="SelectHealthIssues_Click" />
-                                <MenuItem Header="Export health report…" Click="ExportHealth_Click" />
-                                <Separator />
-                                <MenuItem Header="Export report…" Click="ExportReport_Click" />
-                            </ContextMenu></Button.ContextMenu>
-                        </Button>
-                    </Grid>
-                    <WrapPanel x:Name="BatchNotice" Visibility="Collapsed" Margin="0,6,0,0">
-                        <TextBlock x:Name="BatchStatus" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="310" TextTrimming="CharacterEllipsis" />
-                        <Button x:Name="ShowBatch" Content="Show all" Click="ShowBatch_Click" Margin="0,0,4,0" />
-                        <Button x:Name="UseVisible" Content="Keep visible marks" Click="UseVisible_Click" Margin="0,0,4,0" />
-                        <Button Content="Clear batch" Click="ClearSelection_Click" />
-                    </WrapPanel>
-                    </StackPanel>
-                    <DataGrid Grid.Row="2" x:Name="FilesGrid" Style="{StaticResource StudioTable}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" GridLinesVisibility="None" EnableRowVirtualization="True" HeadersVisibility="Column" SelectionMode="Single" SelectionUnit="FullRow" SelectionChanged="FilesGrid_SelectionChanged" Background="{StaticResource Surface}" Foreground="{StaticResource TextPrimary}" BorderThickness="0" RowBackground="{StaticResource Surface}" AlternatingRowBackground="{StaticResource Surface}" AlternationCount="2" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                        <DataGrid.Resources>
-                            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{StaticResource SelectionSurfaceColor}" />
-                            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
-                            <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="{StaticResource SurfaceRaisedColor}" />
-                            <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
-                            <Style TargetType="DataGridColumnHeader">
-                                <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Divider}" />
-                                <Setter Property="BorderThickness" Value="0,0,0,1" />
-                                <Setter Property="Padding" Value="10,9" />
-                                <Setter Property="FontSize" Value="10" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </Style>
-                            <Style TargetType="DataGridRow">
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Divider}" />
-                                <Setter Property="BorderThickness" Value="0,0,0,1" />
-                                <Setter Property="MinHeight" Value="46" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource SelectionSurface}" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                            <Style TargetType="DataGridCell">
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Setter Property="Padding" Value="10,7" />
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                                <Setter Property="VerticalContentAlignment" Value="Center" />
-                                <Setter Property="HorizontalContentAlignment" Value="Left" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="{x:Type DataGridCell}">
-                                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource SelectionSurface}" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </DataGrid.Resources>
-                        <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="" Width="34">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox AutomationProperties.Name="Include file in batch" IsChecked="{Binding SelectedForAction, Mode=TwoWay}" Click="ActionSelectionChanged" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="File" Binding="{Binding RelativePath}" Width="2.2*" MinWidth="136">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                        <Setter Property="ToolTip" Value="{Binding RelativePath}" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Video" Width="1.15*" MinWidth="102">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding VideoDimensions}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding VideoRange}" FontSize="10" Foreground="{StaticResource TextMuted}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Audio" Binding="{Binding AudioCodecs, TargetNullValue=—}" Width="1.05*" MinWidth="91">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                        <Setter Property="ToolTip" Value="{Binding AudioCodecs}" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Health" Binding="{Binding HealthLabel}" Width="75" />
-                            <DataGridTemplateColumn Header="Status" Width="90">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Border CornerRadius="{StaticResource ControlRadius}" Padding="8,3" HorizontalAlignment="Left">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Status}" Value="OK">
-                                                            <Setter Property="Background" Value="{StaticResource SuccessSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="REVISAR">
-                                                            <Setter Property="Background" Value="{StaticResource WarningSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="REMUX">
-                                                            <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="AUDIO">
-                                                            <Setter Property="Background" Value="{StaticResource WarningSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="SUBS">
-                                                            <Setter Property="Background" Value="{StaticResource WarningSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="AUDIO_SUBS">
-                                                            <Setter Property="Background" Value="{StaticResource WarningSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="VIDEO">
-                                                            <Setter Property="Background" Value="{StaticResource ErrorSurface}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Status}" Value="ERROR">
-                                                            <Setter Property="Background" Value="{StaticResource ErrorSurface}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                                <TextBlock Text="{Binding DisplayStatus}" Foreground="White" FontWeight="SemiBold" FontSize="10" TextTrimming="CharacterEllipsis" />
-                                        </Border>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Output" Binding="{Binding RecommendedOutput}" Width="0.85*" MinWidth="83">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                        <Setter Property="ToolTip" Value="{Binding RecommendedOutputHint}" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                    <StackPanel x:Name="EmptyState" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Margin="16">
-                        <Path Style="{StaticResource StudioIcon}" Data="{StaticResource BrandMonochrome}" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="EmptyTitle" Text="Open your video folder" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" Margin="0,12,0,0" />
-                        <TextBlock x:Name="EmptyText" Text="Open a folder to inspect its videos." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0" />
-                    </StackPanel>
-                    <Border Grid.Row="3" Background="{StaticResource AppBackground}" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0">
-                        <ContentControl x:Name="EditorHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-                    </Border>
-                </Grid>
-            </Border>
-
-            <Border x:Name="QueueWorkspace" Style="{StaticResource Card}" Visibility="Collapsed" Padding="16">
-                <DockPanel x:Name="QueueControls">
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="Queue" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" />
-                        <TextBlock x:Name="QueueStateText" Text="No active job" Margin="0,8,0,8" TextWrapping="Wrap" />
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button x:Name="QueuePause" Content="Pause queue" Click="QueuePause_Click" Margin="0,0,8,4" />
-                            <TextBlock Text="Parallel jobs" VerticalAlignment="Center" Margin="0,0,6,4" />
-                            <ComboBox x:Name="QueueLimit" Width="54" SelectionChanged="QueueLimit_Changed" Margin="0,0,8,4">
-                                <ComboBoxItem Content="1" /><ComboBoxItem Content="2" /><ComboBoxItem Content="3" /><ComboBoxItem Content="4" />
-                            </ComboBox>
-                            <Button Content="Clear completed" Click="QueueClear_Click" Margin="0,0,0,4" />
-                        </WrapPanel>
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button Content="Up" Tag="Up" Click="QueueJob_Click" Margin="0,0,5,4" />
-                            <Button Content="Down" Tag="Down" Click="QueueJob_Click" Margin="0,0,5,4" />
-                            <Button Content="Retry" Tag="Retry" Click="QueueJob_Click" Margin="0,0,5,4" />
-                            <Button Content="Cancel job" Tag="Cancel" Click="QueueJob_Click" Margin="0,0,5,4" />
-                            <Button Content="Remove" Tag="Remove" Click="QueueJob_Click" Margin="0,0,0,4" />
-                        </WrapPanel>
-                    </StackPanel>
-                    <DataGrid x:Name="QueueJobs" Style="{StaticResource StudioTable}" AutoGenerateColumns="False"
-                              IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="1.5*" />
-                            <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" Width="*" />
-                            <DataGridTextColumn Header="State" Binding="{Binding State}" Width="85" />
-                            <DataGridTextColumn Header="Progress" Binding="{Binding Progress}" Width="68" />
-                            <DataGridTextColumn Header="ETA" Binding="{Binding Estimate}" Width="76" />
-                            <DataGridTextColumn Header="Status" Binding="{Binding Message}" Width="1.5*" />
-                            <DataGridTextColumn Header="Output" Binding="{Binding Output}" Width="*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </Border>
-            <Border x:Name="LogWorkspace" Style="{StaticResource Card}" Visibility="Collapsed" Padding="16">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <Button DockPanel.Dock="Right" Content="Copy log" Style="{StaticResource SecondaryButton}" Click="CopyLog_Click" />
-                        <TextBlock Text="Logs" FontSize="{StaticResource HeadingSize}" FontWeight="SemiBold" />
-                    </DockPanel>
                     <ListBox x:Name="WorkspaceLogList" Style="{StaticResource StudioList}" BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -365,76 +596,20 @@
                     </ListBox>
                 </DockPanel>
             </Border>
-            <Border x:Name="FileInspector" Grid.Column="2" Style="{StaticResource Card}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="16,14">
-                            <TextBlock x:Name="InspectorTitle" Text="Inspector" Style="{StaticResource CompactLabel}" />
-                            <TextBlock x:Name="DetailsTitle" Text="Select a video" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" />
-                            <StackPanel x:Name="DetailsContent" Visibility="Collapsed">
-                                <TextBlock x:Name="DetailsStatus" Style="{StaticResource NumericText}" Foreground="{StaticResource TextMuted}" Margin="0,5,0,14" TextWrapping="Wrap" />
-                                <UniformGrid Columns="2" Margin="0,0,0,12">
-                                    <StackPanel Margin="0,0,6,0"><TextBlock Text="Video" Style="{StaticResource CompactLabel}" /><TextBlock x:Name="DetailsVideo" Style="{StaticResource NumericText}" TextWrapping="Wrap" Margin="0,3,0,0" /></StackPanel>
-                                    <StackPanel Margin="0,0,0,0"><TextBlock Text="Container" Style="{StaticResource CompactLabel}" /><TextBlock x:Name="DetailsContainer" TextWrapping="Wrap" Margin="0,3,0,0" /></StackPanel>
-                                </UniformGrid>
-                                <UniformGrid Columns="2" Margin="0,0,0,12">
-                                    <StackPanel Margin="0,0,6,0"><TextBlock Text="Audio" Style="{StaticResource CompactLabel}" /><TextBlock x:Name="DetailsAudio" TextWrapping="Wrap" Margin="0,3,0,0" /></StackPanel>
-                                    <StackPanel><TextBlock Text="Subtitles" Style="{StaticResource CompactLabel}" /><TextBlock x:Name="DetailsSubtitles" TextWrapping="Wrap" Margin="0,3,0,0" /></StackPanel>
-                                </UniformGrid>
-                                <TextBlock Text="Picture" Style="{StaticResource CompactLabel}" />
-                                <TextBlock x:Name="DetailsPicture" Margin="0,3,0,12" Style="{StaticResource NumericText}" TextWrapping="Wrap" />
-                                <TextBlock Text="Integrity" Style="{StaticResource CompactLabel}" />
-                                <TextBlock x:Name="HealthDetails" Margin="0,3,0,12" TextWrapping="Wrap" />
-                                <TextBlock Text="Compatibility" Style="{StaticResource CompactLabel}" Margin="0,0,0,3" />
-                                <TextBlock x:Name="DetailsReasons" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
-                                           TextTrimming="CharacterEllipsis" MaxHeight="54"
-                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-            </Border>
-            <Border x:Name="InlineToolPane" Grid.ColumnSpan="3" Background="{StaticResource Surface}"
-                    BorderBrush="{StaticResource Divider}" BorderThickness="1" Visibility="Collapsed">
+            <Border x:Name="InlineToolPane" Grid.ColumnSpan="2" Background="{StaticResource Surface}" Visibility="Collapsed" Padding="18">
                 <ContentControl x:Name="InlineToolHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </Border>
         </Grid>
-            <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Divider}"
-                    BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressBar x:Name="AnalysisProgress" Grid.ColumnSpan="2" Height="4" Visibility="Collapsed" IsIndeterminate="True" Margin="0,0,0,8" />
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.4*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="2*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="OutputLocationText" Text="Output · —" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                        <TextBlock Grid.Column="1" x:Name="WorkspaceEtaText" Text="ETA · —" Margin="14,0" VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextMuted}" Style="{StaticResource NumericText}" />
-                        <TextBlock Grid.Column="2" x:Name="ActivityText" Text="Ready" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextMuted}" Style="{StaticResource NumericText}"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                    </Grid>
-                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
-                        <Button x:Name="OpenOutputFolderButton" Style="{StaticResource SecondaryButton}" Content="Open output" Visibility="Collapsed" Margin="0,0,8,0" Click="OpenOutputFolder_Click" />
-                        <Button x:Name="CancelConversionButton" Style="{StaticResource DangerButton}" Content="Cancel" Visibility="Collapsed" Margin="0,0,8,0" Click="CancelConversion_Click" />
-                        <ComboBox x:Name="DispatchMode" Width="112" Margin="0,0,8,0" SelectedIndex="0"
-                                  AutomationProperties.Name="Job dispatch" SelectionChanged="DispatchMode_Changed">
-                            <ComboBoxItem Content="Run now" />
-                            <ComboBoxItem Content="Add to queue" />
-                        </ComboBox>
-                        <Button x:Name="ConvertButton" Style="{StaticResource PrimaryButton}" Content="Run" MinWidth="100" IsEnabled="False" Click="WorkspaceAction_Click" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
+        <Border Grid.Row="2" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <ProgressBar x:Name="AnalysisProgress" DockPanel.Dock="Top" Height="3" Visibility="Collapsed" IsIndeterminate="True" />
+                <DockPanel Margin="18,5,18,5" MinHeight="30">
+                    <Button DockPanel.Dock="Right" x:Name="CancelConversionButton" Content="Cancel" Visibility="Collapsed" Click="CancelConversion_Click" />
+                    <Button DockPanel.Dock="Right" x:Name="OpenOutputFolderButton" Content="Show output" Visibility="Collapsed" Click="OpenOutputFolder_Click" />
+                    <TextBlock DockPanel.Dock="Right" x:Name="WorkspaceEtaText" Margin="14,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Style="{StaticResource NumericText}" />
+                    <TextBlock x:Name="ActivityText" Text="Local processing  ·  Originals stay intact" Foreground="{StaticResource TextMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                </DockPanel>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

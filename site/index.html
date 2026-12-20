@@ -25,21 +25,31 @@
           <p class="eyebrow">WINDOWS DESKTOP · LOCAL PROCESSING</p>
           <h1 id="hero">A local video<br>workbench.</h1>
           <p class="lead">Inspect a library, fix playback, restore a clip, or export it to a size limit. Fix My Vid runs on Windows and writes new files beside the originals.</p>
-          <div class="actions"><a class="button primary" href="#download">Download for Windows</a><a class="button" href="#features">Explore the tools</a></div>
+          <div class="actions"><a class="button primary" href="#download">Download for Windows</a><a class="button" href="#compare">Compare before and after</a></div>
         </div>
         <figure>
-          <img class="desktop" src="desktop.png?v=studio-workflows" width="1360" height="750" alt="Dark Studio showing the media library, source inspector, and the Split and Web export views in the sidebar">
-          <figcaption>Dark Studio workspace <span>Version 1.1.0</span></figcaption>
+          <img class="desktop" src="desktop.png?v=1.2.0" width="1232" height="730" alt="Example library with illustrated thumbnails and a plan to convert DTS audio while keeping the original picture">
+          <figcaption>Dark Studio · Example library <span>Version 1.2.0</span></figcaption>
         </figure>
+      </div>
+    </section>
+    <section class="panel" id="compare" aria-labelledby="comparison">
+      <div class="inner split">
+        <div><p class="eyebrow">RESTORATION PREVIEW</p><h2 id="comparison">See the difference<br>side by side.</h2><p class="lead">Try a scene before you process the whole video. Compare up to 20 seconds of motion at the same size, in sync.</p></div>
+        <ol class="rows workflow">
+          <li><h3>Pick a telling moment</h3><p>In Restore, drag the slider to a face in low light, fine lettering or a fast camera move.</p></li>
+          <li><h3>Compare the same frames</h3><p>Select Preview &amp; compare. Watch the source on the left and the restored or upscaled clip on the right. Look for lost texture or halos along edges.</p></li>
+          <li><h3>Keep the settings you like</h3><p>Try a different restoration method or process the full video as a separate copy.</p></li>
+        </ol>
       </div>
     </section>
     <section class="panel" id="how-it-works" aria-labelledby="workflow">
       <div class="inner split">
-        <div><p class="eyebrow">WORKFLOW</p><h2 id="workflow">Open, inspect<br>and run.</h2><p class="lead">Configure jobs under the library, with source details in the inspector.</p></div>
+        <div><p class="eyebrow">WORKFLOW</p><h2 id="workflow">Open, inspect<br>and run.</h2><p class="lead">Review what changes in the picture, audio and subtitles before creating a copy.</p></div>
         <ol class="rows workflow">
-          <li><h3>Open a folder</h3><p>Inspect tracks and switch playback profiles using cached metadata for unchanged videos.</p></li>
-          <li><h3>Set up the job</h3><p>Pick Conversion, Restoration, Split or Web export. Preview commands or compare a short restoration sample when useful.</p></li>
-          <li><h3>Run or enqueue</h3><p>Use the shared execution bar. The persistent queue supports priorities, retries and a configurable concurrency limit.</p></li>
+          <li><h3>Open files or a folder</h3><p>Inspect tracks and switch playback profiles using cached metadata for unchanged videos.</p></li>
+          <li><h3>Set up the job</h3><p>In Library, choose Media tracks and Save for fix to combine track edits with your playback fix. Restore, Split and Web export keep your selection.</p></li>
+          <li><h3>Run or enqueue</h3><p>Use the arrow next to the main action to switch to Add to queue. The persistent queue supports priorities, retries and a configurable concurrency limit.</p></li>
         </ol>
       </div>
     </section>
@@ -58,12 +68,12 @@
     </section>
     <section class="panel download" id="download" aria-labelledby="get">
       <div class="inner split">
-        <div><p class="eyebrow">WINDOWS · 1.1.0</p><h2 id="get">Get Fix My Vid.</h2><p class="lead">Windows x64 desktop installer.</p>
-          <div class="actions"><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v1.1.0/FixMyVid-Setup-1.1.0-desktop-framework-dependent.exe">Download 1.1.0</a><a class="button" href="https://github.com/fabre14/FixMyVid/releases/tag/v1.1.0">Release notes ↗</a></div>
+        <div><p class="eyebrow">WINDOWS · 1.2.0</p><h2 id="get">Get Fix My Vid.</h2><p class="lead">Windows x64 desktop installer.</p>
+          <div class="actions"><a class="button primary" href="https://github.com/fabre14/FixMyVid/releases/download/v1.2.0/FixMyVid-Setup-1.2.0-desktop-framework-dependent.exe">Download 1.2.0</a><a class="button" href="https://github.com/fabre14/FixMyVid/releases/tag/v1.2.0">Release notes ↗</a></div>
         </div>
         <div class="rows requirements">
           <div><h3>Requirements</h3><p>Install the .NET 8 Desktop Runtime and configure FFmpeg and FFprobe in Settings. Vulkan-based AI methods require a compatible GPU and driver.</p></div>
-          <div><h3>Installer signature</h3><p>The 1.1.0 installer is unsigned. Windows may show an unknown publisher or SmartScreen warning.</p></div>
+          <div><h3>Installer signature</h3><p>The 1.2.0 installer is unsigned. Windows may show an unknown publisher or SmartScreen warning.</p></div>
         </div>
       </div>
       <footer class="inner footer"><span>Fix My Vid · MIT</span><a href="https://github.com/fabre14/FixMyVid">Source ↗</a><a href="https://github.com/fabre14/FixMyVid/issues/new/choose">Report an issue ↗</a></footer>

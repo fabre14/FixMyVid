@@ -59,9 +59,25 @@ internal sealed class AnalysisItem : INotifyPropertyChanged
             }
         }
 
+        internal TrackSelection? PendingTracks { get; set; }
         public string HealthLabel => Health?.Severity.ToString() ?? "—";
         public string FilePath { get; set; } = "";
         public string RelativePath { get; set; } = "";
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string FileName => System.IO.Path.GetFileName(RelativePath);
+        public double? DurationSeconds { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string LibrarySummary
+        {
+            get
+            {
+                var duration = DurationSeconds is > 0 and < 86400000 && DurationSeconds is double seconds
+                    ? StudioWorkspace.Duration(TimeSpan.FromSeconds(seconds)) : "";
+                var folder = System.IO.Path.GetDirectoryName(RelativePath);
+                return string.Join("  ·  ", new[] { Resolution, VideoRange, VideoCodec.ToUpperInvariant(), duration, folder }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+            }
+        }
         public string Container { get; set; } = "";
         public string VideoCodec { get; set; } = "";
         public bool Hdr10 { get; set; }
@@ -70,6 +86,7 @@ internal sealed class AnalysisItem : INotifyPropertyChanged
         public string PixelFormat { get; set; } = "";
         public string FrameRateLabel => RestorationEngine.Ratio(FrameRate, '/') is > 0 and var fps ? $"{fps:0.##} FPS" : "";
         public string Resolution { get; set; } = "";
+        internal static bool HasTrack(string? codecs) => !string.IsNullOrWhiteSpace(codecs) && codecs is not ("—" or "-");
         public string AudioCodecs { get; set; } = "";
         public string SubtitleCodecs { get; set; } = "";
         public string Status { get; set; } = "";

@@ -18,6 +18,12 @@ internal static partial class Program
         var sample = (Button)window.FindName("SampleButton");
         var format = (TextBlock)window.FindName("SourceFormatText");
 
+        var timeline = (Slider)window.FindName("SampleSlider");
+        timeline.Value = 71;
+        Check(((TextBlock)window.FindName("SampleRange")).Text == "00:01:11 – 00:01:31", "Preview slider identifies the selected twenty-second interval");
+        timeline.Value = 2998;
+        Check(((TextBlock)window.FindName("SampleRange")).Text == "00:49:58 – 00:50:00", "Preview interval ends at the video boundary");
+        timeline.Value = 0;
         var expectedFilmMethod = RestorationTools.Find(RestorationMode.Dnn) is null ? "SPAN" : "ESPCN";
         Check(title.Text == $"Recommended · {expectedFilmMethod}" && custom.Visibility == Visibility.Collapsed &&
             sample.IsEnabled && format.Text == "AVI · 720 × 304 · 25 FPS · SDR",
@@ -69,13 +75,13 @@ internal static partial class Program
         var cropCheck = (CheckBox)window.FindName("ApplyCropCheck");
         Check(cropCheck.IsChecked == false && !cropCheck.IsEnabled, "Restoration starts with the crop switched off");
         var cropWindow = new RestorationEditor("Bars.mkv", engine, source, cropOnly: true);
-        Check(((TextBlock)cropWindow.FindName("WindowHeading")).Text == "Crop black bars" && !cropWindow.CanRun &&
+        Check(((Button)cropWindow.FindName("DetectCropButton")).IsEnabled && ((Expander)cropWindow.FindName("AdvancedPicture")).IsExpanded && !cropWindow.CanRun &&
             ((FrameworkElement)cropWindow.FindName("CropOptions")).Visibility == Visibility.Visible,
             "Advanced crop conversion requires a detected and explicitly applied rectangle");
         var singleConversion = new ConversionEditor();
-        singleConversion.UpdateScope(new ConversionScope(0, 1, 0, false));
+        singleConversion.UpdateScope(ConversionScope.FromFiles([new AnalysisItem { AudioCodecs = "aac" }]));
         var batchConversion = new ConversionEditor();
-        batchConversion.UpdateScope(new ConversionScope(0, 2, 0, false));
+        batchConversion.UpdateScope(ConversionScope.FromFiles([new AnalysisItem(), new AnalysisItem()]));
         ComboBoxItem CropAction(ConversionEditor dialog) => ((ComboBox)dialog.FindName("ActionCombo"))
             .Items.Cast<ComboBoxItem>().Single(item => item.Tag?.ToString() == "CROP_BARS");
         Check(CropAction(singleConversion).Visibility == Visibility.Visible &&

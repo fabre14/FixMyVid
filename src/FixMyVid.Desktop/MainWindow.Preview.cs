@@ -69,8 +69,8 @@ public partial class MainWindow
             ? ((split || webExport) && selection.Count == 1 ? _preferences.ExportFolder : null)
                 ?? StudioWorkspace.OutputFolder(WorkspaceArea.Split, selection, _selectedFolder)
             : StudioWorkspace.OutputFolder(_workspaceArea, selection, _selectedFolder);
-        OutputLocationText.Text = $"Output · {output ?? "—"}";
-        LibrarySidebarText.Text = _selectedFolder is null ? "No folder open" : FolderText.Text;
+        RenderPlan(batch, selection, targets, type, output);
+        ApplyWorkspaceLayout();
         RenderPrimaryAction(selection.Count, targets.Count);
     }
 
@@ -96,15 +96,23 @@ public partial class MainWindow
         var sceneCopy = _workspaceArea == WorkspaceArea.Conversion && _conversionEditor.CreatesSceneChapters;
         if (ActiveWebEditor is { } web) canRun = web.Request is not null;
         if (sceneCopy) canRun = selected == 1;
-        ConvertButton.IsEnabled = !_busy && !HasInlineTool && canRun && (!UseQueue || (!sceneCopy && _queue is not null));
-        ConvertButton.Content = UseQueue ? "Enqueue" : "Run";
+        ConvertButton.IsEnabled = !_busy && !HasInlineTool && canRun && (sceneCopy || !UseQueue || _queue is not null);
+        ConvertButton.Content = UseQueue && !sceneCopy ? "Add to queue" : _workspaceArea switch
+        {
+            WorkspaceArea.Restoration => "Restore video",
+            WorkspaceArea.WebExport => "Export video",
+            _ when sceneCopy => "Create chapters",
+            _ when targets == 0 && _conversionEditor.ConversionType == "RECOMMENDED" => "No automatic fix",
+            _ => targets > 1 ? $"Create {targets} copies" : "Create copy"
+        };
         if (ActiveSegments is { } segments)
         {
             var queued = UseQueue || segments.SelectedPreset is not null;
             ConvertButton.IsEnabled = !_busy && segments.ExportSelection.Length > 0 && (!queued || _queue is not null);
-            ConvertButton.Content = queued ? "Enqueue" : "Run";
+            ConvertButton.Content = queued ? "Add to queue" : segments.ExportSelection.Length > 1 ? "Export clips" : "Export clip";
         }
-        DispatchMode.IsEnabled = !_busy && !HasInlineTool && ActiveSegments?.SelectedPreset is null;
+        DispatchMode.Visibility = ActiveSegments?.SelectedPreset is null && !sceneCopy ? Visibility.Visible : Visibility.Collapsed;
+        DispatchMode.IsEnabled = !_busy && !HasInlineTool;
     }
 
     private async void WorkspaceAction_Click(object sender, RoutedEventArgs e)
@@ -139,7 +147,7 @@ public partial class MainWindow
         if (targets.Count == 0) return;
         if (UseQueue)
             Enqueue(targets.Select(item => new QueueRecipe(JobKind.Conversion, item.FilePath, folder, CurrentProfile,
-                IncludeSubfoldersCheck.IsChecked == true, Conversion: type, Quality: quality)));
+                IncludeSubfoldersCheck.IsChecked == true, Conversion: type, Quality: quality, Tracks: item.PendingTracks)));
         else
             await ConvertSelectedAsync(targets, type, quality);
     }

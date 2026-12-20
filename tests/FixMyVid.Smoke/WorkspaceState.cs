@@ -50,11 +50,18 @@ internal static partial class Program
             !sdr.TryParseSampleStart("-1", CultureInfo.InvariantCulture, out _),
             "Sample start validation honors the user's decimal separator and source duration");
 
-        var scope = new ConversionScope(1, 3, 1, ContainsHdr: true);
+        var scope = new ConversionScope(1, 3, 1, ContainsHdr: true, AllHaveAudio: true, AllHaveSubtitles: false);
         Check(scope.DefaultAction == "DOVI_HDR10" && !scope.Offers("VIDEO") && !scope.Offers("CROP_BARS") &&
             !scope.Offers("NORMALIZE_R128") && scope.Describe("DOVI_HDR10") is { CanPreview: true, ShowDolbyQuality: true } &&
             (scope with { TotalCount = 1 }).Describe("NORMALIZE_R128") is { Available: true, CanPreview: false },
             "Conversion scope validates single-file and HDR actions");
+
+        var complete = new AnalysisItem { AudioCodecs = "aac", SubtitleCodecs = "subrip" };
+        var withoutSubs = new AnalysisItem { AudioCodecs = "ac3" };
+        var mixed = ConversionScope.FromFiles([complete, withoutSubs]);
+        Check(mixed.Offers("AUDIO") && mixed.Offers("VIDEO") && !mixed.Offers("AUDIO_SUBS") &&
+            !mixed.Offers("SUBS") && !mixed.Offers("VIDEO_NO_SUBS") && ConversionScope.FromFiles([complete]).Offers("AUDIO_SUBS"),
+            "A manual batch only offers track edits supported by every selected file");
 
         var focused = new AnalysisItem();
         var marked = new AnalysisItem { SelectedForAction = true };
@@ -99,9 +106,9 @@ internal static partial class Program
     private static void StudioThemeWorkflow()
     {
         static Color Brush(string name) => ((SolidColorBrush)Application.Current.FindResource(name)).Color;
-        Check(Brush("AppBackground") == Color.FromRgb(17, 19, 21) && Brush("Surface") == Color.FromRgb(23, 26, 30) &&
-            Brush("SurfaceRaised") == Color.FromRgb(31, 35, 41) && Brush("Divider") == Color.FromRgb(42, 47, 55) &&
-            Brush("Accent") == Color.FromRgb(59, 130, 246), "The application loads the studio color tokens");
+        Check(Brush("AppBackground") == Color.FromRgb(21, 23, 27) && Brush("Surface") == Color.FromRgb(28, 31, 36) &&
+            Brush("SurfaceRaised") == Color.FromRgb(37, 41, 48) && Brush("Divider") == Color.FromRgb(50, 54, 62) &&
+            Brush("Accent") == Color.FromRgb(139, 186, 255), "The application loads the studio color tokens");
 
         var icon = new Path { Style = (Style)Application.Current.FindResource("StudioIcon"),
             Data = (Geometry)Application.Current.FindResource("IconRestoration") };
@@ -127,8 +134,8 @@ internal static partial class Program
         var selectedFile = ((DataGrid)main.FindName("FilesGrid")).SelectedItem;
 
         var editor = (ContentControl)main.FindName("EditorHost");
-        Check(navigation.Items.Count == 6 && editor.Content is DockPanel && inspector.Width.Value == 266,
-            "Conversion opens inline under the library with a narrower source inspector");
+        Check(navigation.Items.Count == 6 && editor.Content is DockPanel && inspector.Width.IsStar && inspector.MinWidth >= 400,
+            "Library opens beside the conversion plan and its primary action");
 
         navigation.SelectedIndex = 1;
         Check(editor.Content is TextBlock &&
@@ -152,9 +159,9 @@ internal static partial class Program
             "Logs keep the current file progress without retaining every progress tick");
         activity.Text = "Ready";
         navigation.SelectedIndex = 0;
-        Check(action is { IsEnabled: true, Content: "Run" } &&
+        Check(action is { IsEnabled: true, Content: "Create copy" } &&
             ((FrameworkElement)main.FindName("FileWorkspace")).Visibility == Visibility.Visible,
-            "Returning to Conversion restores Run and the current selection");
+            "Returning to the library restores Create copy and the current selection");
     }
 
     private static void ComparisonLayoutWorkflow()

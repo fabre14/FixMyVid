@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.0 · 2026-12-20
+
+### Desktop studio
+
+- Drag the timeline in Restore to choose a scene. Preview & compare renders up to 20 seconds and opens synchronized playback.
+- Integrity checks isolate AC-3 decode failures and distinguish recoverable packets from an unreadable track.
+- **Media tracks → Save for fix** stages track positions on the selected videos. Review or reset them before creating a copy. Command preview, direct conversion and queued fixes use the same maps. Reloading the library clears unsent selections. **Choose by language** is a separate operation.
+- Automatic quick integrity checks follow the focused video. Manual checks reveal the result under **Source details**.
+- Navigation and library menus retain the dark palette during selection and processing.
+- Open a folder, select individual videos or drop them into **Library**. The video list shows optional local thumbnails, duration and compatibility. Use the table icon for the full technical view.
+- Choose a playback profile in one step. Review the proposed changes to picture, sound and subtitles alongside the selection. The action button shows what will run. Its arrow switches between immediate processing and the queue.
+- Switch between **Library**, **Restore**, **Split** and **Web export** with the selection intact. **Picture and encoding** holds the advanced restoration controls.
+- **Queue** offers actions for the selected job's current state. **Activity** keeps logs and diagnostics available separately.
+
 ## v1.1.0 · 2026-12-19
 
 ### Library and performance

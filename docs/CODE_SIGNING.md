@@ -2,7 +2,7 @@
 
 ## Why Windows currently shows an unknown publisher warning
 
-The 1.1.0 Windows installer is unsigned. Windows can therefore not identify its publisher and SmartScreen has no reputation history for the file. The warning is expected for an unsigned direct download; it does not indicate that Fix My Vid uploads media or installs a background service.
+The 1.2.0 Windows installer is unsigned. Windows can therefore not identify its publisher and SmartScreen has no reputation history for the file. The warning is expected for an unsigned direct download; it does not indicate that Fix My Vid uploads media or installs a background service.
 
 ## Release path
 

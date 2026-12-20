@@ -47,18 +47,20 @@ public partial class RestorationEditor : UserControl
         _media = media;
         _workspace = new(source, media, cropOnly, loudnessOnly);
         InitializeComponent();
+        SampleSlider.Maximum = Math.Max(0, media.Duration - 0.1);
+        Loaded += (_, _) => RefreshSampleFrame();
+        Unloaded += (_, _) => _sampleFrame?.Cancel();
         LoudnessCombo.ItemsSource = _workspace.GetLoudnessOptions();
         LoudnessCombo.SelectedIndex = 0;
-        if (!cropOnly && !loudnessOnly) Height = 358;
+        AdvancedPicture.IsExpanded = cropOnly || _workspace.CanChooseHdr;
         if (loudnessOnly)
         {
-            WindowHeading.Text = "Normalize audio loudness";
+            AdvancedPicture.Visibility = Visibility.Collapsed;
             EditorNavigation.Visibility = SampleButton.Visibility = SampleTime.Visibility = OptionSummary.Visibility = Visibility.Collapsed;
             CropOptions.Visibility = Visibility.Collapsed;
         }
         if (cropOnly)
         {
-            WindowHeading.Text = "Crop black bars";
             EditorNavigation.Visibility = GoalOptions.Visibility = Visibility.Collapsed;
         }
         SourceNameText.Text = Path.GetFileName(source);
@@ -199,6 +201,11 @@ public partial class RestorationEditor : UserControl
         var options = ReadOptions();
         var mode = _workspace.CropOnly ? RestorationMode.Lanczos : options.Mode;
         var state = _workspace.Evaluate(options, RestorationTools.Find(RestorationMode.Dnn) is not null);
+        SampleTitle.Text = state.Audio ? "Audio preview" : "Side by side · up to 20 s";
+        SampleButton.Content = state.Audio ? "Preview audio" : "Preview & compare";
+        SampleTime.IsEnabled = _job is null;
+        UpdateSampleRange();
+        AdvancedPicture.Header = state.Audio ? "Output codec" : "Picture and encoding";
         VideoOptions.Visibility = Show(!state.Audio && !state.FixedSize);
         CleanupOptions.Visibility = Show(mode == RestorationMode.Clean);
         PreCleanupOptions.Visibility = Show(state.ShowPreCleanup);
@@ -232,14 +239,54 @@ public partial class RestorationEditor : UserControl
         SetCanRun(state.CanRun);
     }
 
+    private CancellationTokenSource? _sampleFrame;
+
+    private void UpdateSampleRange()
+    {
+        var start = SampleSlider.Value;
+        var end = Math.Min(start + 20, _media.Duration);
+        SampleRange.Text = $"{StudioWorkspace.Duration(TimeSpan.FromSeconds(start))} – {StudioWorkspace.Duration(TimeSpan.FromSeconds(end))}";
+    }
+
+    private void PreviewPositionChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        UpdateSampleRange();
+        RefreshSampleFrame();
+    }
+
+    private async void RefreshSampleFrame()
+    {
+        _sampleFrame?.Cancel();
+        SampleFrame.Source = null;
+        if (!IsLoaded || _workspace.LoudnessOnly || IsWorking) return;
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        _sampleFrame = request;
+        var position = SampleSlider.Value;
+        try
+        {
+            await Task.Delay(180, request.Token);
+            var bytes = await Task.Run(() => _engine.ReadSplitFrameAsync(_source, position, request.Token), request.Token);
+            if (request.IsCancellationRequested || bytes.Length == 0) return;
+            using var stream = new MemoryStream(bytes);
+            SampleFrame.Source = System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or FormatException or NotSupportedException or UnauthorizedAccessException)
+        {
+            // Reference frames are optional.
+        }
+        finally { if (_sampleFrame == request) _sampleFrame = null; }
+    }
+
     private async void Sample_Click(object sender, RoutedEventArgs e)
     {
-        if (!_workspace.TryParseSampleStart(SampleStartText.Text, CultureInfo.CurrentCulture, out var start))
-        {
-            StatusText.Text = "Enter a start time inside the video.";
-            return;
-        }
-        await RunAsync(start);
+        if (!SampleButton.IsEnabled) return;
+        _sampleFrame?.Cancel();
+        var previous = _sampleRequest;
+        await RunAsync(SampleSlider.Value);
+        if (IsLoaded && _sampleRequest != null && !ReferenceEquals(previous, _sampleRequest) && CompareButton.IsVisible)
+            Compare_Click(sender, e);
     }
 
     internal void Enqueue()
@@ -291,6 +338,7 @@ public partial class RestorationEditor : UserControl
         }
         using var job = new CancellationTokenSource();
         _job = job;
+        SampleTime.IsEnabled = false;
         ForegroundChanged?.Invoke(true);
         Options.IsEnabled = PresetsButton.IsEnabled = false;
         SetCanRun(false);
@@ -334,7 +382,7 @@ public partial class RestorationEditor : UserControl
                 CompareButton.Visibility = Visibility.Visible;
             }
             status = sample.HasValue
-                ? $"Sample ready in {Math.Max(1, Math.Round(timer.Elapsed.TotalSeconds))} s. {(state is { Audio: true } ? "Switch audio tracks in your player to compare." : "Video-only preview. Compare it with the same point in the source.")}"
+                ? $"Sample ready in {Math.Max(1, Math.Round(timer.Elapsed.TotalSeconds))} s. {(state is { Audio: true } ? "Switch audio tracks in your player to compare." : "Original on the left · restored on the right.")}"
                 : $"Saved beside the original: {Path.GetFileName(_result)}";
             if (encoder is not null) backends.Add(encoder);
             if (metrics?.SampleTiming() is { } timing)
@@ -379,12 +427,13 @@ public partial class RestorationEditor : UserControl
         }
         using var job = new CancellationTokenSource();
         _job = job;
+        SampleTime.IsEnabled = false;
         Options.IsEnabled = PresetsButton.IsEnabled = OpenButton.IsEnabled = CompareButton.IsEnabled = false;
         ForegroundChanged?.Invoke(true);
         SetCanRun(false);
         ProgressBar.Visibility = Visibility.Visible;
         ProgressBar.IsIndeterminate = true;
-        var status = "Comparison ready.";
+        var status = StatusText.Text;
         try
         {
             StatusText.Text = "Preparing side-by-side comparison…";

@@ -1,8 +1,8 @@
 # Fix My Vid Roadmap
 
-## Desktop 1.1
+## Desktop 1.2
 
-The [1.1.0 changelog](CHANGELOG.md) covers the stability fixes, library view model, shared task runner and metadata reuse. The next design pass will focus on the library, inspector and editor hierarchy, keyboard navigation and interaction feedback. Keep processing decisions independent of the visual layout and retain the current media engines.
+The [1.2.0 changelog](CHANGELOG.md) covers the redesigned library and editors, track selection within a single fix, automatic integrity checks and synchronized restoration previews. The next usability checks should cover keyboard navigation, high-DPI screens and feedback from users with large libraries.
 
 ## Earlier milestones
 

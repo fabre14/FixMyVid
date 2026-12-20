@@ -11,6 +11,37 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _healthScan;
 
+    private CancellationTokenSource? _automaticScan;
+
+    private async void ScheduleQuickScan()
+    {
+        _automaticScan?.Cancel();
+        if (_busy || _selectedFolder is not { } folder ||
+            FilesGrid.SelectedItem is not AnalysisItem { Health: null, Status: not "ERROR" } item ||
+            LocateLegacyFile("analizar_pelis_mejorado.ps1") is not { } script) return;
+        using var scan = new CancellationTokenSource();
+        _automaticScan = scan;
+        HealthDetails.Text = "Checking a sample…";
+        try
+        {
+            await Task.Delay(500, scan.Token);
+            var engine = await MediaBridge.OpenEngineAsync(script, folder, CurrentProfile, IncludeSubfoldersCheck.IsChecked == true);
+            scan.Token.ThrowIfCancellationRequested();
+            var health = await engine.CheckHealthAsync(item.FilePath, false, scan.Token);
+            if (!scan.IsCancellationRequested && item == FilesGrid.SelectedItem)
+            {
+                item.Health = health;
+                UpdateDetails();
+            }
+        }
+        catch (OperationCanceledException) when (scan.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!scan.IsCancellationRequested) HealthDetails.Text = $"Scan unavailable · {ex.Message}";
+        }
+        finally { if (_automaticScan == scan) _automaticScan = null; }
+    }
+
     private async void CheckHealth_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || HasInlineTool || sender is not MenuItem { Tag: string mode } || _selectedFolder is not { } folder) return;
@@ -47,6 +78,8 @@ public partial class MainWindow
                 AnalysisProgress.Value = ++checkedCount * 100d / targets.Length;
                 if (item == FilesGrid.SelectedItem) UpdateDetails();
             }
+            DetailsContent.IsExpanded = true;
+            DetailsContent.BringIntoView();
             ActivityText.Text = $"Integrity · {checkedCount} checked · {targets.Count(item => item.Health?.Severity == HealthSeverity.Warning)} warnings · {targets.Count(item => item.Health?.Severity == HealthSeverity.Error)} errors";
         }
         catch (OperationCanceledException) when (scan.IsCancellationRequested)

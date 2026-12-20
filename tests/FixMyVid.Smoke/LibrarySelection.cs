@@ -41,6 +41,37 @@ internal static partial class Program
         Click("ClearSelection_Click");
         search.Text = "Beta";
         Check(Selection().Single() == list[2] && run.IsEnabled, "Clearing marks restores the focused action");
+        Click("Density_Click");
+        Check(grid.HeadersVisibility == DataGridHeadersVisibility.Column && grid.Columns.Skip(2).All(c => c.Visibility == Visibility.Visible)
+            && grid.SelectedItem == list[2], "The compact table exposes technical columns and preserves focus");
+        CaptureStudio(main, "Technical", 1360, 750);
+        Click("Density_Click");
+        Check(grid.HeadersVisibility == DataGridHeadersVisibility.None && grid.SelectedItem == list[2], "Return to the video list keeps the selected source");
+        var dispatch = (ComboBox)main.FindName("DispatchMode");
+        dispatch.SelectedIndex = 1;
+        Check(Equals(run.Content, "Add to queue"), "The split action identifies the chosen dispatch mode");
+        dispatch.SelectedIndex = 0;
+        var navigation = (ListBox)main.FindName("WorkspaceNavigation");
+        navigation.SelectedIndex = 4;
+        var recipe = new QueueRecipe(JobKind.Conversion, "Alfa.mkv", ".", "test", true, Conversion: "AUDIO");
+        var jobs = new QueueJob[] {
+            new(Guid.NewGuid(), recipe, JobState.Running, "Converting", 47, 21),
+            new(Guid.NewGuid(), recipe with { Source = "Beta.mkv" }, JobState.Pending),
+            new(Guid.NewGuid(), recipe with { Source = "Gamma.mkv" }, JobState.Completed, "Completed", 100, Output: "Gamma_fixed.mkv"),
+            new(Guid.NewGuid(), recipe with { Source = "Delta.mkv" }, JobState.Failed, "Source unavailable")
+        };
+        main.ShowQueue(new(1, false, 1, jobs), null);
+        var queue = (DataGrid)main.FindName("QueueJobs");
+        bool Shown(string name) => ((UIElement)main.FindName(name)).Visibility == Visibility.Visible;
+        queue.SelectedIndex = 0;
+        Check(Shown("CancelJob") && !Shown("RemoveJob") && !Shown("RetryJob"), "A running job offers cancellation without removal");
+        queue.SelectedIndex = 1;
+        Check(Shown("MoveUp") && Shown("MoveDown") && Shown("RemoveJob"), "Pending jobs offer ordering and removal");
+        queue.SelectedIndex = 2;
+        Check(Shown("RevealJob") && !Shown("CancelJob") && !Shown("MoveUp"), "Completed jobs reveal the actual output");
+        CaptureStudio(main, "Jobs");
+        queue.SelectedIndex = 3;
+        Check(Shown("RetryJob") && !Shown("RevealJob"), "Failed jobs offer retry and no stale output");
         main.Close();
 
         string? stored = null;
