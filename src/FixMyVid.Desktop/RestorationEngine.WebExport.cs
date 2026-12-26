@@ -42,7 +42,8 @@ internal sealed partial class RestorationEngine
             "libvpx-vp9" or "libaom-av1" => ["-cpu-used", "5"],
             _ => ["-preset", "8"]
         };
-        string[] common = ["-nostdin", "-v", "error", "-xerror", "-y", "-i", source, "-t",
+        string[] common = ["-nostdin", "-v", "error", "-xerror", "-y",
+            "-ss", options.StartSeconds.ToString("0.######", CultureInfo.InvariantCulture), "-i", source, "-t",
             plan.Seconds.ToString("0.######", CultureInfo.InvariantCulture), "-map", "0:V:0", "-map_chapters", "-1",
             "-vf", scale, "-pix_fmt", "yuv420p", "-c:v", encoder, ..speed];
         string[] audio = plan.AudioKbps > 0 ? ["-map", "0:a:0", "-c:a", audioEncoder, "-ac", "2", "-b:a", $"{plan.AudioKbps}k"] : ["-an"];

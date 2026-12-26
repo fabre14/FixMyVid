@@ -2,14 +2,17 @@ using System.Diagnostics;
 
 namespace FixMyVid.Next;
 
+internal sealed record FixExtras(bool Normalize, bool RemoveSubtitles);
+
 internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVisionCount, bool ContainsHdr,
-    bool AllHaveAudio, bool AllHaveSubtitles)
+    bool AllHaveAudio, bool AllHaveSubtitles, bool CanCrop = true)
 {
     public static ConversionScope FromFiles(IReadOnlyCollection<AnalysisItem> files) =>
         new(files.Count(item => item.CanToneMap), files.Count, files.Count(item => item.CanConvertDolbyVision),
             files.Any(item => item.Hdr10 || item.DolbyVision),
-            files.All(item => AnalysisItem.HasTrack(item.AudioCodecs)),
-            files.All(item => AnalysisItem.HasTrack(item.SubtitleCodecs)));
+            files.All(item => item.PendingTracks?.AudioPositions.Count != 0 && AnalysisItem.HasTrack(item.AudioCodecs)),
+            files.All(item => item.PendingTracks?.SubtitlePositions.Count != 0 && item.PendingTracks?.ToSrt != true && AnalysisItem.HasTrack(item.SubtitleCodecs)),
+            files.Count == 1 && files.First().DurationSeconds is null or >= 3);
 
     public string DefaultAction => DolbyVisionCount > 0 ? "DOVI_HDR10" : HdrCount > 0 ? "HDR10_SDR_HEVC" : "";
 
@@ -21,7 +24,8 @@ internal sealed record ConversionScope(int HdrCount, int TotalCount, int DolbyVi
         "AUDIO_SUBS" => AllHaveAudio && AllHaveSubtitles,
         "VIDEO_NO_SUBS" when !AllHaveSubtitles => false,
         "NORMALIZE_R128" => TotalCount == 1 && AllHaveAudio,
-        "CROP_BARS" or "SCENE_CHAPTERS" => TotalCount == 1,
+        "CROP_BARS" => TotalCount == 1 && CanCrop,
+        "SCENE_CHAPTERS" => TotalCount == 1,
         "DOVI_HDR10" or "DOVI_SDR" => DolbyVisionCount > 0,
         "VIDEO" or "VIDEO_NO_SUBS" => !ContainsHdr && HdrCount == 0 && DolbyVisionCount == 0,
         _ when ConversionWorkspace.IsHdrToSdr(type) => HdrCount > 0,
@@ -65,7 +69,7 @@ internal static class ConversionWorkspace
     public static List<AnalysisItem> GetTargets(List<AnalysisItem> selected, string? type) =>
         IsDolbyAction(type) ? selected.Where(item => item.CanConvertDolbyVision).ToList() :
         IsHdrToSdr(type) ? selected.Where(item => item.CanToneMap).ToList() :
-        type == "RECOMMENDED" ? selected.Where(item => item.PendingTracks != null || item.CanConvertDolbyVision || (item.HasSafeAutomaticConversion &&
+        type == "RECOMMENDED" ? selected.Where(item => item.Extras != null || item.PendingTracks != null || item.CanConvertDolbyVision || (item.HasSafeAutomaticConversion &&
             (!item.Hdr10 || item.SelectedConversionType is not ("VIDEO" or "VIDEO_NO_SUBS")))).ToList() :
         string.IsNullOrWhiteSpace(type) ? selected.Where(item => item.HasSafeAutomaticConversion).ToList() : selected;
 
@@ -91,8 +95,8 @@ internal static class ConversionWorkspace
         if (!string.IsNullOrWhiteSpace(type)) AddOption(request, "-BridgeConversionType", type);
         if (IsDolbyAction(type) || type == "RECOMMENDED") AddOption(request, "-BridgeDolbyQuality", dolbyQuality);
         var sources = files.ToList();
-        var edits = sources.Where(file => file.PendingTracks != null)
-            .Select(file => new { file.FilePath, Tracks = file.PendingTracks }).ToArray();
+        var edits = sources.Where(file => file.PendingTracks != null || file.Extras != null)
+            .Select(file => new { file.FilePath, Tracks = file.PendingTracks, file.Extras }).ToArray();
         if (edits.Length > 0) AddOption(request, "-BridgeTrackPlans", System.Text.Json.JsonSerializer.Serialize(edits));
         AddFiles(request, sources.Select(file => file.FilePath));
         return request;

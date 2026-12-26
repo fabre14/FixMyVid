@@ -68,13 +68,19 @@ public partial class MainWindow
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             var inspect = await RunTrackInspectionAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true, selected[0].FilePath);
             var tracks = inspect.Items ?? [];
-            var dialog = new TracksPanel(tracks.Where(track => track.Type == "video").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "audio").Select(track => new TrackOption(track.Position, track.Label)), tracks.Where(track => track.Type == "subtitle").Select(track => new TrackOption(track.Position, track.Label)));
+            var dialog = new TracksPanel(tracks.Where(track => track.Type == "video").Select(track => new TrackOption(track.Position, track.Label, track.Codec, track.Language)), tracks.Where(track => track.Type == "audio").Select(track => new TrackOption(track.Position, track.Label, track.Codec, track.Language)), tracks.Where(track => track.Type == "subtitle").Select(track => new TrackOption(track.Position, track.Label, track.Codec, track.Language)));
             SetAnalysisBusy(false);
             dialog.Restore(selected[0].PendingTracks);
             var accepted = await ShowInlineToolAsync(dialog);
             if (dialog.ChooseByLanguage) { await ApplyLanguageProfileAsync(selected); return; }
             if (accepted != true || dialog.Selection is null) return;
-            foreach (var item in selected) item.PendingTracks = dialog.Selection;
+            foreach (var item in selected)
+            {
+                item.PendingTracks = dialog.Selection;
+                var normalize = item.Extras?.Normalize == true && dialog.Selection.AudioPositions.Count > 0;
+                var remove = item.Extras?.RemoveSubtitles == true && dialog.Selection.SubtitlePositions.Count > 0 && !dialog.Selection.ToSrt;
+                item.Extras = normalize || remove ? new(normalize, remove) : null;
+            }
             ActivityText.Text = $"Track selection saved for {selected.Count} video(s). Create a copy to apply the changes.";
         }
         catch (Exception ex)

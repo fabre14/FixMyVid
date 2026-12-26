@@ -9,6 +9,21 @@
         </Style>
     </UserControl.Resources>
     <StackPanel Margin="0,5,0,8">
+        <DockPanel Margin="0,0,12,10">
+            <Button DockPanel.Dock="Right" Content="Full video" Click="ResetClip" Style="{StaticResource FlatButton}" />
+            <TextBlock Text="Clip range" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </DockPanel>
+        <Grid Margin="0,0,12,12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="32"/><ColumnDefinition/><ColumnDefinition Width="113"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="39"/><RowDefinition Height="39"/></Grid.RowDefinitions>
+            <Image x:Name="ClipFrame" Grid.RowSpan="2" Margin="0,0,10,0" Stretch="Uniform"/>
+            <TextBlock Text="In" Grid.Column="1" VerticalAlignment="Center"/>
+            <TextBlock Text="Out" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
+            <Slider x:Name="ClipIn" Grid.Column="2" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" ValueChanged="Slide" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Clip start"/>
+            <Slider x:Name="ClipOut" Grid.Row="1" Grid.Column="2" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" ValueChanged="Slide" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Clip end"/>
+            <TextBox x:Name="InText" Grid.Column="3" TextChanged="EditClip" VerticalAlignment="Center" AutomationProperties.Name="In time"/>
+            <TextBox x:Name="OutText" Grid.Column="3" Grid.Row="1" TextChanged="EditClip" VerticalAlignment="Center" AutomationProperties.Name="Out time"/>
+        </Grid>
         <UniformGrid Columns="2">
             <DockPanel Style="{StaticResource ExportField}">
                 <TextBlock Text="Destination" Style="{StaticResource ExportLabel}" />
@@ -34,7 +49,7 @@
             <DockPanel Style="{StaticResource ExportField}">
                 <TextBlock Text="Max seconds" Style="{StaticResource ExportLabel}" />
                 <TextBox x:Name="DurationLimit" TextChanged="Input_Changed" AutomationProperties.Name="Maximum duration in seconds"
-                         ToolTip="Optional. Leave empty to keep the full duration." />
+                         ToolTip="Optional. Limit the selected range from the In point." />
             </DockPanel>
         </UniformGrid>
         <CheckBox x:Name="IncludeAudio" Content="Include audio" Click="Input_Changed" Margin="0,2,0,5" />

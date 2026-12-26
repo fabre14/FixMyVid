@@ -1,7 +1,7 @@
 namespace FixMyVid.Next;
 
 internal sealed record WebExportOptions(string Container, string Codec, bool Audio, int MaxHeight = 0,
-    double? MaxSeconds = null, int? MaxMegabytes = null, int SafetyMarginPercent = 6)
+    double? MaxSeconds = null, int? MaxMegabytes = null, int SafetyMarginPercent = 6, double StartSeconds = 0)
 {
     internal static bool ValidMargin(int value) => value is >= 4 and <= 20;
     internal static readonly string[] Containers = ["mp4", "webm", "mkv", "mov"];
@@ -39,7 +39,9 @@ internal sealed record WebExportPlan(double Seconds, int? VideoKbps, int AudioKb
         if (source.Width <= 0 || !double.IsFinite(source.Duration) || source.Duration <= 0)
             throw new InvalidOperationException("A video with a known duration is required.");
         if (source.Hdr) throw new InvalidOperationException("HDR source. In Conversion, make an SDR copy, then select that copy in Web export.");
-        var length = Math.Min(source.Duration, options.MaxSeconds ?? source.Duration);
+        if (!double.IsFinite(options.StartSeconds) || options.StartSeconds < 0 || options.StartSeconds >= source.Duration)
+            throw new InvalidOperationException("Set In inside the source.");
+        var length = Math.Min(source.Duration - options.StartSeconds, options.MaxSeconds ?? source.Duration);
         var audio = options.Audio && source.Audio.Count > 0 ? options.MaxMegabytes.HasValue ? 96 : 128 : 0;
         if (options.MaxMegabytes is not int mb) return new(length, null, audio, null, null);
         var bytes = mb * 1_000_000L;

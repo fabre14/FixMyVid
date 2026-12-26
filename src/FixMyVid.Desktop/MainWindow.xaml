@@ -23,7 +23,7 @@
             <Setter Property="Background" Value="{StaticResource Divider}" />
         </Style>
     </Window.Resources>
-    <Grid Background="{StaticResource AppBackground}" TextElement.FontSize="13" TextElement.Foreground="{StaticResource TextPrimary}">
+    <Grid SizeChanged="HeaderSizeChanged" Background="{StaticResource AppBackground}" TextElement.FontSize="13" TextElement.Foreground="{StaticResource TextPrimary}">
         <Grid.RowDefinitions>
             <RowDefinition Height="57" />
             <RowDefinition Height="*" />
@@ -34,13 +34,17 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
                     <ContentControl ContentTemplate="{StaticResource BrandMark}" Width="32" Height="32" VerticalAlignment="Center" Focusable="False" />
-                    <TextBlock Text="Fix My Vid" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold" Margin="6,0,0,0" />
+                    <TextBlock x:Name="BrandLabel" Text="Fix My Vid" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold" Margin="6,0,0,0" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <DockPanel x:Name="PlaybackTarget" Width="232" Margin="0,0,6,0">
+                                <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconInspection}" Stroke="{StaticResource TextMuted}" Margin="0,0,10,0" />
+                                <ComboBox x:Name="ProfileCombo" AutomationProperties.Name="Playback profile" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" ToolTip="Playback target for the entire library" />
+                            </DockPanel>
                     <Button x:Name="AutomationButton" Style="{StaticResource FlatButton}" Click="Workflow_Click" ToolTip="Presets and watch folders" AutomationProperties.Name="Presets and watch folders">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSliders}" />
-                            <TextBlock Text="Workflows" Margin="8,0,0,0" />
+                            <TextBlock x:Name="WorkflowLabel" Text="Workflows" Margin="8,0,0,0" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="SettingsButton" Style="{StaticResource ToolButton}" Click="Settings_Click" ToolTip="Settings" AutomationProperties.Name="Settings">
@@ -452,10 +456,6 @@
                     </Border>
                     <ScrollViewer x:Name="PlanScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0">
                         <StackPanel Margin="22,16,22,10">
-                            <DockPanel x:Name="PlaybackTarget" Margin="0,0,0,18">
-                                <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconInspection}" Stroke="{StaticResource TextMuted}" Margin="0,0,10,0" />
-                                <ComboBox x:Name="ProfileCombo" AutomationProperties.Name="Playback profile" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" ToolTip="Check compatibility with this device" />
-                            </DockPanel>
                             <TextBlock x:Name="PlanSource" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4" />
                             <TextBlock x:Name="PlanTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock x:Name="PlanReason" Margin="0,7,0,14" Foreground="{StaticResource TextMuted}" LineHeight="19" TextWrapping="Wrap" />

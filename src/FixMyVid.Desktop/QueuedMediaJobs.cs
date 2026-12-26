@@ -12,7 +12,7 @@ internal static class QueuedMediaJobs
         if (recipe.Kind == JobKind.Conversion)
         {
             var request = ConversionWorkspace.PrepareConversion(script, recipe.Folder, recipe.Profile, recipe.IncludeSubfolders,
-                [new AnalysisItem { FilePath = recipe.Source, PendingTracks = recipe.Tracks }], recipe.Conversion, recipe.Quality);
+                [new AnalysisItem { FilePath = recipe.Source, PendingTracks = recipe.Tracks, Extras = recipe.Extras }], recipe.Conversion, recipe.Quality);
             if (recipe.Destination is { } destination)
             {
                 request.ArgumentList.Add("-BridgeOutputRoot");

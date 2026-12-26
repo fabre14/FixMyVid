@@ -1979,7 +1979,10 @@ function New-ConversionPlan {
         throw 'HDR video needs tone mapping. In Choose conversion, select the SDR conversion for the detected HDR format.'
     }
 
+    $edit = Get-PropertyValue -InputObject $Item -Name 'PendingTracks'
+    $toSrt = $null -ne $edit -and (Get-PropertyValue -InputObject $edit -Name 'ToSrt' -Default $false)
     $outExt = Get-PreferredOutputExtension -Item $Item -ConversionType $ConversionType
+    if ($toSrt) { $outExt = '.mkv' }
     $outputPath = Get-SafeOutputPath -Item $Item -RootPath $RootPath -OutputRoot $OutputRoot -Extension $outExt -UseOutputRoot:([bool]$BridgeOutputRoot) -ReservedPaths $ReservedPaths
     $args = @("-hide_banner", "-n", "-i", $Item.FilePath)
     $label = Get-ConversionChoiceLabel -Item $Item -Type $ConversionType
@@ -2002,7 +2005,7 @@ function New-ConversionPlan {
             if ($hdr10 -and -not $hasHdr10Plus -and $decodedDolby.Count -gt 0 -and $null -ne $dovi -and $dovi.dv_profile -eq 8 -and $dovi.dv_bl_signal_compatibility_id -eq 1 -and $dovi.bl_present_flag -eq 1 -and $dovi.el_present_flag -eq 0 -and (Test-Hdr10HevcVideo $video)) {
                 Assert-HdrToneMappingTools -FfmpegExe $FfmpegExe -CopyHdr10
                 $copyArgs = @('-map', '0', '-c', 'copy', '-bsf:v:0', 'dovi_rpu=strip=1')
-                $mp4 = [IO.Path]::GetExtension($Item.FilePath) -in @('.mp4', '.m4v')
+                $mp4 = -not $toSrt -and [IO.Path]::GetExtension($Item.FilePath) -in @('.mp4', '.m4v')
                 $muxer = if ($mp4) { 'mp4' } else { 'matroska' }
                 if ($mp4) { $copyArgs += @('-tag:v:0', 'hvc1', '-movflags', '+faststart') }
                 # Check that this build can write the stripped codec parameters into the target container.
@@ -2051,6 +2054,7 @@ function New-ConversionPlan {
             if ($hevc) { $args += @('-x265-params', 'pools=4:frame-threads=2:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:hdr10=0:hdr10-opt=0') }
             # Preserve mono/stereo/5.1 channel counts; downmix wider layouts to 5.1.
             $audio = @(Get-StreamsOfType -Item $Item -Type 'audio')
+            if ($edit) { $audio = @(foreach ($position in $edit.AudioPositions) { $audio[$position] }) }
             for ($a = 0; $a -lt $audio.Count; $a++) {
                 $channels = [int](Get-PropertyValue -InputObject $audio[$a] -Name 'channels' -Default 2)
                 $args += @("-ac:a:$a", [string][Math]::Min(6, [Math]::Max(1, $channels)))
@@ -2128,7 +2132,7 @@ function New-ConversionPlan {
     }
 
     # Replace only the stream maps, keeping the selected fix and its output reservation.
-    $edit = Get-PropertyValue -InputObject $Item -Name 'PendingTracks'
+    $extras = Get-PropertyValue -InputObject $Item -Name 'Extras'
     if ($null -ne $edit) {
         if (@($edit.VideoPositions).Count -lt 1) { throw 'Keep at least one video track.' }
         $maps = @()
@@ -2137,7 +2141,12 @@ function New-ConversionPlan {
             $positions = $edit.("${kind}Positions")
             foreach ($position in $positions) {
                 if ($position -lt 0 -or $position -ge $streams.Count) { throw "Missing $kind track in $($Item.RelativePath)." }
-                if ($kind -eq 'subtitle' -and $args -contains '-sn') { continue }
+                if ($kind -eq 'subtitle') {
+                    if ($args -contains '-sn' -or ($extras -and $extras.RemoveSubtitles)) { continue }
+                    if ($toSrt -and $streams[$position].codec_name -notin @('ass','ssa','subrip','mov_text','webvtt','text')) {
+                        throw 'SRT requires text. Deselect DVD/PGS image tracks or keep their original format.'
+                    }
+                }
                 $maps += @('-map', "0:$([int]$streams[$position].index)")
             }
         }
@@ -2157,8 +2166,22 @@ function New-ConversionPlan {
         }
         $args = $filtered + $maps + @($outputPath)
     }
+    if ($extras -or $toSrt) {
+        $args = @($args[0..($args.Count - 2)])
+        if ($extras -and $extras.Normalize) {
+            if (($edit -and $edit.AudioPositions.Count -eq 0) -or @(Get-StreamsOfType -Item $Item -Type 'audio').Count -eq 0) { throw 'Normalization requires retained audio.' }
+            $args += @('-c:a','ac3','-af','loudnorm=I=-23:LRA=11:TP=-1','-ar:a','48000','-b:a','640k')
+        }
+        if ($extras -and $extras.RemoveSubtitles) { $args += '-sn' }
+        if ($toSrt) {
+            if ($args -contains '-sn' -or !$edit.SubtitlePositions.Count) { throw 'SRT requires retained subtitles.' }
+            $args += @('-c:s','srt')
+        }
+        $args += $outputPath
+    }
     if ($null -ne $ReservedPaths) { $ReservedPaths[$outputPath] = $true }
     [pscustomobject]@{
+        Srt        = $toSrt
         Type       = $ConversionType
         Label      = $label
         OutputPath = $outputPath
@@ -2856,6 +2879,39 @@ function Invoke-BridgeSubtitlePlan {
     }
 }
 
+function Get-SubtitleTimes($Tool, $File, $Position) {
+    $data = & $Tool -v error -select_streams "s:$Position" -show_packets -show_entries packet=pts_time,duration_time -of json -i $File
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify subtitle timestamps.' }
+    $packets = @((($data -join "`n") | ConvertFrom-Json).packets)
+    if (!$packets.Count) { throw 'Empty subtitle track. No copy published.' }
+    return $packets
+}
+
+function Assert-SubtitleCopy($Ffprobe, $Ffmpeg, $Item, $OutputFile) {
+    $index = 0
+    foreach ($position in $Item.PendingTracks.SubtitlePositions) {
+        $before = @(Get-SubtitleTimes $Ffprobe $Item.FilePath $position)
+        $after = @(Get-SubtitleTimes $Ffprobe $OutputFile $index)
+        if ($before.Count -ne $after.Count) { throw 'Subtitle count changed. No copy published.' }
+        for ($i = 0; $i -lt $before.Count; $i++) {
+            foreach ($key in @('pts_time','duration_time')) {
+                if ([math]::Abs([double]$before[$i].$key - [double]$after[$i].$key) -gt 0.04) {
+                    throw "Subtitle timing changed at cue $($i+1). No copy published."
+                }
+            }
+        }
+        $oldEncoding = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+            $lines = & $Ffmpeg -nostdin -v error -i $OutputFile -map "0:s:$index" -c:s copy -f srt -
+            if ($LASTEXITCODE -ne 0 -or !$lines -or ($lines -match [char]0xfffd)) {
+                throw 'SRT validation found unreadable text. No copy published.'
+            }
+        } finally { [Console]::OutputEncoding = $oldEncoding }
+        $index++
+    }
+}
+
 function Invoke-ConversionPlans {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Items,
@@ -2966,6 +3022,8 @@ function Invoke-ConversionPlans {
             }
             if ($null -ne $OnLog) { & $OnLog ("Validated output: {0}" -f ([IO.Path]::GetFileName($finalOutputPath))) }
         }
+        if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) { throw "Conversion cancelled by user." }
+        if ($plan.Srt) { Assert-SubtitleCopy $FfprobeExe $FfmpegExe $item $temporaryOutputPath }
         if ($null -ne $OnShouldCancel -and (& $OnShouldCancel)) { throw "Conversion cancelled by user." }
         [IO.File]::Move($temporaryOutputPath, $finalOutputPath)
         if ($null -ne $PublishedPaths) { $PublishedPaths.Add($finalOutputPath) }
@@ -5583,12 +5641,14 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
         $trackPlans = @{}
         if ($BridgeTrackPlans) {
             foreach ($plan in (ConvertFrom-Json -InputObject $BridgeTrackPlans)) {
-                $trackPlans[$plan.FilePath] = $plan.Tracks
+                $trackPlans[$plan.FilePath] = $plan
             }
         }
         foreach ($item in $selectedItems) {
             if ($trackPlans.ContainsKey($item.FilePath)) {
-                $item | Add-Member -NotePropertyName PendingTracks -NotePropertyValue $trackPlans[$item.FilePath]
+                $entry = $trackPlans[$item.FilePath]
+                $item | Add-Member -NotePropertyName PendingTracks -NotePropertyValue $entry.Tracks
+                $item | Add-Member -NotePropertyName Extras -NotePropertyValue (Get-PropertyValue -InputObject $entry -Name 'Extras')
             }
         }
         if ($BridgeConversionType -eq 'RECOMMENDED') {
@@ -5598,6 +5658,15 @@ if ($BridgeConvert -or $BridgePreviewConvert) {
                 elseif ($item.Flags.Hdr10 -and $item.SelectedConversionType -in @('VIDEO', 'VIDEO_NO_SUBS')) { $item.SelectedConversionType = 'NONE' }
             }
             foreach ($item in $selectedItems) {
+                if ($trackPlans.ContainsKey($item.FilePath) -and $item.PendingTracks -and $item.PendingTracks.SubtitlePositions.Count -gt 0) {
+                    # Explicitly retained tracks take precedence over automatic subtitle removal.
+                    switch ($item.SelectedConversionType) {
+                        'SUBS' { $item.SelectedConversionType = 'REMUX_CONTAINER' }
+                        'AUDIO_SUBS' { $item.SelectedConversionType = 'AUDIO' }
+                        'VIDEO_NO_SUBS' { $item.SelectedConversionType = 'VIDEO' }
+                        'REMUX_HEVC_TAG' { if ($item.PendingTracks.ToSrt) { $item.SelectedConversionType = 'REMUX_CONTAINER' } }
+                    }
+                }
                 if ($trackPlans.ContainsKey($item.FilePath) -and $item.SelectedConversionType -in @('', 'NONE', $null)) {
                     $item.SelectedConversionType = 'REMUX_CONTAINER'
                 }
@@ -5676,7 +5745,8 @@ if ($BridgeInspectTracks -or $BridgeApplyTracks) {
             $tracks = foreach ($type in @('video', 'audio', 'subtitle')) {
                 $streams = @(Get-StreamsOfType -Item $reference -Type $type)
                 for ($position = 0; $position -lt $streams.Count; $position++) {
-                    [pscustomobject]@{ Type = $type; Position = $position; Label = Get-StreamDisplayLabel -Stream $streams[$position] -Position $position }
+                    $tags = Get-PropertyValue -InputObject $streams[$position] -Name 'tags' -Default ([pscustomobject]@{})
+                    [pscustomobject]@{ Type = $type; Position = $position; Language = Get-PropertyValue -InputObject $tags -Name 'language' -Default 'und'; Codec = Get-PropertyValue -InputObject $streams[$position] -Name 'codec_name'; Label = Get-StreamDisplayLabel -Stream $streams[$position] -Position $position }
                 }
             }
             [pscustomobject]@{ Items = @($tracks) } | ConvertTo-Json -Depth 4 -Compress

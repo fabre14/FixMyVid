@@ -20,7 +20,7 @@ internal sealed class ConversionResponse { public string? Error { get; set; } pu
 internal sealed class ConversionPreviewResponse { public string? Error { get; set; } public List<ConversionPlanItem>? Plans { get; set; } }
 internal sealed class ConversionProgress { public int Index { get; set; } public int Total { get; set; } public string Path { get; set; } = ""; public int FilePercent { get; set; } }
 internal sealed class TrackInspectionResponse { public string? Error { get; set; } public List<TrackBridgeItem>? Items { get; set; } }
-internal sealed class TrackBridgeItem { public string Type { get; set; } = ""; public int Position { get; set; } public string Label { get; set; } = ""; }
+internal sealed class TrackBridgeItem { public string Language { get; set; } = "und"; public string Codec { get; set; } = ""; public string Type { get; set; } = ""; public int Position { get; set; } public string Label { get; set; } = ""; }
 internal sealed class SubtitleResponse { public string? Error { get; set; } public int Completed { get; set; } }
 internal sealed class BatchSubtitleResponse { public string? Error { get; set; } public int Completed { get; set; } public int Skipped { get; set; } }
 internal sealed class BatchMatchResponse { public string? Error { get; set; } public List<BatchMatchItem>? Matches { get; set; } }
@@ -59,6 +59,7 @@ internal sealed class AnalysisItem : INotifyPropertyChanged
             }
         }
 
+        internal FixExtras? Extras { get; set; }
         internal TrackSelection? PendingTracks { get; set; }
         public string HealthLabel => Health?.Severity.ToString() ?? "—";
         public string FilePath { get; set; } = "";

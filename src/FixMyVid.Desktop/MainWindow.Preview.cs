@@ -35,6 +35,7 @@ public partial class MainWindow
         var batch = CurrentSelection;
         UpdateBatchNotice(batch);
         var selection = batch.Targets;
+        _conversionEditor.SetFiles(selection);
         var conversion = _workspaceArea == WorkspaceArea.Conversion;
         _conversionEditor.UpdateScope(ConversionScope.FromFiles(selection));
         var specialized = conversion ? _conversionEditor.SelectedAction switch
@@ -147,7 +148,7 @@ public partial class MainWindow
         if (targets.Count == 0) return;
         if (UseQueue)
             Enqueue(targets.Select(item => new QueueRecipe(JobKind.Conversion, item.FilePath, folder, CurrentProfile,
-                IncludeSubfoldersCheck.IsChecked == true, Conversion: type, Quality: quality, Tracks: item.PendingTracks)));
+                IncludeSubfoldersCheck.IsChecked == true, Conversion: type, Quality: quality, Tracks: item.PendingTracks, Extras: item.Extras)));
         else
             await ConvertSelectedAsync(targets, type, quality);
     }

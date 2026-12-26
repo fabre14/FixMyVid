@@ -2,12 +2,14 @@ namespace FixMyVid.Next;
 
 public sealed class TrackOption
 {
-    public TrackOption(int position, string label) { Position = position; Label = label; }
+    public string Language { get; }
+    public string Codec { get; }
+    public TrackOption(int position, string label, string codec = "", string language = "und") { Language = language.ToUpperInvariant(); Codec = codec; Position = position; Label = label; }
     public int Position { get; }
     public string Label { get; }
     public bool IsSelected { get; set; } = true;
 }
-public sealed record TrackSelection(IReadOnlyList<int> VideoPositions, IReadOnlyList<int> AudioPositions, IReadOnlyList<int> SubtitlePositions, bool ConvertAudio, bool ConvertVideo)
+public sealed record TrackSelection(IReadOnlyList<int> VideoPositions, IReadOnlyList<int> AudioPositions, IReadOnlyList<int> SubtitlePositions, bool ConvertAudio, bool ConvertVideo, bool ToSrt = false)
 {
     internal static TrackSelection? FromOptions(IEnumerable<TrackOption> video, IEnumerable<TrackOption> audio,
         IEnumerable<TrackOption> subtitles, bool convertAudio, bool convertVideo)

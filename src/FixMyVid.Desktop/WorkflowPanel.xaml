@@ -1,7 +1,9 @@
 <local:StudioToolPanel x:Class="FixMyVid.Next.WorkflowPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FixMyVid.Next" Typography.NumeralAlignment="Tabular" Background="{StaticResource Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <DockPanel Margin="18">
-        <TextBlock DockPanel.Dock="Top" Text="Workflow" FontSize="{StaticResource HeadingSize}" Margin="0,0,0,12" />
+        <TextBlock DockPanel.Dock="Top" Text="Presets and watch folders" FontSize="{StaticResource HeadingSize}" Margin="0,0,0,12" />
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,0,0,16"
+                   Text="A preset saves settings you use often. Set up a fix in Library or Restore and choose Presets to save it. Here you can apply it to selected videos or connect it to a watch folder. Enabled rules automatically queue new files while the app runs. Choose a separate output folder to avoid processing copies again." />
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock x:Name="Status" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
             <Button Content="Close" HorizontalAlignment="Right" Click="Close_Click" />

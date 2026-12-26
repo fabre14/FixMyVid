@@ -8,6 +8,14 @@ public partial class MainWindow
 {
     private bool _technical;
 
+    private void HeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (PlaybackTarget is null) return;
+        var compact = e.NewSize.Width < 1160;
+        BrandLabel.Visibility = WorkflowLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        PlaybackTarget.Width = compact ? 258 : 248;
+    }
+
     private void ApplyWorkspaceLayout()
     {
         if (!_workspaceReady) return;
@@ -24,7 +32,7 @@ public partial class MainWindow
         FileFilters.Visibility = loaded || _selectedFolder is not null ? Visibility.Visible : Visibility.Collapsed;
         ChooseFolderButton.Visibility = loaded || _busy ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTitle.Visibility = LibraryCount.Visibility = loaded || _selectedFolder is not null ? Visibility.Visible : Visibility.Collapsed;
-        PlaybackTarget.Visibility = library ? Visibility.Visible : Visibility.Collapsed;
+
         AutomationButton.IsEnabled = !_busy && !HasInlineTool;
         ConvertButton.Visibility = inspector ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -83,9 +91,14 @@ public partial class MainWindow
         var staged = selection.Count(item => item.PendingTracks != null);
         TrackNotice.Visibility = ClearTracks.Visibility = staged > 0 && simple ? Visibility.Visible : Visibility.Collapsed;
         TrackNotice.Text = single && selection[0].PendingTracks is { } edit
-            ? $"Pending · {edit.VideoPositions.Count} video · {edit.AudioPositions.Count} audio · {edit.SubtitlePositions.Count} subtitle tracks"
+            ? $"Pending · {edit.VideoPositions.Count} video · {edit.AudioPositions.Count} audio · {edit.SubtitlePositions.Count} subtitle tracks" + (edit.ToSrt ? " → SRT" : "")
             : $"Pending track edits on {staged} videos";
-        ContextTools.Visibility = conversion && selection.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (conversion && (!simple || _conversionEditor.CreatesSceneChapters) && selection.Any(f => f.PendingTracks != null || f.Extras != null))
+        {
+            TrackNotice.Visibility = Visibility.Visible;
+            TrackNotice.Text = "This standalone tool uses the source directly. Your pending edits remain saved for the next fix.";
+        }
+        ContextTools.Visibility = simple && !_conversionEditor.CreatesSceneChapters && selection.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DetailsContent.Header = single && selection[0] == focused ? "Source details" : "Focused file details";
         ActionFooter.Visibility = (single || simple) && (!simple || targets.Count > 0) && selection.Count > 0
             ? Visibility.Visible : Visibility.Collapsed;

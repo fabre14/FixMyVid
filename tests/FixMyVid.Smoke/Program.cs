@@ -36,6 +36,7 @@ internal static partial class Program
             Check(File.Exists(ffmpeg) && File.Exists(ffprobe), "Configured FFmpeg and FFprobe are available");
             if (args.Contains("--check-fixes"))
             {
+                WebExportWorkflow().GetAwaiter().GetResult();
                 LibraryHealthWorkflow().GetAwaiter().GetResult();
                 CropWorkflow().GetAwaiter().GetResult();
                 QuickWorkflow();
@@ -401,6 +402,10 @@ internal static partial class Program
             WaitUntil(() => active.PendingTracks != null);
             Check(!Directory.EnumerateFiles(nested, "*_fixed*").Any() && convert.IsEnabled,
                 "Saving tracks creates no file and leaves the fix available");
+            var rescan = (Task)typeof(MainWindow).GetMethod("AnalyzeFolderAsync", flags)!.Invoke(main, [true])!;
+            WaitUntil(() => rescan.IsCompleted);
+            rescan.GetAwaiter().GetResult();
+            Check(grid.SelectedItem is AnalysisItem { PendingTracks: not null }, "A profile refresh preserves edits on unchanged media");
             var pair = new[] { new AnalysisItem { FilePath = copied }, new AnalysisItem { FilePath = twin } };
             var planned = MediaBridge.RunAsync<ConversionPreviewResponse>(ConversionWorkspace.PrepareConversion(script,
                 folder, "samsung_tizen_qled", true, pair, "REMUX_CONTAINER", "18", preview: true));
@@ -645,6 +650,19 @@ internal static partial class Program
         var queuedStreams = queuedInfo.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         Check(queuedStreams.Length == 2 && queuedStreams[1].GetProperty("tags").GetProperty("language").GetString() == "eng",
             "A persisted recommended queue job retains the exact track plan");
+        var assFile = Path.Combine(work, "text-track.mkv");
+        await Run(ffmpeg, "-v", "error", "-i", first, "-map", "0:v", "-map", "0:a:0", "-map", "0:s", "-map", "0:s",
+            "-c", "copy", "-c:s", "ass", "-metadata:s:s:1", "language=eng", assFile);
+        var srtCopy = await QueuedMediaJobs.RunAsync(script, new QueueRecipe(JobKind.Conversion, assFile, work, "samsung_tizen_qled", false,
+            Conversion: "RECOMMENDED", Tracks: new TrackSelection([0], [0], [1], false, false, true), Extras: new(true, false)),
+            new Progress<RestorationProgress>(), CancellationToken.None);
+        using var srtInfo = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", srtCopy));
+        var retained = srtInfo.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Check(retained.Length == 3 && retained[2].GetProperty("codec_name").GetString() == "subrip" &&
+            retained[2].GetProperty("tags").GetProperty("language").GetString() == "eng" &&
+            retained[1].GetProperty("codec_name").GetString() == "ac3", "Normalize audio and keep only the chosen ASS as embedded SRT");
+        var text = await Run(ffmpeg, "-v", "error", "-i", srtCopy, "-map", "0:s", "-f", "srt", "-");
+        Check(text.Contains("Prueba de subtítulos."), "Spanish Unicode survives subtitle conversion");
         using var languages = await Bridge("-BridgeApplyLanguageProfile", "-BridgeAudioLanguage", "spa", "eng", "-BridgeRemoveAllSubtitles", "-BridgeFilePath", first, second);
         Check(languages.RootElement.GetProperty("Converted").GetInt32() == 2, "Spanish and English language batch");
         using var embed = await Bridge("-BridgeEmbedSrt", "-BridgeSrtPath", srt, "-BridgeFilePath", first);

@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             SaveUiPreferences(_preferences with { ProfileId = profileId });
         }
         catch { /* Preference persistence should never interrupt media work. */ }
-        if (_selectedFolder is not null) await AnalyzeFolderAsync();
+        if (_selectedFolder is not null) await AnalyzeFolderAsync(profileChanged: true);
     }
 
     private void SaveUiPreferences(UiPreferences preferences)
@@ -174,7 +174,7 @@ public partial class MainWindow : Window
         await AnalyzeFolderAsync();
     }
 
-    private async Task AnalyzeFolderAsync()
+    private async Task AnalyzeFolderAsync(bool profileChanged = false)
     {
         if (_busy || HasInlineTool) return;
         if (string.IsNullOrWhiteSpace(_selectedFolder) || !Directory.Exists(_selectedFolder))
@@ -195,18 +195,39 @@ public partial class MainWindow : Window
             Stills.Clear();
             SetAnalysisBusy(true);
             ActivityText.Text = "Analyzing files and checking compatibility…";
-            Library.Items.Clear(); UpdateDashboard(); ApplyFilter();
+            var prior = profileChanged ? Library.Items.ToDictionary(x => x.FilePath, StringComparer.OrdinalIgnoreCase) : null;
+            var focus = (FilesGrid.SelectedItem as AnalysisItem)?.FilePath;
+            if (!profileChanged) { Library.Items.Clear(); UpdateDashboard(); ApplyFilter(); }
             ClearOutput();
             var profileId = ProfileCombo.SelectedValue as string ?? "samsung_tizen_qled";
             var result = await RunLegacyAnalysisAsync(script, _selectedFolder, profileId, IncludeSubfoldersCheck.IsChecked == true);
+            if (prior != null)
+            {
+                var oldKeys = _probes.Select(p => p.Key).ToHashSet();
+                var unchanged = result.Probes.Where(p => oldKeys.Contains(p.Key)).Select(p => p.Key.Split('|'))
+                    .Where(parts => parts.Length == 6).Select(parts => parts[3]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in result.Items ?? [])
+                {
+                    if (!prior.TryGetValue(file.FilePath, out var previous)) continue;
+                    file.SelectedForAction = previous.SelectedForAction;
+                    if (!unchanged.Contains(file.FilePath)) continue;
+                    file.PendingTracks = previous.PendingTracks;
+                    file.Extras = previous.Extras;
+                    file.Health = previous.Health;
+                }
+                Library.Items.Clear();
+            }
             _probes = result.Probes;
             Library.Items.AddRange(result.Items ?? []);
             UpdateDashboard();
             ApplyFilter();
+            if (profileChanged && Library.Visible.FirstOrDefault(x => x.FilePath == focus) is { } restored)
+                FilesGrid.SelectedItem = restored;
             ActivityText.Text = Library.Items.Count == 0 ? "No supported videos found." : "Analysis complete  ·  Originals unchanged";
         }
         catch (Exception ex)
         {
+            if (profileChanged) { Library.Items.Clear(); UpdateDashboard(); ApplyFilter(); }
             ActivityText.Text = ex.Message.Contains("cancelled by user", StringComparison.OrdinalIgnoreCase)
                 ? "Analysis cancelled." : $"Analysis failed: {ex.Message}";
         }

@@ -14,7 +14,13 @@ internal static partial class Program
         profile.SelectedIndex = 1;
         Check(editor.Request is { Container: "webm", Codec: "VP9", MaxMegabytes: 4, Audio: false, MaxHeight: 480 },
             "The 4chan light profile loads WebM, 480p and 4 MB");
+        ((Slider)editor.FindName("ClipIn")).Value = 7;
+        ((Slider)editor.FindName("ClipOut")).Value = 12;
         profile.SelectedIndex = 3;
+        Check(editor.Request is { StartSeconds: 7, MaxSeconds: 5 }, "Web clip survives a destination change");
+        ((Slider)editor.FindName("ClipOut")).Value = 6;
+        Check(editor.Request == null, "Reversed web clip range cannot be exported");
+        ((Slider)editor.FindName("ClipOut")).Value = 12;
         Check(editor.Request is { Container: "mp4", Codec: "H.264", MaxMegabytes: 10, Audio: true },
             "The Discord profile loads MP4 with audio and a 10 MB budget");
         ((TextBox)editor.FindName("Limit")).Text = "25";
@@ -52,7 +58,7 @@ internal static partial class Program
             var fingerprint = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source));
             var engine = new RestorationEngine(ffmpeg, ffprobe);
             var output = await QueuedMediaJobs.RunAsync(script, new QueueRecipe(JobKind.WebExport, source, folder,
-                "samsung_tizen_qled", false, WebExport: new("mp4", "H.264", true, 480, 2, 3)),
+                "samsung_tizen_qled", false, WebExport: new("mp4", "H.264", true, 480, 2, 3, StartSeconds: 1)),
                 new Progress<RestorationProgress>(), CancellationToken.None);
             var result = await engine.InspectAsync(output, CancellationToken.None);
             Check(new FileInfo(output).Length is > 0 and <= 3_000_000 &&

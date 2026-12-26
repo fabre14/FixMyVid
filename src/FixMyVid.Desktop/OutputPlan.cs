@@ -43,6 +43,12 @@ internal sealed record OutputPlan(string Title, string Reason, string Video, str
         var edit = file.PendingTracks;
         if (edit != null && action == "RECOMMENDED" && !file.CanConvertDolbyVision &&
             (!file.HasSafeAutomaticConversion || file.Hdr10 && type is "VIDEO" or "VIDEO_NO_SUBS")) type = "STREAMS";
+        var srt = edit?.ToSrt == true;
+        var normalize = file.Extras?.Normalize == true;
+        if (edit?.SubtitlePositions.Count > 0 && action == "RECOMMENDED")
+            type = type switch { "SUBS" => "STREAMS", "REMUX_HEVC_TAG" when srt => "STREAMS", "AUDIO_SUBS" => "AUDIO", "VIDEO_NO_SUBS" => "VIDEO", _ => type };
+        if (file.Extras != null && action == "RECOMMENDED" && !file.CanConvertDolbyVision &&
+            (!file.HasSafeAutomaticConversion || file.Hdr10 && type is "VIDEO" or "VIDEO_NO_SUBS")) type = "STREAMS";
         var ready = targets.Count == 0 && file.Status == "OK";
         var title = ready ? "Ready to play" : targets.Count == 0 ? "Review compatibility" : TitleFor(type);
         var audio = AnalysisItem.HasTrack(file.AudioCodecs);
@@ -76,6 +82,12 @@ internal sealed record OutputPlan(string Title, string Reason, string Video, str
         };
         var convertAudio = type is "AUDIO" or "AUDIO_SUBS" or "VIDEO" or "VIDEO_NO_SUBS" || ConversionWorkspace.IsHdrToSdr(type);
         var removeSubs = type is "SUBS" or "AUDIO_SUBS" or "VIDEO_NO_SUBS";
+        removeSubs |= file.Extras?.RemoveSubtitles == true;
+        if (file.Extras != null || srt)
+        {
+            title = "Create a custom copy";
+            reason = "Review the combined changes below." + (srt ? " SRT loses styling and positioning." : "");
+        }
         convertAudio |= edit?.ConvertAudio == true;
         if (edit?.ConvertVideo == true && change == null) change = "H.264";
         var writing = targets.Count > 0;
@@ -92,10 +104,11 @@ internal sealed record OutputPlan(string Title, string Reason, string Video, str
                 Path.GetExtension(file.FileName).ToLowerInvariant() is ".mp4" or ".m4v" => ".mp4",
             _ => ".mkv"
         };
+        if (srt) extension = ".mkv";
         var name = !writing || type is "DOVI_HDR10" or "SCENE_CHAPTERS" ? null :
             Path.GetFileNameWithoutExtension(file.FileName) + "_fixed" + extension;
         return new(title, reason, Track(file.VideoSummary, change),
-            Track(edit is null ? file.AudioCodecs : edit.AudioPositions.Count == 0 ? "" : $"{edit.AudioPositions.Count} selected", convertAudio ? (ConversionWorkspace.IsHdrToSdr(type) ? "AC-3" : "AC-3 5.1") : null),
-            Track(edit is null ? file.SubtitleCodecs : edit.SubtitlePositions.Count == 0 ? "" : $"{edit.SubtitlePositions.Count} selected", removeSubs ? "Remove" : null), name);
+            Track(edit is null ? file.AudioCodecs : edit.AudioPositions.Count == 0 ? "" : $"{edit.AudioPositions.Count} selected", normalize ? "−23 LUFS · AC-3" : convertAudio ? (ConversionWorkspace.IsHdrToSdr(type) ? "AC-3" : "AC-3 5.1") : null),
+            Track(edit is null ? file.SubtitleCodecs : edit.SubtitlePositions.Count == 0 ? "" : $"{edit.SubtitlePositions.Count} selected", srt ? "SRT" : removeSubs ? "Remove" : null), name);
     }
 }

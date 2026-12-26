@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.0 · 2026-12-26
+
+- The playback profile now applies from the top bar. Changing it keeps the focused file and staged edits for unchanged sources with cached metadata.
+- **Main fix** lists relevant conversions. **More** reveals additional compatible tools. Combine HDR10 to SDR with **Normalize audio** and **Remove subtitles** in one output, immediately or through the queue. The combined audio filter uses dynamic loudness normalization at −23 LUFS and AC-3. Choose the standalone two-pass R128 tool for measured normalization.
+- **Media tracks** has scrollable lists, Select all, Deselect all and a language selector. Choose **Keep only** to keep matching subtitle tracks. Batch choices use the reference file's track positions. Check the order before mixing files.
+- Convert selected ASS, SSA, WebVTT, mov_text, text or SubRip tracks to embedded SRT in an MKV copy. Before publication the app checks packet counts, start times and durations (40 ms tolerance), plus unreadable text markers. Fonts, positioning and animation cannot be preserved. DVD and PGS tracks need OCR and cannot be converted here.
+- **Web export** now accepts In and Out times and sliders with a reference frame. The bitrate budget follows the selected interval, including queued jobs. Use **Full video** to reset it.
+- **Workflows** explains saved presets and opt-in watch folders. Per-file track edits and combined switches belong to the current job.
+
 ## v1.2.0 · 2026-12-20
 
 ### Desktop studio

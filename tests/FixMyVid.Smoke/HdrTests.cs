@@ -1,4 +1,5 @@
 using System.IO;
+using FixMyVid.Next;
 using System.Text.Json;
 
 internal static partial class Program
@@ -57,6 +58,12 @@ internal static partial class Program
                 Check(inputPixels != outputPixels, "Tone mapping changes image pixels, not just HDR tags");
             }
         }
+        var custom = await QueuedMediaJobs.RunAsync(script, new QueueRecipe(JobKind.Conversion, hdr, work, "samsung_tizen_qled", false,
+            Conversion: "HDR10_SDR_1080", Extras: new(true, true)), new Progress<RestorationProgress>(), CancellationToken.None);
+        using var customProbe = JsonDocument.Parse(await Run(ffprobe, "-v", "error", "-show_streams", "-of", "json", custom));
+        var customStreams = customProbe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Check(customStreams.Length == 3 && customStreams[0].GetProperty("color_transfer").GetString() == "bt709" &&
+            customStreams.Skip(1).All(t => t.GetProperty("codec_name").GetString() == "ac3"), "One HDR to SDR job normalizes both audio tracks and removes subtitles");
         Check(sourceHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(hdr))), "Original HDR10 file is unchanged");
 
         // A 100-nit neutral PQ patch must be expanded towards SDR white.

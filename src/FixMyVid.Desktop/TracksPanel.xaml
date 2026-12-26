@@ -15,51 +15,77 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                <TextBlock Text="VIDEO" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
-                <TextBlock Text="Check tracks to keep" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" />
-                <ListBox Style="{StaticResource StudioList}" x:Name="VideoList">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Margin="5,0">
-                <TextBlock Text="AUDIO" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
-                <TextBlock Text="Check tracks to keep" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" />
-                <ListBox Style="{StaticResource StudioList}" x:Name="AudioList">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Margin="10,0,0,0">
-                <TextBlock Text="SUBTITLES" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
-                <TextBlock Text="Desmarca todas para eliminarlos" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,6" />
-                <ListBox Style="{StaticResource StudioList}" x:Name="SubtitleList">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="{StaticResource TextPrimary}" Margin="4" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </StackPanel>
+            <ItemsControl Grid.ColumnSpan="3" x:Name="TrackColumns">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <DockPanel Margin="6,0">
+                    <TextBlock DockPanel.Dock="Top" Text="VIDEO" FontWeight="SemiBold" />
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,6">
+                        <Button Content="Select all" Tag="VideoList" Click="SelectAll_Click" Style="{StaticResource FlatButton}" />
+                        <Button Content="Deselect all" Tag="VideoList" Click="DeselectAll_Click" Style="{StaticResource FlatButton}" />
+                    </WrapPanel>
+                    <ListBox Style="{StaticResource StudioList}" x:Name="VideoList" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="4">
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <DockPanel Margin="6,0">
+                    <TextBlock DockPanel.Dock="Top" Text="AUDIO" FontWeight="SemiBold" />
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,6">
+                        <Button Content="Select all" Tag="AudioList" Click="SelectAll_Click" Style="{StaticResource FlatButton}" />
+                        <Button Content="Deselect all" Tag="AudioList" Click="DeselectAll_Click" Style="{StaticResource FlatButton}" />
+                    </WrapPanel>
+                    <ListBox Style="{StaticResource StudioList}" x:Name="AudioList" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="4">
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <DockPanel Margin="6,0">
+                    <TextBlock DockPanel.Dock="Top" Text="SUBTITLE" FontWeight="SemiBold" />
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,6">
+                        <Button Content="Select all" Tag="SubtitleList" Click="SelectAll_Click" Style="{StaticResource FlatButton}" />
+                        <Button Content="Deselect all" x:Name="ClearSubs" Tag="SubtitleList" Click="DeselectAll_Click" Style="{StaticResource FlatButton}" />
+                    </WrapPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button Content="Keep only" DockPanel.Dock="Right" Click="KeepLanguage_Click" x:Name="KeepLanguage" Margin="6,0,0,0" />
+                        <ComboBox x:Name="SubtitleLanguage" AutomationProperties.Name="Subtitle language" />
+                    </DockPanel>
+                    <ListBox Style="{StaticResource StudioList}" x:Name="SubtitleList" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="4">
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </ItemsControl>
         </Grid>
         <Grid Grid.Row="2" Margin="0,18,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <StackPanel>
+                <CheckBox x:Name="ConvertSrt" Content="Convert selected text subtitles to SRT in the MKV copy" />
+                <TextBlock Text="SRT loses fonts, positioning and effects. DVD and PGS require OCR. Batch selection uses the same track numbers in each file." TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,4,0,8" />
             <StackPanel Orientation="Horizontal">
                 <CheckBox x:Name="ConvertAudioCheck" Content="Convert retained audio to AC-3 640k 5.1" Foreground="{StaticResource TextPrimary}" Margin="0,0,28,0" />
                 <CheckBox x:Name="ConvertVideoCheck" Content="Convert retained video to H.264" Foreground="{StaticResource TextPrimary}" />
             </StackPanel>
+            </StackPanel>
             <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-                <Button Content="Choose by language…" Click="Languages_Click" Margin="0,0,10,0" />
+                <Button Content="Separate language batch…" Click="Languages_Click" Margin="0,0,10,0" />
                 <Button Content="Cancel" Click="Cancel_Click" />
                 <Button Content="Save for fix" Style="{StaticResource PrimaryButton}" Margin="10,0,0,8" Click="Apply_Click" />
             </StackPanel>

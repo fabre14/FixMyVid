@@ -7,6 +7,41 @@ internal static partial class Program
 {
     private static void LibrarySelectionWorkflow()
     {
+        var tracks = new TracksPanel([new TrackOption(0, "Video")], [], Enumerable.Range(0, 40)
+            .Select(i => new TrackOption(i, $"Subtitle {i}", "ass", i == 39 ? "eng" : "spa")));
+        tracks.Measure(new Size(950, 510));
+        tracks.Arrange(new Rect(0, 0, 950, 510));
+        tracks.UpdateLayout();
+        var subtitles = (ListBox)tracks.FindName("SubtitleList");
+        static ScrollViewer? FindScroll(DependencyObject node)
+        {
+            if (node is ScrollViewer viewer) return viewer;
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                if (FindScroll(System.Windows.Media.VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+            return null;
+        }
+        Check(FindScroll(subtitles) is { ScrollableHeight: > 0 }, "Forty subtitles use a scrollable viewport");
+        ((Button)tracks.FindName("ClearSubs")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(subtitles.Items.Cast<TrackOption>().All(t => !t.IsSelected), "Deselect all clears off-screen tracks");
+        ((ComboBox)tracks.FindName("SubtitleLanguage")).SelectedItem = "ENG";
+        ((Button)tracks.FindName("KeepLanguage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(subtitles.Items.Cast<TrackOption>().Single(t => t.IsSelected).Position == 39, "Language selection includes the last subtitle");
+        var options = new ConversionEditor();
+        AnalysisItem[] sources = [new AnalysisItem { Status = "OK", AudioCodecs = "aac", SubtitleCodecs = "ass" }];
+        options.SetFiles(sources);
+        options.UpdateScope(ConversionScope.FromFiles(sources));
+        var actions = (ComboBox)options.FindName("ActionCombo");
+        Check(actions.Items.Cast<ComboBoxItem>().Count(c => c.Visibility == Visibility.Visible) == 2,
+            "Compatible SDR keeps advanced conversions out of the primary list");
+        foreach (var name in new[] { "Normalize", "RemoveSubs" })
+        {
+            var toggle = (CheckBox)options.FindName(name);
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        }
+        Check(sources[0].Extras is { Normalize: true, RemoveSubtitles: true } &&
+            ConversionWorkspace.GetTargets(sources.ToList(), "RECOMMENDED").Count == 1,
+            "Stacked fixes enable a copy even for compatible sources");
         var main = new MainWindow();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         object? Invoke(string method, params object[] args) => typeof(MainWindow).GetMethod(method, flags)!.Invoke(main, args);

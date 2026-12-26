@@ -6,7 +6,7 @@ Fix My Vid is a local video workbench for Windows. Open a library, inspect its m
 
 ![Example library with illustrated thumbnails and the proposed audio fix](docs/images/desktop.png)
 
-**New in 1.2.0** · Choose a scene in **Restore** and click **Preview & compare** to watch up to 20 seconds of synchronized playback. In **Library**, use **Media tracks → Save for fix** to apply track changes and the playback fix in a single copy.
+**New in 1.3.0** · Combine a playback fix with audio normalization and subtitle removal in one copy. Choose which text subtitles to convert to SRT under **Media tracks** or set In and Out points in **Web export**. [See the changes and limitations](docs/CHANGELOG.md)
 
 ## Work in the studio
 
@@ -22,7 +22,7 @@ Use **Library → … → Analyze integrity** for quick or full checks for decod
 
 ## Get started on Windows
 
-[Fix My Vid 1.2.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.2.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
+[Fix My Vid 1.3.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.3.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1

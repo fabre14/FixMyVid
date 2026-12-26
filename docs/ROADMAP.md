@@ -1,5 +1,9 @@
 # Fix My Vid Roadmap
 
+## Desktop 1.3
+
+See the [1.3.0 changelog](CHANGELOG.md) for combined fixes, subtitle conversion and clip-based web exports.
+
 ## Desktop 1.2
 
 The [1.2.0 changelog](CHANGELOG.md) covers the redesigned library and editors, track selection within a single fix, automatic integrity checks and synchronized restoration previews. The next usability checks should cover keyboard navigation, high-DPI screens and feedback from users with large libraries.

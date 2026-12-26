@@ -18,6 +18,7 @@ public partial class WebExportEditor : UserControl
     {
         _updating = true;
         InitializeComponent();
+        Unloaded += (_, _) => _preview?.Cancel();
         Profile.ItemsSource = WebExportOptions.Profiles.Select(item => item.Name);
         Container.ItemsSource = WebExportOptions.Containers.Select(value => value.ToUpperInvariant());
         Resolution.ItemsSource = Heights.Select(value => value == 0 ? "Original" : $"{value}p");
@@ -29,9 +30,74 @@ public partial class WebExportEditor : UserControl
     internal void SetSource(RestorationMedia source, IReadOnlySet<string> encoders)
     {
         _source = source;
+        ResetClip(this, new RoutedEventArgs());
         _encoders = encoders;
         UpdateCodecs(Codec.SelectedItem as string);
         ValidateDraft();
+    }
+
+    internal Func<double, CancellationToken, Task<byte[]>>? FrameRequested { get; set; }
+    private CancellationTokenSource? _preview;
+    private static string Time(double seconds) => TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
+    private void ResetClip(object sender, RoutedEventArgs e)
+    {
+        if (_source is null || !double.IsFinite(_source.Duration) || _source.Duration <= 0) return;
+        _updating = true;
+        ClipIn.Maximum = ClipOut.Maximum = _source.Duration;
+        ClipIn.Value = 0;
+        ClipOut.Value = _source.Duration;
+        InText.Text = Time(0);
+        OutText.Text = Time(_source.Duration);
+        DurationLimit.Clear();
+        _updating = false;
+        ValidateDraft();
+        Preview(0);
+    }
+
+    private void Slide(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updating || _source is null) return;
+        _updating = true;
+        (sender == ClipIn ? InText : OutText).Text = Time(e.NewValue);
+        _updating = false;
+        ValidateDraft();
+        Preview(e.NewValue);
+    }
+
+    private void EditClip(object sender, TextChangedEventArgs e)
+    {
+        if (_updating || _source is null) return;
+        var text = ((TextBox)sender).Text;
+        if (TimeSpan.TryParseExact(text, [@"hh\:mm\:ss\.fff", @"hh\:mm\:ss"], CultureInfo.InvariantCulture, out var value))
+        {
+            _updating = true;
+            (sender == InText ? ClipIn : ClipOut).Value = value.TotalSeconds;
+            _updating = false;
+            Preview(value.TotalSeconds);
+        }
+        ValidateDraft();
+    }
+
+    private async void Preview(double time)
+    {
+        _preview?.Cancel();
+        if (!IsLoaded || FrameRequested is not { } read || _source is null) return;
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        _preview = request;
+        var position = Math.Min(time, Math.Max(0, _source.Duration - .1));
+        try
+        {
+            await Task.Delay(170, request.Token);
+            var bytes = await Task.Run(() => read(position, request.Token), request.Token);
+            if (request.IsCancellationRequested || bytes.Length == 0) return;
+            using var stream = new System.IO.MemoryStream(bytes);
+            ClipFrame.Source = System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or FormatException or NotSupportedException or UnauthorizedAccessException)
+        { if (!request.IsCancellationRequested) ClipFrame.Source = null; }
+        finally { if (_preview == request) _preview = null; }
     }
 
     internal void Report(string message) => Status.Text = message;
@@ -108,8 +174,15 @@ public partial class WebExportEditor : UserControl
                     throw new InvalidOperationException("Enter a positive whole number in MB, or Free.");
                 limit = mb;
             }
+            string[] formats = [@"hh\:mm\:ss\.fff", @"hh\:mm\:ss"];
+            if (!TimeSpan.TryParseExact(InText.Text, formats, CultureInfo.InvariantCulture, out var start) ||
+                !TimeSpan.TryParseExact(OutText.Text, formats, CultureInfo.InvariantCulture, out var end) ||
+                end <= start || end.TotalSeconds > _source.Duration + .001)
+                throw new InvalidOperationException("Use HH:MM:SS.mmm and set Out after In within the video.");
+            if (start > TimeSpan.Zero || end.TotalSeconds < _source.Duration - .001)
+                seconds = Math.Min(seconds ?? double.MaxValue, (end - start).TotalSeconds);
             var options = new WebExportOptions(container.ToLowerInvariant(), codec, IncludeAudio.IsChecked == true,
-                Heights[Resolution.SelectedIndex], seconds, limit, SafetyMarginPercent);
+                Heights[Resolution.SelectedIndex], seconds, limit, SafetyMarginPercent, start.TotalSeconds);
             var plan = WebExportPlan.Create(options, _source);
             if (plan.AudioKbps > 0 && _encoders?.Contains(options.Container == "webm" ? "libopus" : "aac") != true)
                 throw new InvalidOperationException("The audio encoder is unavailable. Change container or turn off audio.");

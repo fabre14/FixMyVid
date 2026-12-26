@@ -25,6 +25,7 @@ public partial class MainWindow
             await WithMediaEditorAsync(editor, editor.Report, async (engine, token) =>
             {
                 var media = await engine.InspectAsync(source.FilePath, token);
+                editor.FrameRequested = (seconds, ct) => engine.ReadSplitFrameAsync(source.FilePath, seconds, ct);
                 editor.SetSource(media, await engine.FindWebEncodersAsync(token));
             });
             if (!editor.HasSource && ReferenceEquals(_webEditor, editor)) _webEditor = null;

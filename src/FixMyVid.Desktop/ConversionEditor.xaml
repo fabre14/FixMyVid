@@ -10,25 +10,28 @@
                 <ComboBoxItem Content="CQ 22 · Smaller" Tag="22" />
             </ComboBox>
             </DockPanel>
-            <TextBlock Text="Action" Width="98" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
+            <CheckBox DockPanel.Dock="Right" x:Name="MoreFixes" Content="More" Margin="9,0,0,0" VerticalAlignment="Center"
+                      ToolTip="Show other compatible tools, including crop, chapters and two-pass audio" Click="More_Click" />
+            <TextBlock Text="Main fix" Width="98" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
             <ComboBox x:Name="ActionCombo" AutomationProperties.Name="Conversion action" SelectedIndex="0" SelectionChanged="ActionChanged">
             <ComboBoxItem Content="Recommended fix" Tag="" />
             <ComboBoxItem Content="Convert audio to AC3 640k 5.1" Tag="AUDIO" />
-            <ComboBoxItem Content="Remove subtitles" Tag="SUBS" />
-            <ComboBoxItem Content="AC3 audio + remove subtitles" Tag="AUDIO_SUBS" />
             <ComboBoxItem Content="Re-encode video to H.264" Tag="VIDEO" />
-            <ComboBoxItem Content="H.264 video + remove subtitles" Tag="VIDEO_NO_SUBS" />
-            <ComboBoxItem Content="HDR10 to SDR · H.264 4K" Tag="HDR10_SDR" />
+            <ComboBoxItem Content="HDR10 to SDR · H.264" Tag="HDR10_SDR" />
             <ComboBoxItem Content="HDR10 to SDR · H.264 1080p" Tag="HDR10_SDR_1080" />
             <ComboBoxItem Content="HDR10 to SDR · HEVC 10-bit" Tag="HDR10_SDR_HEVC" />
             <ComboBoxItem Content="Dolby Vision to HDR10" Tag="DOVI_HDR10" />
             <ComboBoxItem Content="Dolby Vision to SDR" Tag="DOVI_SDR" />
-            <ComboBoxItem Content="Normalize audio loudness (EBU R128)…" Tag="NORMALIZE_R128" />
+            <ComboBoxItem Content="Audio only · two-pass R128…" Tag="NORMALIZE_R128" />
             <ComboBoxItem Content="Detect and crop black bars…" Tag="CROP_BARS" />
             <ComboBoxItem Content="Create chapters from scene changes" Tag="SCENE_CHAPTERS" />
-            <ComboBoxItem Content="Remux container" Tag="REMUX_CONTAINER" />
+            <ComboBoxItem Content="Keep streams · MKV" Tag="REMUX_CONTAINER" />
         </ComboBox>
         </DockPanel>
+        <WrapPanel x:Name="ExtrasPanel" Margin="0,6,0,0">
+            <CheckBox x:Name="Normalize" Content="Normalize audio" ToolTip="Apply dynamic EBU R128 normalization at −23 LUFS to each retained track and encode to AC-3." Margin="0,5,16,5" Click="Extra_Click" />
+            <CheckBox x:Name="RemoveSubs" Content="Remove subtitles" Margin="0,5,0,5" Click="Extra_Click" />
+        </WrapPanel>
         <WrapPanel x:Name="EditorHeading" Margin="0,6,0,0">
             <Button x:Name="PreviewButton" Style="{StaticResource FlatButton}" Click="Preview_Click">
                 <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconVideo}" /><TextBlock Text="Preview commands" Margin="7,0,0,0" /></StackPanel>

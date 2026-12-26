@@ -8,7 +8,7 @@ internal enum JobKind { Restoration, Loudness, Conversion, Segment, WebExport }
 
 internal sealed record QueueRecipe(JobKind Kind, string Source, string Folder, string Profile, bool IncludeSubfolders,
     RestorationRequest? Restoration = null, int? AudioTrack = null, string? Conversion = null, string Quality = "18",
-    double? EstimatedSeconds = null, string? Destination = null, WorkflowPreset? Preset = null, MediaSegment? Segment = null, WebExportOptions? WebExport = null, TrackSelection? Tracks = null)
+    double? EstimatedSeconds = null, string? Destination = null, WorkflowPreset? Preset = null, MediaSegment? Segment = null, WebExportOptions? WebExport = null, TrackSelection? Tracks = null, FixExtras? Extras = null)
 {
     public string OutputFolder => Destination ?? Path.GetDirectoryName(Source) ?? Folder;
 }
