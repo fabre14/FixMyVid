@@ -112,6 +112,23 @@ internal static partial class Program
             {
                 Source = new Uri($"/FixMyVid;component/src/FixMyVid.Desktop/Themes/{theme}.xaml", UriKind.Relative)
             });
+        var captions = Caption.Parse("1\n00:00:01,000 --> 00:00:02,000\n¡Qué tal!\n\n2\n00:00:05,000 --> 00:00:06,000\nGoodbye");
+        Caption.Adjust(captions,-100,200);
+        Check(Caption.Parse(Caption.Render(captions))[1].Start == 5100 && captions[0].Start == 900, "SRT round trip with offset and drift");
+        var languages = LanguageTrack.Read("""{"streams":[{"codec_type":"subtitle","tags":{"language":"spa","title":"SDH"}},{"codec_type":"subtitle","tags":{"language":"eng"},"disposition":{"forced":1}}]}""");
+        Check(LanguageTrack.Pick(languages,"eng").Single().Forced && languages[0].Sdh && LanguageTrack.Pick(languages.Reverse(),"spa,eng")[0].Lang=="spa", "Language priorities and accessibility flags");
+        var studio = new LanguageTools(false,[new AnalysisItem { FilePath = Environment.GetEnvironmentVariable("FMV_TEST_PGS") ?? "test.mkv" }],new SettingsBridgeResponse { FfmpegDetected = "ffmpeg" },(_,_)=>throw new NotSupportedException());
+        if (Environment.GetEnvironmentVariable("FMV_TEST_PGS") != null)
+        {
+            var task = studio.Recognize(new LanguageTrack("subtitle",0,"eng","hdmv_pgs_subtitle","",false,false));
+            while(!task.IsCompleted) System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);
+            var cue = task.GetAwaiter().GetResult().Single();
+            Check(cue.Start==1000 && cue.End==3000 && cue.Text.Contains("Hello World"), "PGS OCR and boundaries");
+        }
+        studio.Close();
+        var smart = new LanguageTools(true,[new AnalysisItem { FilePath="episode.mkv" }],new SettingsBridgeResponse(),(_,_)=>throw new NotSupportedException());
+        Check(smart.Batch.Visibility==Visibility.Visible && !smart.RunBatch.IsEnabled,"Smart Batch requires review");
+        smart.Close();
         if (measureLibrary) BenchmarkFilter();
         WorkspaceStateWorkflow();
         LibrarySelectionWorkflow();
@@ -632,6 +649,31 @@ internal static partial class Program
             "Published conversion reports 100 percent through the shared progress file");
         using var selection = await Bridge("-BridgeApplyTracks", "-BridgeVideoPosition", "0", "-BridgeAudioPosition", "0", "1", "-BridgeFilePath", first, second);
         Check(selection.RootElement.GetProperty("Converted").GetInt32() == 2, "Multiple exact audio tracks and no subtitles across batch");
+        var reverse = Path.Combine(work,"reverse.mkv");
+        await Run(ffmpeg,"-v","error","-i",first,"-map","0:v","-map","0:a:1","-map","0:a:0","-map","0:s","-c","copy",reverse);
+        foreach(var source in new[]{first,reverse})
+        {
+            var languageStreams = LanguageTrack.Read(await Run(ffprobe,"-v","error","-show_streams","-of","json",source));
+            var english = LanguageTrack.Pick(languageStreams.Where(t=>t.Kind=="audio"),"eng").Single();
+            var job = new AnalysisItem { FilePath=source, PendingTracks=new([0],[english.Index],[0],false,false,true,true) };
+            var copy = await MediaBridge.RunAsync<ConversionResponse>(ConversionWorkspace.PrepareConversion(script,work,"samsung_tizen_qled",false,[job],"REMUX_CONTAINER","18"));
+            var outputTracks = LanguageTrack.Read(await Run(ffprobe,"-v","error","-show_streams","-of","json",copy.OutputPaths.Single()));
+            Check(outputTracks.Single(t=>t.Kind=="audio").Lang=="eng" && outputTracks.Single(t=>t.Kind=="subtitle").Codec=="subrip","Smart Batch keeps English regardless of position");
+            File.Delete(copy.OutputPaths.Single());
+        }
+        File.Delete(reverse);
+        if(Environment.GetEnvironmentVariable("FMV_TEST_PGS") is string fixture)
+        {
+            var imageFile = Path.Combine(work,"image.mkv");
+            File.Copy(fixture,imageFile);
+            var approved = Path.Combine(work,"reviewed.srt");
+            await File.WriteAllTextAsync(approved,"1\n00:00:01,000 --> 00:00:03,000\nHello World\n");
+            var job = new AnalysisItem { FilePath=imageFile, PendingTracks=new([0],[],[0],false,false,true,true,new(){[0]=approved}) };
+            var copy = await MediaBridge.RunAsync<ConversionResponse>(ConversionWorkspace.PrepareConversion(script,work,"samsung_tizen_qled",false,[job],"REMUX_CONTAINER","18"));
+            Check((await Run(ffmpeg,"-v","error","-i",copy.OutputPaths.Single(),"-map","0:s","-f","srt","-")).Contains("Hello World"),"Approved OCR replaces PGS");
+            File.Delete(copy.OutputPaths.Single());
+            File.Delete(imageFile);
+        }
         var staged = new AnalysisItem { FilePath = first, PendingTracks = new TrackSelection([0], [1], [], false, false) };
         var combined = ConversionWorkspace.PrepareConversion(script, work, "samsung_tizen_qled", false, [staged], "AUDIO", "18");
         using var combinedResult = await MediaBridge.RunAsync<JsonDocument>(combined);

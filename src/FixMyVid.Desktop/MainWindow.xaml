@@ -484,7 +484,9 @@
                                 <Button Style="{StaticResource FlatButton}" Click="Tracks_Click">
                                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconAudio}" /><TextBlock Text="Media tracks" Margin="7,0,0,0" /></StackPanel>
                                 </Button>
-                                <Button x:Name="ClearTracks" Style="{StaticResource FlatButton}" Click="ClearTracks_Click" Content="Reset tracks" />
+                                <Button Content="Subtitle Studio" Click="Languages_Click" Style="{StaticResource FlatButton}"/>
+<Button Content="Smart Batch" Tag="batch" Click="Languages_Click" Style="{StaticResource FlatButton}"/>
+<Button x:Name="ClearTracks" Style="{StaticResource FlatButton}" Click="ClearTracks_Click" Content="Reset tracks" />
                                 <Button Style="{StaticResource FlatButton}" Click="Subtitles_Click">
                                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSubtitles}"/><TextBlock Text="Subtitles" Margin="7,0,0,0"/></StackPanel>
                                 </Button>

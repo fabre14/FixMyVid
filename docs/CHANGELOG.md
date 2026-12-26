@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.4.0 · 2026-12-26
+
+### Subtitle Studio
+
+Choose one video and open **Subtitle Studio**. Load a text track or import a UTF-8 SRT. Select a cue, preview it over a still frame and edit the right column beside the extracted text. The overlay approximates plain text, without ASS styling. Enter a signed offset in milliseconds and optionally an additional drift at the last cue. Apply timing once, then export before closing or switching tracks. Language estimates use common words in English, Spanish, French, German, Portuguese and Italian. Short samples can be inconclusive.
+
+For DVD and PGS tracks, install Tesseract 5 with the relevant trained data, put its directory on PATH and restart Fix My Vid. OCR runs locally using temporary images. Untagged tracks use English. Review all results, especially the warning marks for uncertain cues. Image transitions can produce extra or missing cues and a missing end or a duration above one minute gets a flagged two-second estimate. Keep the original video.
+
+### Smart Batch
+
+Mark files and open **Smart Batch**. Enter audio languages in order, for example `eng, spa`, and `eng` for subtitles. Use the codes stored in the files. Use `*` for all or leave subtitles blank for none. Review files before creating copies. Missing requested languages skip that file. Priority is based on track metadata, not speech detection. SDH and forced labels use flags and title hints.
+
+Select SRT for embedded text conversion and interactive DVD / PGS OCR review. Closing a review without approval skips that file. OCR timings are checked against the approved SRT. Video is copied unless you opt into HDR10 to SDR. That conversion encodes audio to AC-3. With video copy the optional audio rule targets DTS and TrueHD only. Batch jobs run in sequence using their own rules, independently of staged edits and the queue.
+
 ## v1.3.0 · 2026-12-26
 
 - The playback profile now applies from the top bar. Changing it keeps the focused file and staged edits for unchanged sources with cached metadata.

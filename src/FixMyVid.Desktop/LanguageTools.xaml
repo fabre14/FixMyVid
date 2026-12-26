@@ -1,0 +1,27 @@
+<Window x:Class="FixMyVid.Next.LanguageTools" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="920" Height="740" MinWidth="670" MinHeight="540" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}">
+<DockPanel Margin="24">
+<TextBlock DockPanel.Dock="Top" TextTrimming="CharacterEllipsis" x:Name="Heading" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,14"/>
+<TextBlock DockPanel.Dock="Bottom" MaxHeight="90" x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,12,0,0"/>
+<Grid><DockPanel x:Name="Batch">
+<StackPanel DockPanel.Dock="Top">
+<TextBlock Text="Languages in priority order · use codes like eng, spa or * for all. Leave subtitles blank to remove all. Missing languages skip that file." TextWrapping="Wrap"/>
+<WrapPanel Margin="0,12"><TextBlock Text="Audio   " VerticalAlignment="Center"/><TextBox x:Name="Audio" Width="180" Text="*"/><TextBlock Text="    Subtitles    " VerticalAlignment="Center"/><TextBox x:Name="Subs" Width="180" Text="*"/></WrapPanel>
+<WrapPanel><CheckBox x:Name="Sdh" Content="Exclude SDH" Margin="0,6,16,6"/><CheckBox x:Name="Srt" Content="SRT + review OCR" Margin="0,6,16,6"/><CheckBox x:Name="Ac" Content="DTS / TrueHD to AC-3" Margin="0,6,16,6"/><CheckBox x:Name="Hdr" Content="HDR10 to SDR + AC-3" Margin="0,6"/></WrapPanel>
+<TextBlock Text="Creates MKV copies using these rules independently of staged edits. Review each recognized image track before creating copies." TextWrapping="Wrap" Margin="0,8"/>
+<WrapPanel Margin="0,6,0,12"><Button Content="Review files" Click="Review"/><Button x:Name="RunBatch" Content="Create copies" IsEnabled="False" Click="Execute" Margin="10,0"/></WrapPanel>
+</StackPanel>
+<TextBox x:Name="Report" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+</DockPanel>
+<DockPanel x:Name="Studio">
+<StackPanel DockPanel.Dock="Top">
+<WrapPanel><ComboBox x:Name="Tracks" Width="345"/><Button x:Name="ReadButton" Content="Load / OCR" Click="LoadTrack"/><Button x:Name="Approve" Content="Use reviewed cues" Visibility="Collapsed" Click="AcceptOcr"/><Button x:Name="ImportButton" Content="Import SRT" Click="Import"/><Button Content="Export SRT" Click="Export"/></WrapPanel>
+<TextBlock Text="DVD / PGS requires Tesseract on PATH with the track language. Review all OCR cues and estimated boundaries. ⚠ marks uncertain text." TextWrapping="Wrap" Margin="0,8"/>
+<WrapPanel><TextBlock Text="Offset (ms)   " VerticalAlignment="Center"/><TextBox Width="78" x:Name="Offset" Text="0"/><TextBlock Text="   Extra drift at last cue (ms)   " VerticalAlignment="Center"/><TextBox Width="78" x:Name="Drift" Text="0"/><Button Content="Apply timing" Click="Shift"/><Button Content="Preview cue" Click="PreviewCue"/><Button Content="Next ⚠" Click="NextWarning"/></WrapPanel>
+</StackPanel>
+<Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+<ListBox Style="{StaticResource StudioList}" x:Name="List" SelectionChanged="Choose" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DisplayMemberPath="Label"/>
+<Grid Grid.Column="1" Margin="14,0,0,0"><Grid.RowDefinitions><RowDefinition Height="2*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+<Grid Background="Black"><Image x:Name="Frame"/><TextBlock x:Name="Overlay" VerticalAlignment="Bottom" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="White" Background="#B0000000" FontSize="17" Margin="10"/></Grid>
+<Grid Grid.Row="1" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><TextBox x:Name="Original" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Original text"/><TextBox Grid.Column="1" Margin="8,0,0,0" x:Name="Edit" TextChanged="Change" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Edited text"/></Grid>
+</Grid></Grid></DockPanel>
+</Grid></DockPanel></Window>

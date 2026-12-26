@@ -2136,11 +2136,36 @@ function New-ConversionPlan {
     if ($null -ne $edit) {
         if (@($edit.VideoPositions).Count -lt 1) { throw 'Keep at least one video track.' }
         $maps = @()
+        $inputs = @()
+        $options = @()
+        $smart = Get-PropertyValue -InputObject $edit -Name 'Smart' -Default $false
+        $reviewed = Get-PropertyValue -InputObject $edit -Name 'Reviewed'
+        $inputIndex = 0
         foreach ($kind in @('video','audio','subtitle')) {
             $streams = @(Get-StreamsOfType -Item $Item -Type $kind)
             $positions = $edit.("${kind}Positions")
+            $slot = -1
             foreach ($position in $positions) {
+                $slot++
                 if ($position -lt 0 -or $position -ge $streams.Count) { throw "Missing $kind track in $($Item.RelativePath)." }
+                if ($smart -and $kind -eq 'audio') {
+                    $disposition = if ($slot -eq 0) { '+default' } else { '-default' }
+                    $options += @("-disposition:a:$slot",$disposition)
+                    if ($edit.ConvertAudio -and $ConversionType -eq 'REMUX_CONTAINER' -and $streams[$position].codec_name -in @('dts','truehd')) {
+                        $options += @("-c:a:$slot",'ac3',"-b:a:$slot",'640k')
+                        if ($streams[$position].channels -gt 6) { $options += @("-ac:a:$slot",'6') }
+                    }
+                }
+                if ($toSrt -and $kind -eq 'subtitle' -and $reviewed -and $reviewed."$position") {
+                    $path = [string]$reviewed."$position"
+                    if (![IO.File]::Exists($path) -or [IO.Path]::GetExtension($path) -ne '.srt') { throw 'Missing reviewed SRT.' }
+                    $inputIndex++
+                    $inputs += @('-f','srt','-i',$path)
+                    $maps += @('-map',"$($inputIndex):s:0")
+                    $lang = [string]$streams[$position].tags.language
+                    if ($lang -match '^[a-zA-Z]{2,3}$') { $options += @("-metadata:s:s:$slot","language=$lang") }
+                    continue
+                }
                 if ($kind -eq 'subtitle') {
                     if ($args -contains '-sn' -or ($extras -and $extras.RemoveSubtitles)) { continue }
                     if ($toSrt -and $streams[$position].codec_name -notin @('ass','ssa','subrip','mov_text','webvtt','text')) {
@@ -2161,10 +2186,13 @@ function New-ConversionPlan {
             if ($Item.Flags.Hdr10 -or $Item.Flags.DolbyVision -or $ConversionType -eq 'REMUX_HEVC_TAG') { throw 'Choose a compatible video conversion before changing the video codec.' }
             $filtered += @('-c:v','libx264','-preset','medium','-crf','18')
         }
-        if ($edit.ConvertAudio -and $ConversionType -notmatch '^(AUDIO|VIDEO|HDR10_)') {
+        if (!$smart -and $edit.ConvertAudio -and $ConversionType -notmatch '^(AUDIO|VIDEO|HDR10_)') {
             $filtered += @('-c:a','ac3','-b:a','640k','-ac:a','6')
         }
-        $args = $filtered + $maps + @($outputPath)
+        if ($inputs.Count) {
+            $filtered = $filtered[0..3] + $inputs + $filtered[4..($filtered.Count-1)]
+        }
+        $args = $filtered + $maps + $options + @($outputPath)
     }
     if ($extras -or $toSrt) {
         $args = @($args[0..($args.Count - 2)])
@@ -2890,7 +2918,10 @@ function Get-SubtitleTimes($Tool, $File, $Position) {
 function Assert-SubtitleCopy($Ffprobe, $Ffmpeg, $Item, $OutputFile) {
     $index = 0
     foreach ($position in $Item.PendingTracks.SubtitlePositions) {
-        $before = @(Get-SubtitleTimes $Ffprobe $Item.FilePath $position)
+        $reviewed = Get-PropertyValue -InputObject $Item.PendingTracks -Name 'Reviewed'
+        if ($reviewed -and $reviewed."$position") {
+            $before = @(Get-SubtitleTimes $Ffprobe $reviewed."$position" 0)
+        } else { $before = @(Get-SubtitleTimes $Ffprobe $Item.FilePath $position) }
         $after = @(Get-SubtitleTimes $Ffprobe $OutputFile $index)
         if ($before.Count -ne $after.Count) { throw 'Subtitle count changed. No copy published.' }
         for ($i = 0; $i -lt $before.Count; $i++) {

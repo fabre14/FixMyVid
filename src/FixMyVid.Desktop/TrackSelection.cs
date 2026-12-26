@@ -9,7 +9,7 @@ public sealed class TrackOption
     public string Label { get; }
     public bool IsSelected { get; set; } = true;
 }
-public sealed record TrackSelection(IReadOnlyList<int> VideoPositions, IReadOnlyList<int> AudioPositions, IReadOnlyList<int> SubtitlePositions, bool ConvertAudio, bool ConvertVideo, bool ToSrt = false)
+public sealed record TrackSelection(IReadOnlyList<int> VideoPositions, IReadOnlyList<int> AudioPositions, IReadOnlyList<int> SubtitlePositions, bool ConvertAudio, bool ConvertVideo, bool ToSrt = false, bool Smart = false, Dictionary<int,string>? Reviewed = null)
 {
     internal static TrackSelection? FromOptions(IEnumerable<TrackOption> video, IEnumerable<TrackOption> audio,
         IEnumerable<TrackOption> subtitles, bool convertAudio, bool convertVideo)
