@@ -35,7 +35,7 @@ public partial class AboutWindow : Window
             Install.Visibility = newer ? Visibility.Visible : Visibility.Collapsed;
             History.Text = newer ? release.Notes + "\n\n" + history : history;
             History.ScrollToHome();
-            Status.Text = newer ? $"Version {release.Version} available · {release.Size / 1048576d:0.#} MB. The Windows installer may be unsigned." : $"Latest stable · {release.Version}. No newer stable update.";
+            Status.Text = newer ? $"Version {release.Version} available · {release.Size / 1048576d:0.#} MB. {(DesktopUpdate.Signer.Length == 0 ? "Publisher verification unavailable." : "Windows signature required.")}" : $"Latest stable · {release.Version}. No newer stable update.";
         }
         catch (Exception ex) { Status.Text = "Update check failed. " + ex.Message; }
         finally { CheckButton.IsEnabled = true; }
@@ -50,10 +50,18 @@ public partial class AboutWindow : Window
         {
             path = await update.Download(new Progress<int>(p => Status.Text = $"Downloading · {p}%"), stop.Token);
             stop.Token.ThrowIfCancellationRequested();
-            Status.Text = "SHA-256 verified.";
-            if (MessageBox.Show(this, $"Close Fix My Vid and open the Windows installer for {update.Version}?\n\nSHA-256 matches GitHub. This is not a publisher signature. A development build will stay in its original folder.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             using var file = File.OpenRead(path);
             await update.Verify(file, stop.Token);
+            var verification = "SHA-256 matches GitHub. Publisher identity has not been checked.";
+            if (DesktopUpdate.Signer.Length != 0)
+            {
+                Status.Text = "Checking Windows signature…";
+                await update.VerifyPublisher(path, DesktopUpdate.Signer, stop.Token);
+                verification = "SHA-256 and Windows publisher verified.";
+            }
+            stop.Token.ThrowIfCancellationRequested();
+            Status.Text = verification;
+            if (MessageBox.Show(this, $"Close Fix My Vid and open the Windows installer for {update.Version}?\n\n{verification} A development build will stay in its original folder.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             stop.Token.ThrowIfCancellationRequested();
             if (!main.UpdateReady) throw new InvalidOperationException("The queue changed. Finish jobs before updating.");
             if (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }) == null) throw new IOException("Installer did not start.");
@@ -67,7 +75,7 @@ public partial class AboutWindow : Window
         finally
         {
             Install.IsEnabled = CheckButton.IsEnabled = true;
-            if (path != null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (path != null) DesktopUpdate.Discard(path);
         }
     }
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

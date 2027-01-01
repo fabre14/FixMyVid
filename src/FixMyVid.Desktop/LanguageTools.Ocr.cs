@@ -12,6 +12,11 @@ public partial class LanguageTools
         if (lang == "") throw new InvalidDataException("OCR supports English and Spanish. Select the correct OCR language in Subtitle Station.");
         if (!File.Exists(exe) || !File.Exists(Path.Combine(home, "tessdata", lang + ".traineddata")))
             throw new InvalidDataException("The bundled OCR engine or language files are missing. Repair the installation.");
+        foreach (var runtime in new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
+        {
+            if (!File.Exists(Path.Combine(home, runtime)) && !File.Exists(Path.Combine(Environment.SystemDirectory, runtime)))
+                throw new InvalidDataException("OCR requires the Microsoft Visual C++ x64 Redistributable. Install it from Microsoft and reopen Fix My Vid.");
+        }
         var dir = Directory.CreateTempSubdirectory("FixMyVid-");
         try
         {

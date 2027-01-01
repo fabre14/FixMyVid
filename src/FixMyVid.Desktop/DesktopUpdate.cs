@@ -1,4 +1,6 @@
 using System.IO;
+using System.Diagnostics;
+using System.Reflection;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -42,8 +44,50 @@ internal sealed record DesktopUpdate(string Version, string Url, string Digest, 
         if (file.Length != Size || !Convert.ToHexString(await SHA256.HashDataAsync(file, token)).Equals(Digest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Installer verification failed.");
     }
+    internal static readonly string Signer = typeof(DesktopUpdate).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "UpdateSignerSha256").Value ?? "";
+
+    internal async Task VerifyPublisher(string path, string fingerprint, CancellationToken token)
+    {
+        if (!Regex.IsMatch(fingerprint, @"\A[0-9a-fA-F]{64}\z"))
+            throw new InvalidDataException("Invalid update certificate configuration.");
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory
+        };
+        start.Environment["FMV_SETUP"] = path;
+        start.Environment["FMV_CERT"] = fingerprint;
+        start.Environment["FMV_VERSION"] = Version + ".0";
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command", """
+            $ErrorActionPreference = 'Stop'
+            $s = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:FMV_SETUP
+            if ($s.Status -ne 'Valid' -or !$s.TimeStamperCertificate) { exit 1 }
+            $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($s.SignerCertificate.RawData)
+            if ([BitConverter]::ToString($hash).Replace('-','') -ne $env:FMV_CERT) { exit 1 }
+            $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($env:FMV_SETUP)
+            if ($v.ProductName.Trim() -ne 'Fix My Vid' -or $v.FileVersion.Trim() -ne $env:FMV_VERSION) { exit 1 }
+            exit 0
+            """ }) start.ArgumentList.Add(arg);
+        using var check = Process.Start(start) ?? throw new IOException("Windows verification unavailable.");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        try { await check.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) { if (!check.HasExited) check.Kill(); throw; }
+        if (check.ExitCode != 0) throw new InvalidDataException("Installer publisher or version could not be verified.");
+    }
+
+    internal static void Discard(string path)
+    {
+        try { File.Delete(path); Directory.Delete(Path.GetDirectoryName(path)!); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     internal async Task<string> Download(IProgress<int> progress, CancellationToken token)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        token = timeout.Token;
         var path = Path.Combine(Directory.CreateTempSubdirectory("FixMyVid-update-").FullName, Path.GetFileName(Url));
         try
         {
@@ -63,6 +107,6 @@ internal sealed record DesktopUpdate(string Version, string Url, string Digest, 
             await Verify(file, token);
             return path;
         }
-        catch { File.Delete(path); throw; }
+        catch { Discard(path); throw; }
     }
 }

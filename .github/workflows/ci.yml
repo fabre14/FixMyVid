@@ -95,6 +95,12 @@ jobs:
           }
           ./scripts/Crear_Instalador.ps1 -FrameworkDependent 2>&1 |
             Tee-Object -FilePath tests/artifacts/installer-build.log
+      - name: Rehearse isolated signing package without credentials
+        shell: pwsh
+        run: |
+          ./scripts/Signing.ps1 Build -Rehearse
+          ./scripts/Signing.ps1 Package -Rehearse
+          ./scripts/Signing.ps1 Verify -Rehearse
       - name: Install, start and uninstall
         shell: pwsh
         run: |

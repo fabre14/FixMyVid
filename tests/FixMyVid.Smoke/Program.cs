@@ -27,7 +27,7 @@ internal static partial class Program
                 Console.WriteLine($"Installed {AppInfo.Version}, stable {update.Version}, newer {update.IsNewer(AppInfo.Version)}");
                 var setup=update.Download(new Progress<int>(),CancellationToken.None).GetAwaiter().GetResult();
                 Console.WriteLine($"Verified {update.Size} bytes {update.Digest}");
-                File.Delete(setup);
+                DesktopUpdate.Discard(setup);
                 return 0;
             }
             var benchmark = args.Skip(1).Contains("--benchmark");
@@ -125,6 +125,12 @@ internal static partial class Program
         Check(release.IsNewer("1.5.0-preview.1") && !release.IsNewer("1.5.0") && !release.IsNewer("1.10.0"),"Update order handles previews and prevents downgrades");
         try{release.Verify(new MemoryStream([1,2,3]),CancellationToken.None).GetAwaiter().GetResult();throw new Exception("Corrupt update accepted");}
         catch(InvalidDataException){Check(true,"Reject installer hash mismatch");}
+        var sample = Path.Combine(Directory.CreateTempSubdirectory("fmv-test-").FullName, "setup.exe");
+        File.WriteAllBytes(sample, [1,2,3]);
+        try { release.VerifyPublisher(sample, new string('A',64), CancellationToken.None).GetAwaiter().GetResult(); throw new Exception("Unsigned installer accepted"); }
+        catch (InvalidDataException) { Check(true,"Reject unsigned installer in signed update mode"); }
+        finally { DesktopUpdate.Discard(sample); }
+        Check(!Directory.Exists(Path.GetDirectoryName(sample)), "Canceled installer directory removed");
         var forced=new LanguageTrack("subtitle",0,"eng","ass","",false,true);
         Check(LanguageTools.MatchesKind(forced,2,false)&&!LanguageTools.MatchesKind(forced,1,false)&&!LanguageTools.MatchesKind(forced,3,false),"Filter forced subtitles");
         Check(LanguageTools.ChooseAction("AUDIO_SUBS",false,false,true)=="AUDIO" && LanguageTools.ChooseAction("VIDEO",true,true,true)=="HDR10_SDR","TV rules keep explicit track and HDR choices");

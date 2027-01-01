@@ -2,7 +2,7 @@
 
 Fix My Vid is a local video workbench for Windows. Open a library, inspect its media, and set up work directly in the Dark Studio workspace. Review the proposed changes, then create a copy or select **Add to queue**. Your original stays intact.
 
-[Project website](https://fixmyvid.pages.dev) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
+[Project website](https://fixmyvid.pages.dev) · [Build and test](docs/DEVELOPMENT.md) · [Changelog](docs/CHANGELOG.md) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy](docs/CODE_SIGNING.md#privacy-policy) · [Dependencies](docs/DEPENDENCY_AUDIT.md) · [Report an issue](https://github.com/fabre14/FixMyVid/issues/new/choose)
 
 ![Example library with illustrated thumbnails and the proposed audio fix](docs/images/desktop.png)
 

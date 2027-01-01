@@ -1,30 +1,21 @@
-# Windows code signing
+# Code signing policy
 
-## Why Windows currently shows an unknown publisher warning
+**Current status.** The public 1.5.0 installer is unsigned. SignPath Foundation has not approved this project. We plan to use SignPath Foundation for future Windows releases, subject to approval. See our [dependency audit](DEPENDENCY_AUDIT.md). Download from [official releases](https://github.com/fabre14/FixMyVid/releases). A matching SHA-256 checks the download against GitHub. It does not identify a Windows publisher.
 
-The 1.5.0 Windows installer is unsigned. Windows can therefore not identify its publisher and SmartScreen has no reputation history for the file. The warning is expected for an unsigned direct download; it does not indicate that Fix My Vid uploads media or installs a background service.
+## Responsibilities
 
-## Release path
+Proposed author, reviewer of external changes and signing approver: [Isaac Fàbregas (@fabre14)](https://github.com/fabre14). Confirm these roles before activation. Require MFA on GitHub and SignPath, review outside contributions and approve each request manually after checking the source revision, build and file list. Never sign arbitrary uploads or third-party programs as our own.
 
-For a signed release, obtain a trusted Authenticode code-signing certificate from a Microsoft-trusted certificate authority. The certificate holder should be the legal name that we want Windows to display as the verified publisher. Most current providers issue certificates with a hardware token or cloud-based private key after identity validation.
+Only the desktop executable, managed library and final Windows installer are proposed signing targets. Signed candidates require a trusted Windows signature, matching certificate SHA-256, timestamp and product version. Publish only tested bytes with the final checksum. SmartScreen may still show a warning.
 
-Sign the final Inno Setup installer and all user-facing executable files with SHA-256 and an RFC 3161 timestamp. Timestamping preserves the validity of a release after the signing certificate expires. The build should verify each signature before uploading the release.
+## Privacy policy
 
-Illustrative SignTool command (the certificate provider and secret-handling method are intentionally not hard-coded):
+Media, OCR and conversion run locally. Fix My Vid does not send media to a transcription service. File paths and job details may appear in local history, settings and logs. Review logs before sharing them in a public issue.
 
-```powershell
-signtool sign /fd SHA256 /tr <timestamp-url> /td SHA256 /a FixMyVid-Setup-<version>.exe
-signtool verify /pa /v FixMyVid-Setup-<version>.exe
-```
+Online subtitle searches send OpenSubtitles the requested language, title derived from the filename and, when available, a movie hash and file size. Downloads use a subtitle identifier. Series lookup can send search terms, show identifiers and season numbers to TVmaze, TMDB, TheTVDB or OMDb. Configured API keys or tokens go to the corresponding provider. These optional services have their own privacy policies. Review the provider you select before searching.
 
-## SmartScreen expectations
+Checking for updates contacts GitHub and identifies the application version. Installing an update downloads a release. Choosing certain restoration features can fetch engines and models from GitHub on first use. These services receive network request data such as IP addresses and the requested resource. See [GitHub privacy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [component sources](THIRD_PARTY_NOTICES.md). Windows may contact certificate services to validate signatures. See [Microsoft privacy](https://privacy.microsoft.com/privacystatement). External tools and network folders you configure are subject to their own policies.
 
-A valid signature replaces **Unknown publisher** with the verified publisher name and protects integrity. It does not guarantee that SmartScreen will never warn on the very first downloads: reputation builds against the signed publisher identity over time. Keep the same certificate identity across releases and distribute from the official GitHub repository.
+Use Windows Settings → Apps → Installed apps to uninstall. Keep backups of your media and exported copies.
 
-The Microsoft Store is the alternative with the strongest immediate consumer trust: a submitted MSIX package is re-signed by Microsoft after certification. That is a later distribution channel, not a requirement for the direct-download Alpha.
-
-## Do not do
-
-- Do not use a self-signed certificate for public downloads; it will not establish public trust.
-- Do not commit a `.pfx`, certificate password, cloud-signing credential, or hardware-token secret to the repository.
-- Do not sign intermediate or mutable installers and then replace their contents. Build, sign, verify, and upload the exact same immutable artifact.
+[Maintainer checklist](SIGNPATH.md)

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.1 · In development
+
+- Update downloads now time out on stalled transfers and clean up canceled downloads. Signing builds also verify the Windows signature, timestamp, certificate, product and version before starting setup.
+- Subtitle Station explains how to restore a missing Visual C++ runtime before decoding subtitle images.
+- Windows packaging checks OCR files against a reviewed inventory and excludes local settings. Production signing also requires the full native restoration and OCR runtime inventory.
+
 ## v1.5.0 · 2027-01-01
 
 - Compare source and result before creating a copy. Smart Batch shows retained streams, processing and skipped files. Estimates use source bytes and stream bitrates. Variable-quality encodes and missing metadata are identified separately.

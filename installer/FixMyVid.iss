@@ -1,5 +1,5 @@
 ﻿#define MyAppName "Fix My Vid"
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "1.5.1"
 #define MyAppPublisher "Isaac Fàbregas"
 #define MyAppURL "https://github.com/fabre14/FixMyVid"
 #define MyAppExeName "FixMyVid.exe"
@@ -33,7 +33,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.5.0.0
+VersionInfoVersion=1.5.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Fix My Vid desktop media toolkit
 VersionInfoProductName={#MyAppName}
@@ -47,7 +47,10 @@ Name: "desktop"; Description: "Fix My Vid Desktop"; Types: desktop; Flags: fixed
 [Files]
 Source: "..\LICENSE"; DestDir: "{app}\LICENSES"; DestName: "FixMyVid-MIT.txt"; Components: desktop; Flags: ignoreversion
 #ifdef FrameworkDependent
-Source: "..\bin\Release\net8.0-windows\*"; DestDir: "{app}"; Components: desktop; Excludes: "*.pdb,win-x64\*,FixMyVid.Legacy\FixMyVid.exe,FixMyVid.Legacy\settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef DesktopSource
+#define DesktopSource "..\bin\Release\net8.0-windows"
+#endif
+Source: "{#DesktopSource}\*"; DestDir: "{app}"; Components: desktop; Excludes: "*.pdb,win-x64\*,FixMyVid.Legacy\FixMyVid.exe,FixMyVid.Legacy\settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\docs\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\LICENSES"; Components: desktop; Flags: ignoreversion
 #else
 Source: "staging\Desktop\*"; DestDir: "{app}"; Components: desktop; Flags: ignoreversion recursesubdirs createallsubdirs
