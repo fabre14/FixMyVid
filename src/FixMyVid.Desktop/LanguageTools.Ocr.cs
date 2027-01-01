@@ -6,9 +6,12 @@ public partial class LanguageTools
 {
     internal async Task<List<Caption>> Recognize(LanguageTrack track, string? source = null)
     {
-        var exe = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
-            .Where(Path.IsPathFullyQualified).Select(dir => Path.Combine(dir, "tesseract.exe")).FirstOrDefault(File.Exists)
-            ?? throw new InvalidOperationException("Install Tesseract with language data and add its folder to PATH. Restart Fix My Vid.");
+        var home = Path.Combine(AppContext.BaseDirectory, "tools", "ocr");
+        var exe = Path.Combine(home, "tesseract.exe");
+        var lang = track.Lang switch { "und" or "en" or "eng" => "eng", "es" or "spa" => "spa", _ => "" };
+        if (lang == "") throw new InvalidDataException("OCR supports English and Spanish. Select the correct OCR language in Subtitle Station.");
+        if (!File.Exists(exe) || !File.Exists(Path.Combine(home, "tessdata", lang + ".traineddata")))
+            throw new InvalidDataException("The bundled OCR engine or language files are missing. Repair the installation.");
         var dir = Directory.CreateTempSubdirectory("FixMyVid-");
         try
         {
@@ -17,24 +20,33 @@ public partial class LanguageTools
                 $"[0:s:{track.Index}]format=gbrap,premultiply=inplace=1,format=gray,negate,mpdecimate=hi=1:lo=1:frac=0[out]",
                 "-map", "[out]", "-fps_mode", "passthrough", "-enc_time_base", "1:1000", "-frame_pts", "1", Path.Combine(dir.FullName, "%d.png"));
             var frames = dir.GetFiles("*.png").Select(f => (file: f, ms: long.Parse(Path.GetFileNameWithoutExtension(f.Name)))).OrderBy(f => f.ms).ToArray();
-            var lang = track.Lang switch { "und" or "en" => "eng", "es" => "spa", "fre" => "fra", "ger" => "deu", _ => track.Lang };
             List<Caption> result = [];
-            for (int i = 0; i < frames.Length; i++)
+            var listFile = Path.Combine(dir.FullName, "frames.txt");
+            const int chunk = 32;
+            for (int first = 0; first < frames.Length; first += chunk)
             {
-                await Dispatcher.InvokeAsync(() => Status.Text = $"Recognizing {lang} · {i + 1} / {frames.Length}");
-                var tsv = await Tool(exe, frames[i].file.FullName, "stdout", "-l", lang, "--psm", "6", "tsv");
-                var words = tsv.Split('\n').Select(l => l.TrimEnd().Split('\t')).Where(w => w.Length >= 12 && w[0] == "5").ToList();
-                if (words.Count == 0) continue;
-                var text = string.Join("\n", words.GroupBy(w => (w[2], w[3], w[4])).Select(line => string.Join(" ", line.Select(w => w[11]))));
-                bool uncertain = words.Any(w => double.Parse(w[10], CultureInfo.InvariantCulture) < 85);
-                var start = Math.Max(0, frames[i].ms);
-                long end = i + 1 < frames.Length ? frames[i + 1].ms : start + 2000;
-                if (end - start > 60000)
+                await Dispatcher.InvokeAsync(() => Status.Text = $"Recognizing {lang} · {first + 1} / {frames.Length}");
+                var batch = frames.Skip(first).Take(chunk).ToArray();
+                await File.WriteAllLinesAsync(listFile, batch.Select(f => f.file.FullName));
+                var tsv = await Tool(exe, listFile, "stdout", "--tessdata-dir", Path.Combine(home, "tessdata"), "-l", lang, "--psm", "6", "-c", "tessedit_create_tsv=1");
+                var rows = tsv.Split('\n').Select(l => l.TrimEnd().Split('\t')).ToArray();
+                if (rows.Count(r => r[0] == "1") != batch.Length) throw new InvalidDataException("Incomplete OCR results. Check the image track.");
+                for (int page = 1; page <= batch.Length; page++)
                 {
-                    end = start + 2000;
-                    uncertain = true;
+                    int i = first + page - 1;
+                    var words = rows.Where(w => w.Length >= 12 && w[0] == "5" && w[1] == page.ToString()).ToList();
+                    if (words.Count == 0) continue;
+                    var text = string.Join("\n", words.GroupBy(w => (w[2], w[3], w[4])).Select(line => string.Join(" ", line.Select(w => w[11]))));
+                    bool uncertain = words.Any(w => double.Parse(w[10], CultureInfo.InvariantCulture) < 85);
+                    var start = Math.Max(0, frames[i].ms);
+                    long end = i + 1 < frames.Length ? frames[i + 1].ms : start + 2000;
+                    if (end - start > 60000)
+                    {
+                        end = start + 2000;
+                        uncertain = true;
+                    }
+                    if (end > start) result.Add(new(start, end, text, uncertain || i + 1 == frames.Length));
                 }
-                if (end > start) result.Add(new(start, end, text, uncertain || i + 1 == frames.Length));
             }
             if (result.Count == 0) throw new InvalidDataException("No readable text recognized. Check language data and contrast.");
             return result;

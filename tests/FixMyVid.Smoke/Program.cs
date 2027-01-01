@@ -21,6 +21,15 @@ internal static partial class Program
             work = Path.Combine(root, "tests", "artifacts", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             script = Path.Combine(root, "FixMyVid.Legacy", "analizar_pelis_mejorado.ps1");
+            if(args.Contains("--verify-update"))
+            {
+                var update=DesktopUpdate.Check(CancellationToken.None).GetAwaiter().GetResult();
+                Console.WriteLine($"Installed {AppInfo.Version}, stable {update.Version}, newer {update.IsNewer(AppInfo.Version)}");
+                var setup=update.Download(new Progress<int>(),CancellationToken.None).GetAwaiter().GetResult();
+                Console.WriteLine($"Verified {update.Size} bytes {update.Digest}");
+                File.Delete(setup);
+                return 0;
+            }
             var benchmark = args.Skip(1).Contains("--benchmark");
             var repeatNvenc = args.Skip(1).Contains("--repeat-nvenc");
             if (args.Skip(1).Contains("--ui-only"))
@@ -112,6 +121,13 @@ internal static partial class Program
             {
                 Source = new Uri($"/FixMyVid;component/src/FixMyVid.Desktop/Themes/{theme}.xaml", UriKind.Relative)
             });
+        var release=new DesktopUpdate("1.5.0","","",3,"");
+        Check(release.IsNewer("1.5.0-preview.1") && !release.IsNewer("1.5.0") && !release.IsNewer("1.10.0"),"Update order handles previews and prevents downgrades");
+        try{release.Verify(new MemoryStream([1,2,3]),CancellationToken.None).GetAwaiter().GetResult();throw new Exception("Corrupt update accepted");}
+        catch(InvalidDataException){Check(true,"Reject installer hash mismatch");}
+        var forced=new LanguageTrack("subtitle",0,"eng","ass","",false,true);
+        Check(LanguageTools.MatchesKind(forced,2,false)&&!LanguageTools.MatchesKind(forced,1,false)&&!LanguageTools.MatchesKind(forced,3,false),"Filter forced subtitles");
+        Check(LanguageTools.ChooseAction("AUDIO_SUBS",false,false,true)=="AUDIO" && LanguageTools.ChooseAction("VIDEO",true,true,true)=="HDR10_SDR","TV rules keep explicit track and HDR choices");
         var captions = Caption.Parse("1\n00:00:01,000 --> 00:00:02,000\n¡Qué tal!\n\n2\n00:00:05,000 --> 00:00:06,000\nGoodbye");
         Caption.Adjust(captions,-100,200);
         Check(Caption.Parse(Caption.Render(captions))[1].Start == 5100 && captions[0].Start == 900, "SRT round trip with offset and drift");
@@ -126,8 +142,76 @@ internal static partial class Program
             Check(cue.Start==1000 && cue.End==3000 && cue.Text.Contains("Hello World"), "PGS OCR and boundaries");
         }
         studio.Close();
+        if (Environment.GetEnvironmentVariable("FMV_STATION_VIDEO") is string stationVideo)
+        {
+            var station = new LanguageTools(false,[new AnalysisItem { FilePath=stationVideo }],new SettingsBridgeResponse { FfmpegDetected="ffmpeg", FfprobeDetected="ffprobe" },(_,_)=>throw new NotSupportedException());
+            var oldContext = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            try
+            {
+                async Task ExerciseStation()
+                {
+                    station.WindowStartupLocation=WindowStartupLocation.Manual;
+                    station.Left=-5000;
+                    station.ShowInTaskbar=false;
+                    station.ShowActivated=false;
+                    station.Player.Volume=0;
+                    station.Show();
+                    for(int i=0;i<100 && station.Tracks.Items.Count==0;i++)await Task.Delay(50);
+                    Check(station.Tracks.Items.Count==2,"Station loads both embedded tracks");
+                    var cue = new Caption(1000,2500,"Spanish · ¡Hola!");
+                    station.Display([cue],new LanguageTrack("subtitle",0,"spa","subrip","Spanish",false,false));
+                    var clip = await station.MakeClip(cue);
+                    Check((await Run("ffprobe","-v","error","-show_entries","stream=codec_name",clip)).Contains("aac"),"Station preview has AAC audio");
+                    for(int i=0;i<50 && station.Frame.Source==null;i++)await Task.Delay(50);
+                    Check(station.Frame.Source!=null,"Station displays the selected scene");
+                    CaptureStudio(station,"Station",1080,728);
+                    station.SceneButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    for(int i=0;i<100 && station.Player.Position.TotalMilliseconds<120;i++)await Task.Delay(50);
+                    Check(station.Player.Position.TotalMilliseconds>=120 && station.SceneSeek.IsEnabled,"Station plays local clip and enables seeking");
+                    station.LaterButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var nudged=cue.Start;
+                    station.UndoButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    station.Display([cue],new LanguageTrack("subtitle",0,"spa","subrip","Spanish",false,false));
+                    Check(nudged==1100 && cue.Start==1000, "Station nudges and undoes a cue");
+                    var output=Path.Combine(work,"station.mkv");
+                    await station.Mux(output);
+                    Check((await Run("ffmpeg","-v","error","-i",output,"-map","0:s:0","-f","srt","-")).Contains("¡Hola!"),"Station replaces one track");
+                    Check((await Run("ffmpeg","-v","error","-i",output,"-map","0:s:1","-f","srt","-")).Contains("Unchanged"),"Station preserves other tracks");
+                    station.Display([cue,new Caption(3200,4100,"Second example")]);
+                    station.Search.Text="EXAMPLE";
+                    station.FindButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    Check(station.List.SelectedIndex==1,"Station finds an edited phrase");
+                    await station.Mux(Path.Combine(work,"added.mkv"));
+                    File.Delete(output);
+                    File.Delete(Path.Combine(work,"added.mkv"));
+                }
+                var task=ExerciseStation();
+                while(!task.IsCompleted)System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);
+                task.GetAwaiter().GetResult();
+            }
+            finally{SynchronizationContext.SetSynchronizationContext(oldContext);station.Close();}
+        }
         var smart = new LanguageTools(true,[new AnalysisItem { FilePath="episode.mkv" }],new SettingsBridgeResponse(),(_,_)=>throw new NotSupportedException());
         Check(smart.Batch.Visibility==Visibility.Visible && !smart.RunBatch.IsEnabled,"Smart Batch requires review");
+        smart.RuleFile=Path.Combine(work,"smart-presets.json");
+        smart.ConfigureBatch(null,work,"test",false,null);
+        smart.RuleName.Text="Original audio";smart.Audio.Text="eng, spa";smart.SubKind.SelectedIndex=2;
+        smart.RuleSave.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        smart.Audio.Text="*";smart.SubKind.SelectedIndex=0;
+        smart.RuleLoad.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Check(smart.Audio.Text=="eng, spa" && smart.SubKind.SelectedIndex==2 && !smart.RunBatch.IsEnabled,"Preset restores language priority and requires fresh review");
+        var samplePlan=new AnalysisItem{SourceBytes=1073741824,DurationSeconds=600,AudioCodecs="DTS",StreamFacts=[new("audio","dts","eng",1536000)]};
+        Check(CopyImpact.For(samplePlan,"AUDIO").Estimate=="≈ "+CopyImpact.Size(1073741824-67200000),"Audio estimate replaces original bitrate");
+        Check(CopyImpact.For(samplePlan,"VIDEO").Estimate=="Variable","Variable-quality encode does not promise a size");
+        Check(CopyImpact.For(samplePlan,"REMUX_CONTAINER").Estimate=="≈ 1 GiB","Remux estimate preserves source size");
+        samplePlan.StreamFacts=[new("audio","dts","eng",0)];
+        Check(CopyImpact.For(samplePlan,"AUDIO").Estimate=="Unknown","Missing bitrate disables estimate");
+        smart.AddReport("Episode 01.mkv","READY","Copy video · Convert to SRT","Audio   2/3   #2 ENG · #1 SPA\nSubtitles   1/5   #4 ENG","2 GiB","≈ 1.8 GiB");
+        smart.AddReport("Episode 02.mkv","SKIPPED","Missing eng","No output");
+        CaptureStudio(smart,"SmartBatch",880,680);
+        smart.Audio.Text="spa";
+        Check(smart.Report.Items.Count==0 && !smart.RunBatch.IsEnabled,"Changed rules clear reviewed files");
         smart.Close();
         if (measureLibrary) BenchmarkFilter();
         WorkspaceStateWorkflow();
@@ -228,7 +312,7 @@ internal static partial class Program
         return null;
     }
 
-    private static void CaptureStudio(MainWindow main, string section, int width = 1004, int height = 701)
+    private static void CaptureStudio(Window main, string section, int width = 1004, int height = 701)
     {
         var root = (FrameworkElement)main.Content;
         root.Measure(new Size(width, height));
@@ -286,6 +370,7 @@ internal static partial class Program
             ((System.Windows.Controls.ComboBox)main.FindName("DispatchMode")).SelectedIndex = 0;
             var navigation = (System.Windows.Controls.ListBox)main.FindName("WorkspaceNavigation");
             main.Stills.Configure(ffmpeg);
+            Check(grid.SelectedItem is AnalysisItem {SourceBytes: >0, StreamFacts.Length: >0},"Library analysis exposes stream facts and byte size");
             CaptureStudio(main, "Library");
             var item = grid.SelectedItem as AnalysisItem ?? throw new Exception("No selected source");
             var frame = main.Stills.GetAsync(item, CancellationToken.None);
@@ -370,6 +455,8 @@ internal static partial class Program
             var split = (SegmentEditor)editorHost.Content;
             ((System.Windows.Controls.ComboBox)split.FindName("CutEncoding")).SelectedIndex = 1;
             ((System.Windows.Controls.TextBox)split.FindName("OutTime")).Text = "00:00:00.500";
+            split.Strip.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            WaitUntil(()=>editorHost.Content is SegmentEditor splitEditor && splitEditor.Strip.HasThumbnails);
             CaptureStudio(main, "Split");
             Check(convert.IsEnabled, "The dedicated Split view uses the shared Run action");
             convert.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -377,6 +464,8 @@ internal static partial class Program
             Check(File.Exists(Path.Combine(folder, "Example_corte_01.mkv")), "The studio exports a manual cut from Split");
             navigation.SelectedIndex = 3;
             WaitUntil(() => editorHost.Content is WebExportEditor { HasSource: true });
+            ((WebExportEditor)editorHost.Content).Strip.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            WaitUntil(()=>editorHost.Content is WebExportEditor web && web.Strip.HasThumbnails);
             CaptureStudio(main, "Web");
             navigation.SelectedIndex = 4;
             CaptureStudio(main, "Queue");
@@ -668,6 +757,10 @@ internal static partial class Program
             File.Copy(fixture,imageFile);
             var approved = Path.Combine(work,"reviewed.srt");
             await File.WriteAllTextAsync(approved,"1\n00:00:01,000 --> 00:00:03,000\nHello World\n");
+            var recipe=new QueueRecipe(JobKind.Conversion,imageFile,work,"samsung_tizen_qled",false,Conversion:"REMUX_CONTAINER",Tracks:new([0],[],[0],false,false,true,true),ReviewedText:new(){[0]=await File.ReadAllTextAsync(approved)});
+            var queuedImage=await QueuedMediaJobs.RunAsync(script,JsonSerializer.Deserialize<QueueRecipe>(JsonSerializer.Serialize(recipe))!,new Progress<RestorationProgress>(),CancellationToken.None);
+            Check((await Run(ffmpeg,"-v","error","-i",queuedImage,"-map","0:s","-f","srt","-")).Contains("Hello World"),"Queued Smart Batch restores reviewed OCR after serialization");
+            File.Delete(queuedImage);
             var job = new AnalysisItem { FilePath=imageFile, PendingTracks=new([0],[],[0],false,false,true,true,new(){[0]=approved}) };
             var copy = await MediaBridge.RunAsync<ConversionResponse>(ConversionWorkspace.PrepareConversion(script,work,"samsung_tizen_qled",false,[job],"REMUX_CONTAINER","18"));
             Check((await Run(ffmpeg,"-v","error","-i",copy.OutputPaths.Single(),"-map","0:s","-f","srt","-")).Contains("Hello World"),"Approved OCR replaces PGS");

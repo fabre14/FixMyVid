@@ -31,6 +31,7 @@ public partial class WebExportEditor : UserControl
     {
         _source = source;
         ResetClip(this, new RoutedEventArgs());
+        Strip.Attach(ClipIn, ClipOut, FrameRequested);
         _encoders = encoders;
         UpdateCodecs(Codec.SelectedItem as string);
         ValidateDraft();

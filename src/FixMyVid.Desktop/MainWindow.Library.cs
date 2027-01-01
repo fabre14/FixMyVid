@@ -11,9 +11,16 @@ public partial class MainWindow
     private void HeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (PlaybackTarget is null) return;
-        var compact = e.NewSize.Width < 1160;
+        var compact = e.NewSize.Width < 1370;
+        var narrow = e.NewSize.Width < 1190;
+        foreach (ListBoxItem item in WorkspaceNavigation.Items)
+        {
+            if (item.Content is StackPanel panel) panel.Children[0].Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            item.Padding = new Thickness(narrow ? 7 : 12, 0, narrow ? 7 : 12, 0);
+        }
+        StationLabel.Text = compact ? "Subtitles" : "Subtitle Station";
         BrandLabel.Visibility = WorkflowLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        PlaybackTarget.Width = compact ? 258 : 248;
+        PlaybackTarget.Width = narrow ? 211 : 248;
     }
 
     private void ApplyWorkspaceLayout()
@@ -81,11 +88,23 @@ public partial class MainWindow
         TrackPlan.Visibility = simple && single ? Visibility.Visible : Visibility.Collapsed;
         BatchPlan.Text = plan?.Groups ?? "";
         BatchPlan.Visibility = BatchPlan.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (plan is not null)
+        if (plan is not null && single)
         {
-            SetTrack(PlanVideo, plan.Video);
-            SetTrack(PlanAudio, plan.Audio);
-            SetTrack(PlanSubtitles, plan.Subtitles);
+            var file = selection[0];
+            var impact = CopyImpact.For(file, plan.Effective);
+            SetTrack(SourceVideo, PlanVideo, file.VideoSummary, plan.Video, file.PendingTracks?.VideoPositions);
+            SetTrack(SourceAudio, PlanAudio, file.AudioCodecs, plan.Audio, file.PendingTracks?.AudioPositions);
+            SetTrack(SourceSubtitles, PlanSubtitles, file.SubtitleCodecs, plan.Subtitles, file.PendingTracks?.SubtitlePositions);
+            SourceSize.Text = CopyImpact.Size(file.SourceBytes);
+            PlanSize.Text = impact.Estimate;
+            PlanSize.ToolTip = impact.Note;
+            EncodingSummary.Text = impact.Summary;
+            foreach (var (kind, label) in new[] { ("video", SourceVideo), ("audio", SourceAudio), ("subtitle", SourceSubtitles) })
+            {
+                var details = file.StreamFacts.Where(t => t.Kind == kind).Select((t, i) => $"#{i + 1}  {t.Language} · {t.Codec}").ToArray();
+                label.ToolTip = details.Length > 0 ? string.Join("\n", details) : null;
+                if (details.Length > 1) label.Text = $"{details.Length} tracks · " + label.Text;
+            }
         }
         EditorHost.Visibility = single || (conversion && selection.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
         var staged = selection.Count(item => item.PendingTracks != null);
@@ -111,9 +130,14 @@ public partial class MainWindow
             $"{folder}\nPreview commands to check the available file name.";
     }
 
-    private void SetTrack(TextBlock label, string text)
+    private void SetTrack(TextBlock before, TextBlock after, string source, string plan, IReadOnlyList<int>? kept)
     {
-        label.Text = text;
-        label.Foreground = (Brush)FindResource(text.Contains('→') ? "Accent" : "TextPrimary");
+        before.Text = AnalysisItem.HasTrack(source) ? source : "None";
+        var parts = plan.Split("  →  ");
+        var result = parts.Length == 2 ? parts[1] : plan.EndsWith("  ·  Copy") ? "Copy" : plan;
+        if (kept != null && before.Text != "None" && result != "Remove")
+            result = kept.Count == 0 ? "Remove" : result + " · " + string.Join(", ", kept.Select(i => $"#{i + 1}"));
+        after.Text = result;
+        after.Foreground = (Brush)FindResource(parts.Length > 1 || kept != null ? "Accent" : "TextPrimary");
     }
 }

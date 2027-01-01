@@ -19,7 +19,10 @@ public partial class MainWindow
             var info = await MediaBridge.RunAsync<SettingsBridgeResponse>(MediaBridge.CreateRequest(script, "-BridgeGetSettings", folder, profileId, IncludeSubfoldersCheck.IsChecked == true));
             var dialog = new SettingsWindow(new SettingsInfo(info.FfmpegPath, info.FfprobePath, info.FfmpegDetected,
                 info.FfprobeDetected, info.PostConversionValidation, _preferences.QueueByDefault, _queue?.Snapshot.Limit, _preferences.EffectiveWebMargin, _preferences.ExportFolder)) { Owner = this };
-            if (dialog.ShowDialog() != true || dialog.Update is null) { ActivityText.Text = "Settings unchanged."; return; }
+            SettingsVisible = true;
+            var accepted = dialog.ShowDialog();
+            SettingsVisible = false;
+            if (accepted != true || dialog.Update is null) { ActivityText.Text = "Settings unchanged."; return; }
             var saveInfo = MediaBridge.CreateRequest(script, "-BridgeSaveSettings", folder, profileId, IncludeSubfoldersCheck.IsChecked == true);
             saveInfo.ArgumentList.Add("-BridgeFfmpegPath"); saveInfo.ArgumentList.Add(dialog.Update.FfmpegPath);
             saveInfo.ArgumentList.Add("-BridgeFfprobePath"); saveInfo.ArgumentList.Add(dialog.Update.FfprobePath);
@@ -43,7 +46,7 @@ public partial class MainWindow
             _ = RefreshToolsAsync(saved);
         }
         catch (Exception ex) { ActivityText.Text = $"Settings could not be saved: {ex.Message}"; }
-        finally { SetAnalysisBusy(false); }
+        finally { SettingsVisible=false; SetAnalysisBusy(false); }
     }
 
 }

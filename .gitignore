@@ -11,7 +11,11 @@ obj/
 *.exe
 *.deps.json
 *.runtimeconfig.json
-tools/
+/tools/*
+!/tools/ocr/
+!/tools/ocr/leptonica-*.dll
+!/tools/ocr/tesseract55.dll
+!/tools/ocr/tesseract.exe
 fixmyvid-web/node_modules/
 fixmyvid-web/.next/
 fixmyvid-web/out/

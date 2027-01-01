@@ -48,6 +48,7 @@ public partial class RestorationEditor : UserControl
         _workspace = new(source, media, cropOnly, loudnessOnly);
         InitializeComponent();
         SampleSlider.Maximum = Math.Max(0, media.Duration - 0.1);
+        Strip.Attach(SampleSlider, null, (time, token) => engine.ReadSplitFrameAsync(source,time,token));
         Loaded += (_, _) => RefreshSampleFrame();
         Unloaded += (_, _) => _sampleFrame?.Cancel();
         LoudnessCombo.ItemsSource = _workspace.GetLoudnessOptions();

@@ -1,27 +1,151 @@
-<Window x:Class="FixMyVid.Next.LanguageTools" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="920" Height="740" MinWidth="670" MinHeight="540" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}">
+<Window x:Class="FixMyVid.Next.LanguageTools" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="1120" Height="760" MinWidth="890" MinHeight="680" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}">
 <DockPanel Margin="24">
 <TextBlock DockPanel.Dock="Top" TextTrimming="CharacterEllipsis" x:Name="Heading" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,14"/>
 <TextBlock DockPanel.Dock="Bottom" MaxHeight="90" x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,12,0,0"/>
 <Grid><DockPanel x:Name="Batch">
 <StackPanel DockPanel.Dock="Top">
-<TextBlock Text="Languages in priority order · use codes like eng, spa or * for all. Leave subtitles blank to remove all. Missing languages skip that file." TextWrapping="Wrap"/>
-<WrapPanel Margin="0,12"><TextBlock Text="Audio   " VerticalAlignment="Center"/><TextBox x:Name="Audio" Width="180" Text="*"/><TextBlock Text="    Subtitles    " VerticalAlignment="Center"/><TextBox x:Name="Subs" Width="180" Text="*"/></WrapPanel>
+<StackPanel.Resources>
+<Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Margin" Value="3,0"/></Style>
+</StackPanel.Resources>
+<Border Background="{StaticResource SurfaceRaised}" Padding="14,8" CornerRadius="7">
+<StackPanel>
+<TextBlock Text="PRESETS" FontSize="11" Foreground="{StaticResource Accent}" Margin="0,3"/>
+
+<WrapPanel Margin="0,6,0,12">
+    <ComboBox x:Name="SavedRules" Width="180" ToolTip="Saved presets"/>
+
+    <Button x:Name="RuleLoad" Content="Load" Click="LoadRules" Margin="0,0,10,0"/><TextBlock Text="Name" VerticalAlignment="Center"/><TextBox x:Name="RuleName" Width="160" Margin="6,0" ToolTip="New preset name" AutomationProperties.Name="Preset name"/>
+    <Button x:Name="RuleSave" Content="Save preset" Click="SaveRules"/>
+    <Button Content="Delete" Click="DeleteRules"/>
+</WrapPanel>
+</StackPanel></Border>
+<TextBlock Margin="0,10,0,3" x:Name="BatchProfile" TextWrapping="Wrap" Foreground="{StaticResource Accent}"/>
+<TextBlock Text="Add languages in priority order. * keeps all. Files missing a requested language are skipped." TextWrapping="Wrap" Margin="0,6"/>
+<WrapPanel Margin="0,6">
+    <TextBlock Text="Audio   " Width="76" VerticalAlignment="Center"/><TextBox x:Name="Audio" Width="155" Text="*"/>
+    <ComboBox x:Name="AudioMenu" Width="152" Margin="6,0"/>
+    <Button Content="+ Language" Tag="audio" Click="AddLanguage"/><Button Content="All" Tag="audio" Click="AllLanguages"/>
+</WrapPanel>
+<WrapPanel Margin="0,6">
+    <TextBlock Text="Subtitles" Width="76" VerticalAlignment="Center"/><TextBox x:Name="Subs" Width="155" Text="*"/>
+    <ComboBox x:Name="SubsMenu" Width="152" Margin="6,0"/>
+    <Button Content="+ Language" Tag="subs" Click="AddLanguage"/><Button Content="All" Tag="subs" Click="AllLanguages"/>
+    <Button Content="None" Click="NoSubs"/>
+    <ComboBox x:Name="SubKind" Width="134" Margin="6,0" SelectedIndex="0">
+      <ComboBoxItem Content="All types"/><ComboBoxItem Content="Standard"/><ComboBoxItem Content="Forced only"/><ComboBoxItem Content="SDH only"/>
+    </ComboBox>
+</WrapPanel>
+<CheckBox x:Name="UseProfile" Content="Use TV recommendation for audio and video when safe" Margin="0,8"/>
 <WrapPanel><CheckBox x:Name="Sdh" Content="Exclude SDH" Margin="0,6,16,6"/><CheckBox x:Name="Srt" Content="SRT + review OCR" Margin="0,6,16,6"/><CheckBox x:Name="Ac" Content="DTS / TrueHD to AC-3" Margin="0,6,16,6"/><CheckBox x:Name="Hdr" Content="HDR10 to SDR + AC-3" Margin="0,6"/></WrapPanel>
-<TextBlock Text="Creates MKV copies using these rules independently of staged edits. Review each recognized image track before creating copies." TextWrapping="Wrap" Margin="0,8"/>
-<WrapPanel Margin="0,6,0,12"><Button Content="Review files" Click="Review"/><Button x:Name="RunBatch" Content="Create copies" IsEnabled="False" Click="Execute" Margin="10,0"/></WrapPanel>
+<TextBlock Text="These rules replace individual track edits for this batch. Review image subtitles before converting to SRT." TextWrapping="Wrap" Margin="0,8"/>
+<WrapPanel Margin="0,6,0,12"><Button Style="{StaticResource PrimaryButton}" x:Name="ReviewButton" Content="Review files" Click="Review"/><Button x:Name="QueueBatch" IsEnabled="False" Content="Add to queue" Click="QueueReviewed" Margin="10,0" ToolTip="Reviewed OCR text stays in local queue history until the job is removed."/><Button x:Name="RunBatch" Content="Create copies" IsEnabled="False" Click="Execute" Margin="10,0"/></WrapPanel>
 </StackPanel>
-<TextBox x:Name="Report" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+<Grid>
+<Border Background="{StaticResource SurfaceRaised}" CornerRadius="8" x:Name="EmptyPlan">
+<StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+<TextBlock Text="Review before creating copies" FontWeight="SemiBold" HorizontalAlignment="Center" FontSize="16"/>
+<TextBlock Text="See retained tracks, estimated sizes and skipped files here." Margin="0,6" Foreground="{StaticResource TextMuted}"/>
+</StackPanel>
+</Border>
+<ListBox x:Name="Report" Visibility="Collapsed" Style="{StaticResource StudioList}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+<ListBox.ItemTemplate>
+<DataTemplate>
+<Border Padding="12,9" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+<StackPanel Margin="0,0,14,0">
+<TextBlock Text="{Binding State}" Foreground="{Binding Tone}" FontWeight="SemiBold" FontSize="11"/>
+<TextBlock Text="{Binding File}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" Margin="0,3,0,0"/>
+</StackPanel>
+<StackPanel Grid.Column="1" Margin="0,0,10,0">
+<TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+<TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+</StackPanel>
+<StackPanel Grid.Column="2" ToolTip="{Binding Hint}">
+<TextBlock Text="{Binding Before}" Foreground="{StaticResource TextMuted}" TextAlignment="Right"/>
+<TextBlock Text="{Binding After}" Foreground="{StaticResource Accent}" TextAlignment="Right" FontWeight="SemiBold"/>
+</StackPanel>
+</Grid>
+</Border>
+</DataTemplate>
+</ListBox.ItemTemplate>
+</ListBox>
+</Grid>
 </DockPanel>
 <DockPanel x:Name="Studio">
-<StackPanel DockPanel.Dock="Top">
-<WrapPanel><ComboBox x:Name="Tracks" Width="345"/><Button x:Name="ReadButton" Content="Load / OCR" Click="LoadTrack"/><Button x:Name="Approve" Content="Use reviewed cues" Visibility="Collapsed" Click="AcceptOcr"/><Button x:Name="ImportButton" Content="Import SRT" Click="Import"/><Button Content="Export SRT" Click="Export"/></WrapPanel>
-<TextBlock Text="DVD / PGS requires Tesseract on PATH with the track language. Review all OCR cues and estimated boundaries. ⚠ marks uncertain text." TextWrapping="Wrap" Margin="0,8"/>
-<WrapPanel><TextBlock Text="Offset (ms)   " VerticalAlignment="Center"/><TextBox Width="78" x:Name="Offset" Text="0"/><TextBlock Text="   Extra drift at last cue (ms)   " VerticalAlignment="Center"/><TextBox Width="78" x:Name="Drift" Text="0"/><Button Content="Apply timing" Click="Shift"/><Button Content="Preview cue" Click="PreviewCue"/><Button Content="Next ⚠" Click="NextWarning"/></WrapPanel>
-</StackPanel>
-<Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
-<ListBox Style="{StaticResource StudioList}" x:Name="List" SelectionChanged="Choose" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DisplayMemberPath="Label"/>
-<Grid Grid.Column="1" Margin="14,0,0,0"><Grid.RowDefinitions><RowDefinition Height="2*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-<Grid Background="Black"><Image x:Name="Frame"/><TextBlock x:Name="Overlay" VerticalAlignment="Bottom" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="White" Background="#B0000000" FontSize="17" Margin="10"/></Grid>
-<Grid Grid.Row="1" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><TextBox x:Name="Original" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Original text"/><TextBox Grid.Column="1" Margin="8,0,0,0" x:Name="Edit" TextChanged="Change" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Edited text"/></Grid>
-</Grid></Grid></DockPanel>
-</Grid></DockPanel></Window>
+  <DockPanel.Resources>
+    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Margin" Value="0,0,4,0"/></Style>
+  </DockPanel.Resources>
+  <StackPanel DockPanel.Dock="Top">
+    <WrapPanel x:Name="StationActions" Margin="0,0,0,10">
+      <Button Content="Open video" Click="OpenVideo"/>
+      <ComboBox x:Name="Tracks" Width="235" Margin="8,0" ToolTip="Embedded subtitles"/>
+      <ComboBox x:Name="OcrLanguage" Margin="0,0,6,0" Width="135" SelectedIndex="0" ToolTip="OCR language and output language">
+        <ComboBoxItem Content="Auto language"/><ComboBoxItem Content="English"/><ComboBoxItem Content="Spanish"/>
+      </ComboBox>
+      <Button x:Name="ReadButton" Content="Load / OCR" Click="LoadTrack"/>
+      <Button x:Name="ImportButton" Content="Import file" Click="Import"/>
+    </WrapPanel>
+  </StackPanel>
+  <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <Button Content="Export file…" Click="Export"/>
+    <Button x:Name="ApplyButton" Style="{StaticResource PrimaryButton}" Content="Apply to MKV copy" Click="ApplyVideo" Margin="8,0"/>
+    <Button x:Name="Approve" Content="Use reviewed cues" Visibility="Collapsed" Click="AcceptOcr"/>
+    <TextBlock x:Name="Summary" Text="Offline OCR · English / Spanish" VerticalAlignment="Center" Margin="10,0" Foreground="{StaticResource TextMuted}"/>
+  </WrapPanel>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="34*"/><ColumnDefinition Width="66*"/></Grid.ColumnDefinitions>
+    <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Text="SUBTITLES" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8"/>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <Button Content="Find next" x:Name="FindButton" DockPanel.Dock="Right" Click="FindNext"/>
+        <TextBox x:Name="Search" ToolTip="Find text or a time · Enter for next" AutomationProperties.Name="Search subtitles" KeyDown="SearchKey" Margin="0,0,5,0"/>
+      </DockPanel>
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <Button Content="Next ⚠" Click="NextWarning"/><Button Content="Mark checked" Click="CheckedCue"/>
+      </WrapPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+        <TextBlock Text="Whole track · milliseconds" Margin="0,0,0,6"/>
+        <WrapPanel><TextBlock VerticalAlignment="Center" Text="Offset  "/><TextBox Width="66" x:Name="Offset" Text="0"/><TextBlock Text="   Drift  " VerticalAlignment="Center"/><TextBox Width="66" x:Name="Drift" Text="0" ToolTip="Additional shift at the last cue"/></WrapPanel>
+        <WrapPanel Margin="0,6,0,0"><Button Content="Shift all" Click="Shift"/><Button x:Name="UndoButton" Content="Undo timing" Click="UndoTiming"/></WrapPanel>
+      </StackPanel>
+      <ListBox Style="{StaticResource StudioList}" x:Name="List" SelectionChanged="Choose" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5,4"><TextBlock Text="{Binding Timing}" Foreground="{StaticResource Accent}" FontSize="12"/><TextBlock Text="{Binding ShortText}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimary}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+    <DockPanel Grid.Column="1" Margin="18,0,0,0">
+      <StackPanel DockPanel.Dock="Bottom">
+        <Slider x:Name="SceneSeek" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True" ValueChanged="SeekScene" IsEnabled="False" Margin="0,6,0,0"/>
+        <WrapPanel Margin="0,8">
+          <Button Content="‹" Click="Navigate" Tag="-1" ToolTip="Previous cue"/>
+          <Button x:Name="SceneButton" Content="▶ Scene" Click="PreviewCue" ToolTip="Play with the first audio track, starting 1.5 s before this line"/>
+          <Button Content="Pause" x:Name="PauseButton" Click="PauseScene"/>
+          <Button Content="Stop" Click="StopClick"/>
+          <Button Content="›" Click="Navigate" Tag="1" ToolTip="Next cue"/>
+          <CheckBox Content="Loop" x:Name="Loop" VerticalAlignment="Center" Margin="10,0"/>
+          <TextBlock x:Name="ClockLabel" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
+        </WrapPanel>
+        <WrapPanel Margin="0,0,0,6">
+          <TextBlock Text="In  " VerticalAlignment="Center"/><TextBox x:Name="StartBox" Width="118"/>
+          <TextBlock Text="   Out  " VerticalAlignment="Center"/><TextBox x:Name="EndBox" Width="118"/>
+          <Button Content="Set times" Click="SetTimes"/>
+          <Button Content="In here" Click="MarkHere" Tag="in" ToolTip="Set cue start at playhead"/>
+          <Button Content="Out here" Click="MarkHere" Tag="out" ToolTip="Set cue end at playhead"/>
+        </WrapPanel>
+        <WrapPanel Margin="0,0,0,8">
+          <Button Content="−500 ms" Tag="-500" Click="Nudge"/><Button Content="−100 ms" Tag="-100" Click="Nudge"/>
+          <Button x:Name="LaterButton" Content="+100 ms" Tag="100" Click="Nudge"/><Button Content="+500 ms" Tag="500" Click="Nudge"/>
+        </WrapPanel>
+        <Grid Height="104"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <DockPanel><TextBlock DockPanel.Dock="Top" Text="Original" Margin="0,0,0,4"/><TextBox x:Name="Original" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></DockPanel>
+          <DockPanel Grid.Column="1" Margin="8,0,0,0"><TextBlock DockPanel.Dock="Top" Text="Edited subtitle" Margin="0,0,0,4"/><TextBox x:Name="Edit" TextChanged="Change" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></DockPanel>
+        </Grid>
+      </StackPanel>
+      <Grid Background="Black" ClipToBounds="True">
+        <Image x:Name="Frame"/>
+        <MediaElement x:Name="Player" Visibility="Collapsed" LoadedBehavior="Manual" UnloadedBehavior="Close" Volume="0.7" MediaOpened="SceneOpened" MediaEnded="Ended" MediaFailed="PlaybackError"/>
+        <TextBlock x:Name="Overlay" VerticalAlignment="Bottom" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="White" Background="#B0000000" FontSize="18" Margin="14" Padding="6,2"/>
+      </Grid>
+    </DockPanel>
+  </Grid>
+</DockPanel></Grid></DockPanel></Window>

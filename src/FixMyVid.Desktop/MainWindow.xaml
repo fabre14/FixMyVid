@@ -1,4 +1,4 @@
-<Window x:Class="FixMyVid.Next.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window x:Class="FixMyVid.Next.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:FixMyVid.Next"
         Title="Fix My Vid" Icon="FixMyVid.ico" Height="820" Width="1400" MinHeight="740" MinWidth="1020" WindowStartupLocation="CenterScreen"
         Typography.NumeralAlignment="Tabular" Background="{StaticResource AppBackground}" FontFamily="Segoe UI" Foreground="{StaticResource TextPrimary}"
         UseLayoutRounding="True" AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
@@ -34,13 +34,18 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
                     <ContentControl ContentTemplate="{StaticResource BrandMark}" Width="32" Height="32" VerticalAlignment="Center" Focusable="False" />
-                    <TextBlock x:Name="BrandLabel" Text="Fix My Vid" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold" Margin="6,0,0,0" />
+                    <Button Click="Updates_Click" Style="{StaticResource FlatButton}" ToolTip="Version, release history and updates" Padding="5,0">
+                      <StackPanel><TextBlock x:Name="BrandLabel" Text="Fix My Vid" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="{x:Static app:AppInfo.Version}" FontSize="11" Foreground="{StaticResource Accent}"/></StackPanel>
+                    </Button>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <DockPanel x:Name="PlaybackTarget" Width="232" Margin="0,0,6,0">
                                 <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconInspection}" Stroke="{StaticResource TextMuted}" Margin="0,0,10,0" />
                                 <ComboBox x:Name="ProfileCombo" AutomationProperties.Name="Playback profile" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="ProfileSelectionChanged" ToolTip="Playback target for the entire library" />
                             </DockPanel>
+                    <Button Style="{StaticResource FlatButton}" Click="Languages_Click" ToolTip="Subtitle Station · edit, sync and apply subtitles" AutomationProperties.Name="Subtitle Station">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSubtitles}"/><TextBlock x:Name="StationLabel" Text="Subtitle Station" Margin="8,0,0,0"/></StackPanel>
+                    </Button>
                     <Button x:Name="AutomationButton" Style="{StaticResource FlatButton}" Click="Workflow_Click" ToolTip="Presets and watch folders" AutomationProperties.Name="Presets and watch folders">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSliders}" />
@@ -459,24 +464,29 @@
                             <TextBlock x:Name="PlanSource" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4" />
                             <TextBlock x:Name="PlanTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock x:Name="PlanReason" Margin="0,7,0,14" Foreground="{StaticResource TextMuted}" LineHeight="19" TextWrapping="Wrap" />
-                            <StackPanel x:Name="TrackPlan">
-                                <Border Style="{StaticResource Rule}" />
-                                <DockPanel Style="{StaticResource TrackLine}">
-                                    <TextBlock Text="Video" Style="{StaticResource TrackName}" />
-                                    <TextBlock x:Name="PlanVideo" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                </DockPanel>
-                                <Border Style="{StaticResource Rule}" />
-                                <DockPanel Style="{StaticResource TrackLine}">
-                                    <TextBlock Text="Audio" Style="{StaticResource TrackName}" />
-                                    <TextBlock x:Name="PlanAudio" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                </DockPanel>
-                                <Border Style="{StaticResource Rule}" />
-                                <DockPanel Style="{StaticResource TrackLine}">
-                                    <TextBlock Text="Subtitles" Style="{StaticResource TrackName}" />
-                                    <TextBlock x:Name="PlanSubtitles" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                </DockPanel>
-                                <Border Style="{StaticResource Rule}" />
-                            </StackPanel>
+                            <Border x:Name="TrackPlan" Background="{StaticResource SurfaceRaised}" Padding="12" CornerRadius="7" Margin="0,0,0,12">
+<StackPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<TextBlock Grid.Column="1" Text="SOURCE" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+<TextBlock Grid.Column="2" Text="RESULT" FontSize="11" Foreground="{StaticResource Accent}"/>
+<TextBlock Grid.Row="1" Text="Video" Foreground="{StaticResource TextMuted}" Margin="0,6"/>
+<TextBlock Grid.Column="1" Grid.Row="1" x:Name="SourceVideo" TextWrapping="Wrap" Margin="0,6,9,6"/>
+<TextBlock Grid.Column="2" Grid.Row="1" x:Name="PlanVideo" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6"/>
+<TextBlock Grid.Row="2" Text="Audio" Foreground="{StaticResource TextMuted}" Margin="0,6"/>
+<TextBlock Grid.Column="1" Grid.Row="2" x:Name="SourceAudio" TextWrapping="Wrap" Margin="0,6,9,6"/>
+<TextBlock Grid.Column="2" Grid.Row="2" x:Name="PlanAudio" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6"/>
+<TextBlock Grid.Row="3" Text="Subtitles" Foreground="{StaticResource TextMuted}" Margin="0,6"/>
+<TextBlock Grid.Column="1" Grid.Row="3" x:Name="SourceSubtitles" TextWrapping="Wrap" Margin="0,6,9,6"/>
+<TextBlock Grid.Column="2" Grid.Row="3" x:Name="PlanSubtitles" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6"/>
+<TextBlock Grid.Row="4" Text="Size" Foreground="{StaticResource TextMuted}" Margin="0,6"/>
+<TextBlock Grid.Column="1" Grid.Row="4" x:Name="SourceSize" TextWrapping="Wrap" Margin="0,6,9,6"/>
+<TextBlock Grid.Column="2" Grid.Row="4" x:Name="PlanSize" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6"/>
+</Grid>
+<Border Style="{StaticResource Rule}"/>
+<TextBlock x:Name="EncodingSummary" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,7,0,0"/>
+</StackPanel></Border>
                             <TextBlock x:Name="BatchPlan" Margin="0,0,0,10" TextWrapping="Wrap" LineHeight="22" />
                             <ContentControl x:Name="EditorHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="0,10,0,0" />
                             <TextBlock x:Name="TrackNotice" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,5" />
@@ -484,9 +494,8 @@
                                 <Button Style="{StaticResource FlatButton}" Click="Tracks_Click">
                                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconAudio}" /><TextBlock Text="Media tracks" Margin="7,0,0,0" /></StackPanel>
                                 </Button>
-                                <Button Content="Subtitle Studio" Click="Languages_Click" Style="{StaticResource FlatButton}"/>
-<Button Content="Smart Batch" Tag="batch" Click="Languages_Click" Style="{StaticResource FlatButton}"/>
-<Button x:Name="ClearTracks" Style="{StaticResource FlatButton}" Click="ClearTracks_Click" Content="Reset tracks" />
+                                <Button Content="Smart Batch" Tag="batch" Click="Languages_Click" Style="{StaticResource SecondaryButton}"/>
+                                <Button x:Name="ClearTracks" Style="{StaticResource FlatButton}" Click="ClearTracks_Click" Content="Reset tracks" />
                                 <Button Style="{StaticResource FlatButton}" Click="Subtitles_Click">
                                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource IconSubtitles}"/><TextBlock Text="Subtitles" Margin="7,0,0,0"/></StackPanel>
                                 </Button>

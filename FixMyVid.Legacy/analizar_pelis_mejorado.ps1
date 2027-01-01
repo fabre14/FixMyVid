@@ -5586,6 +5586,19 @@ if ($BridgeAnalyze) {
                 RelativePath = $item.RelativePath
                 FileName = $item.FileName
                 SizeGB = $item.SizeGB
+                SourceBytes = if ($item.Probe -and [string]$item.Probe.format.size -match '^[0-9]+$') { [long]$item.Probe.format.size } else { 0 }
+                StreamFacts = @(if ($item.Probe) {
+                    foreach ($stream in $item.Probe.streams) {
+                        $rate = Get-PropertyValue -InputObject $stream -Name 'bit_rate'
+                        $tags = Get-PropertyValue -InputObject $stream -Name 'tags'
+                        [pscustomobject]@{
+                            Kind = $stream.codec_type
+                            Codec = Get-PropertyValue -InputObject $stream -Name 'codec_name' -Default ''
+                            Language = if ($tags) { Get-PropertyValue -InputObject $tags -Name 'language' -Default 'und' } else { 'und' }
+                            BitRate = if ("$rate" -match '^[0-9]+$') { [long]$rate } else { 0 }
+                        }
+                    }
+                })
                 Extension = $item.Extension
                 Container = $item.Container
                 DurationSeconds = $item.DurationSeconds

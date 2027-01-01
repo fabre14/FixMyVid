@@ -1,18 +1,12 @@
-<Window x:Class="FixMyVid.Next.AboutWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FixMyVid.Next" Title="About Fix My Vid" Width="520" Height="400" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
-    <Grid Margin="26">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="FIX MY VID" FontSize="27" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-            <TextBlock x:Name="VersionText" Margin="0,5,0,22" Foreground="{StaticResource TextMuted}" />
-            <TextBlock Text="{Binding Source={x:Static local:AppInfo.Author}, StringFormat='Created by {0}'}" Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Source={x:Static local:AppInfo.Author}, StringFormat='© 2026 {0}. All rights reserved.'}" Margin="0,5,0,20" Foreground="{StaticResource TextMuted}" />
-            <Separator Background="#444A3B" Margin="0,0,0,16" />
-            <TextBlock Text="Fix My Vid is an independent Windows desktop tool for inspecting, organizing and converting media you are authorized to process." TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
-            <TextBlock Text="FFmpeg, OpenSubtitles and metadata providers are independent services. Their licences, terms and API requirements apply separately; no third-party credentials are bundled with this application." TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource TextMuted}" />
-        </StackPanel>
-        <Button Grid.Row="1" Content="Close" HorizontalAlignment="Right" Margin="0,18,0,0" Click="Close_Click" />
-    </Grid>
-</Window>
+<Window x:Class="FixMyVid.Next.AboutWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Fix My Vid · Updates" Width="690" Height="630" MinHeight="480" MinWidth="510" WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}" Foreground="{StaticResource TextPrimary}">
+<DockPanel Margin="24">
+<StackPanel DockPanel.Dock="Top">
+<TextBlock Text="Fix My Vid" FontSize="26" FontWeight="SemiBold"/>
+<TextBlock x:Name="VersionText" Foreground="{StaticResource Accent}" Margin="0,6,0,14"/>
+<WrapPanel><Button x:Name="CheckButton" Content="Check for updates" Click="Check_Click"/><Button x:Name="Install" Content="Download update" Style="{StaticResource PrimaryButton}" Margin="8,0" Visibility="Collapsed" Click="Install_Click"/></WrapPanel>
+<TextBlock x:Name="Status" TextWrapping="Wrap" Text="Checks stable releases on GitHub only when requested." Margin="0,10,0,16"/>
+<TextBlock Text="What's new" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,8"/>
+</StackPanel>
+<DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0"><Button DockPanel.Dock="Right" Content="Close" Click="Close_Click"/><TextBlock Text="© 2026–2027 Isaac Fàbregas · Only process media you have rights to use." Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+<TextBox x:Name="History" TextWrapping="Wrap" VerticalContentAlignment="Top" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Padding="14"/>
+</DockPanel></Window>

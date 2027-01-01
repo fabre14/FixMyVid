@@ -6,7 +6,7 @@ Fix My Vid is a local video workbench for Windows. Open a library, inspect its m
 
 ![Example library with illustrated thumbnails and the proposed audio fix](docs/images/desktop.png)
 
-**New in 1.4.0** · Review and retime SRT or recognize image tracks with optional local Tesseract OCR in **Subtitle Studio**. **Smart Batch** chooses languages per file even when track order changes. [See the changes and limitations](docs/CHANGELOG.md)
+**New in 1.5.0** · [Subtitle Station](docs/SUBTITLE_STATION.md) includes English and Spanish OCR. Compare source and result, review Smart Batch rules and use thumbnail timelines. [Release guide](docs/RELEASE_1_5.md) · [Changelog](docs/CHANGELOG.md)
 
 ## Work in the studio
 
@@ -22,7 +22,7 @@ Use **Library → … → Analyze integrity** for quick or full checks for decod
 
 ## Get started on Windows
 
-[Fix My Vid 1.4.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.4.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
+[Fix My Vid 1.5.0](https://github.com/fabre14/FixMyVid/releases/tag/v1.5.0) is available for Windows x64. The installer is unsigned. The release notes list its SHA-256 and verification results. For a source build, install the **.NET 8 SDK** and run:
 
 ```powershell
 ./scripts/Compilar_FixMyVid.ps1

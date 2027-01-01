@@ -1,5 +1,9 @@
 # Fix My Vid Roadmap
 
+## Desktop 1.5
+
+See the [1.5.0 guide](RELEASE_1_5.md) for updates, Smart Batch, scene thumbnails and source-to-output comparisons.
+
 ## Desktop 1.4
 
 Subtitle Studio and Smart Batch are available. Next priorities include OCR quality on real discs and more language profiles.

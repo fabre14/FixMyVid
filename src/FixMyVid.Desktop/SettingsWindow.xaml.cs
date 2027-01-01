@@ -8,6 +8,7 @@ namespace FixMyVid.Next;
 
 public partial class SettingsWindow : Window
 {
+    private void History_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner=this }.ShowDialog();
     public SettingsWindow(SettingsInfo settings)
     {
         InitializeComponent();

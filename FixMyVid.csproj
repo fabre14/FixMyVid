@@ -7,13 +7,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FixMyVid</AssemblyName>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
     <ApplicationIcon>src\FixMyVid.Desktop\FixMyVid.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FixMyVid.Smoke" />
+    <None Include="tools/ocr/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="docs/CHANGELOG.md" LogicalName="FixMyVid.Changelog"/>
     <Compile Include="src\FixMyVid.Desktop\**\*.cs" />
     <ApplicationDefinition Include="src\FixMyVid.Desktop\App.xaml" />
     <Page Include="src\FixMyVid.Desktop\**\*.xaml" Exclude="src\FixMyVid.Desktop\App.xaml" />
@@ -32,5 +34,14 @@
     <!-- Optional developer tool paths; installer excludes per-user settings. -->
 
     <None Include="FixMyVid.Legacy\settings.json" Link="FixMyVid.Legacy\settings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)\FixMyVid.Legacy\settings.json')" />
+  </ItemGroup>
+  <!-- Use the local Visual Studio redistributables for private x64 OCR deployment. -->
+  <PropertyGroup>
+    <OcrCrtDir Condition="'$(OcrCrtDir)' == '' and Exists('$(VCToolsRedistDir)x64\Microsoft.VC143.CRT\msvcp140.dll') and '$(VCToolsRedistDir)' != ''">$(VCToolsRedistDir)x64\Microsoft.VC143.CRT</OcrCrtDir>
+    <OcrCrtDir Condition="'$(OcrCrtDir)' == ''">$(MSBuildProgramFiles32)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT</OcrCrtDir>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(OcrCrtDir)\msvcp140.dll')">
+    <None Include="$(OcrCrtDir)\msvcp140.dll;$(OcrCrtDir)\vcruntime140.dll;$(OcrCrtDir)\vcruntime140_1.dll"
+          Link="tools\ocr\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

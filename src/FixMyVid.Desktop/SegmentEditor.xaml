@@ -17,7 +17,8 @@
                 </ComboBox>
                 <TextBlock x:Name="ManualSource" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             </DockPanel>
-                <StackPanel Margin="0,4,0,14">
+                <fm:SceneTimeline xmlns:fm="clr-namespace:FixMyVid.Next" x:Name="Strip"/>
+            <StackPanel Margin="0,4,0,14">
                     <Grid Height="176" Background="{StaticResource AppBackground}" ClipToBounds="True">
                         <Image x:Name="FrameImage" Stretch="Uniform" AutomationProperties.Name="Source reference frame" />
                         <TextBlock x:Name="FrameStatus" Text="No frame selected" HorizontalAlignment="Center"

@@ -33,6 +33,11 @@ internal static partial class Program
         var actions = (ComboBox)options.FindName("ActionCombo");
         Check(actions.Items.Cast<ComboBoxItem>().Count(c => c.Visibility == Visibility.Visible) == 2,
             "Compatible SDR keeps advanced conversions out of the primary list");
+        var buttons=options.FixChoices.Children.Cast<DockPanel>().SelectMany(row=>((WrapPanel)row.Children[1]).Children.Cast<Button>());
+        buttons.Single(b=>Equals(b.Tag,"REMUX_CONTAINER")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(options.ConversionType=="REMUX_CONTAINER","Fix buttons select the MKV copy plan");
+        buttons.Single(b=>Equals(b.Tag,"")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(options.ConversionType=="RECOMMENDED","Recommended button restores the default plan");
         foreach (var name in new[] { "Normalize", "RemoveSubs" })
         {
             var toggle = (CheckBox)options.FindName(name);

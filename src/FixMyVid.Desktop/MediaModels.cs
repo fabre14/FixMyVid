@@ -66,6 +66,8 @@ internal sealed class AnalysisItem : INotifyPropertyChanged
         public string RelativePath { get; set; } = "";
         [System.Text.Json.Serialization.JsonIgnore]
         public string FileName => System.IO.Path.GetFileName(RelativePath);
+        public long SourceBytes {get;set;}
+        public StreamFact[] StreamFacts {get;set;}=[];
         public double? DurationSeconds { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public string LibrarySummary

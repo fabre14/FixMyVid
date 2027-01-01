@@ -13,7 +13,8 @@
             <Button DockPanel.Dock="Right" Content="Full video" Click="ResetClip" Style="{StaticResource FlatButton}" />
             <TextBlock Text="Clip range" VerticalAlignment="Center" FontWeight="SemiBold" />
         </DockPanel>
-        <Grid Margin="0,0,12,12">
+        <fm:SceneTimeline xmlns:fm="clr-namespace:FixMyVid.Next" x:Name="Strip"/>
+            <Grid Margin="0,0,12,12">
             <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="32"/><ColumnDefinition/><ColumnDefinition Width="113"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="39"/><RowDefinition Height="39"/></Grid.RowDefinitions>
             <Image x:Name="ClipFrame" Grid.RowSpan="2" Margin="0,0,10,0" Stretch="Uniform"/>

@@ -4,7 +4,7 @@ namespace FixMyVid.Next;
 
 /// <summary>Summarizes the effective targets. The engine's command preview owns final paths and stream mapping.</summary>
 internal sealed record OutputPlan(string Title, string Reason, string Video, string Audio, string Subtitles,
-    string? FileName, string? Groups = null)
+    string? FileName, string? Groups = null, string? Effective = null)
 {
     internal static string Operation(AnalysisItem item, string action) =>
         action != "RECOMMENDED" ? action : item.DolbyVision ? "DOVI_HDR10" : item.SelectedConversionType;
@@ -109,6 +109,6 @@ internal sealed record OutputPlan(string Title, string Reason, string Video, str
             Path.GetFileNameWithoutExtension(file.FileName) + "_fixed" + extension;
         return new(title, reason, Track(file.VideoSummary, change),
             Track(edit is null ? file.AudioCodecs : edit.AudioPositions.Count == 0 ? "" : $"{edit.AudioPositions.Count} selected", normalize ? "−23 LUFS · AC-3" : convertAudio ? (ConversionWorkspace.IsHdrToSdr(type) ? "AC-3" : "AC-3 5.1") : null),
-            Track(edit is null ? file.SubtitleCodecs : edit.SubtitlePositions.Count == 0 ? "" : $"{edit.SubtitlePositions.Count} selected", srt ? "SRT" : removeSubs ? "Remove" : null), name);
+            Track(edit is null ? file.SubtitleCodecs : edit.SubtitlePositions.Count == 0 ? "" : $"{edit.SubtitlePositions.Count} selected", srt ? "SRT" : removeSubs ? "Remove" : null), name, Effective: writing ? type : null);
     }
 }

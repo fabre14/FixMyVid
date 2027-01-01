@@ -9,6 +9,19 @@ internal static class QueuedMediaJobs
     {
         token.ThrowIfCancellationRequested();
         if (!File.Exists(recipe.Source)) throw new FileNotFoundException("Source file is missing.", recipe.Source);
+        if(recipe.ReviewedText is {Count:>0} reviewed && recipe.Tracks is {} tracks)
+        {
+            var temp=Directory.CreateTempSubdirectory("FixMyVid-queue-");
+            try{
+                var paths=new Dictionary<int,string>();
+                foreach(var (index,text) in reviewed){
+                    Caption.Parse(text);
+                    paths[index]=Path.Combine(temp.FullName,index+".srt");
+                    await File.WriteAllTextAsync(paths[index],text,System.Text.Encoding.UTF8,token);
+                }
+                return await RunAsync(script,recipe with {Tracks=tracks with {Reviewed=paths}, ReviewedText=null},progress,token);
+            }finally{temp.Delete(true);}
+        }
         if (recipe.Kind == JobKind.Conversion)
         {
             var request = ConversionWorkspace.PrepareConversion(script, recipe.Folder, recipe.Profile, recipe.IncludeSubfolders,

@@ -42,15 +42,18 @@ internal record LanguageTrack(string Kind, int Index, string Lang, string Codec,
     }
 }
 
-internal class Caption(long start, long end, string text, bool unsure = false)
+internal class Caption(long start, long end, string text, bool unsure = false) : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public void Refresh()=>PropertyChanged?.Invoke(this,new(null));
     public long Start = start, End = end;
     public string Original = text, Text = text;
-    public bool Uncertain => unsure;
+    public bool Uncertain {get;set;} = unsure;
     public string Timing => $"{Time(Start)} → {Time(End)}";
+    public string ShortText => (Uncertain?"⚠ ":"")+Text.Replace('\n',' ');
     public string Label => $"{(Uncertain ? "⚠ " : "")}{Time(Start)}   {Text.Split('\n')[0]}";
-    static string Time(long ms) => $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00},{ms % 1000:000}";
-    static long Millis(string value) => (long)TimeSpan.Parse(value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture).TotalMilliseconds;
+    internal static string Time(long ms) => $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00},{ms % 1000:000}";
+    internal static long Millis(string value) => (long)TimeSpan.Parse(value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture).TotalMilliseconds;
     internal static List<Caption> Parse(string raw)
     {
         if (raw.Contains('\uFFFD') || raw.Contains('\0')) throw new InvalidDataException("Check subtitle encoding. Use UTF-8.");

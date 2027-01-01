@@ -18,7 +18,52 @@ public partial class ConversionEditor : UserControl
     internal bool CreatesSceneChapters => SelectedAction == "SCENE_CHAPTERS";
     internal bool IsSpecialized => SelectedAction is "CROP_BARS" or "NORMALIZE_R128";
 
-    public ConversionEditor() => InitializeComponent();
+    private readonly Dictionary<ComboBoxItem, Button> choices = new();
+    public ConversionEditor()
+    {
+        InitializeComponent();
+        var groups = ActionCombo.Items.Cast<ComboBoxItem>().GroupBy(i => (i.Tag as string) switch
+        {
+            "" or "REMUX_CONTAINER" => "Quick",
+            "AUDIO" or "NORMALIZE_R128" => "Audio",
+            "CROP_BARS" or "SCENE_CHAPTERS" => "Tools",
+            _ => "Video"
+        });
+        foreach (var group in groups)
+        {
+            var row = new DockPanel();
+            row.Children.Add(new TextBlock { Text = group.Key, Width = 62, VerticalAlignment = VerticalAlignment.Center });
+            var panel = new WrapPanel();
+            row.Children.Add(panel);
+            foreach (var item in group)
+            {
+                var button = new Button
+                {
+                    Content = (item.Tag as string) switch
+                    {
+                        "" => "Recommended",
+                        "REMUX_CONTAINER" => "Copy to MKV",
+                        "VIDEO" => "H.264 + AC-3",
+                        "AUDIO" => "AC-3 5.1",
+                        "NORMALIZE_R128" => "Two-pass R128",
+                        "CROP_BARS" => "Crop bars",
+                        "SCENE_CHAPTERS" => "Chapters",
+                        "HDR10_SDR" => "SDR · H.264",
+                        "HDR10_SDR_1080" => "SDR · 1080p",
+                        "HDR10_SDR_HEVC" => "SDR · HEVC",
+                        _ => item.Content
+                    },
+                    Tag = item.Tag,
+                    Margin = new Thickness(0, 0, 5, 4),
+                    ToolTip = item.Content
+                };
+                button.Click += (_, _) => ActionCombo.SelectedItem = item;
+                choices[item] = button; panel.Children.Add(button);
+            }
+            FixChoices.Children.Add(row);
+        }
+        RenderAction();
+    }
 
     private IReadOnlyList<AnalysisItem> _files = [];
 
@@ -79,7 +124,7 @@ public partial class ConversionEditor : UserControl
         _scopeDirty = true;
         UpdateScope(_scope);
         OptionsChanged?.Invoke();
-        if (MoreFixes.IsChecked == true) ActionCombo.IsDropDownOpen = true;
+
     }
 
     private void ActionChanged(object sender, SelectionChangedEventArgs e)
@@ -96,7 +141,22 @@ public partial class ConversionEditor : UserControl
         RemoveSubs.Visibility = _scope.AllHaveSubtitles ? Visibility.Visible : Visibility.Collapsed;
         var state = _scope.Describe(SelectedAction);
         DolbyQualityPanel.Visibility = state.ShowDolbyQuality ? Visibility.Visible : Visibility.Collapsed;
-        ActionCombo.ToolTip = state.Description;
+        foreach (var (item, button) in choices)
+        {
+            button.Visibility = item.Visibility;
+            if (item.Tag as string == "VIDEO") button.Content = _scope.AllHaveAudio ? "H.264 + AC-3" : "H.264";
+            button.SetResourceReference(StyleProperty, item == ActionCombo.SelectedItem ? "PrimaryButton" : "SecondaryButton");
+        }
+        foreach (DockPanel row in FixChoices.Children)
+            row.Visibility = ((WrapPanel)row.Children[1]).Children.Cast<Button>().Any(b => b.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+        FixSummary.Text = SelectedAction switch
+        {
+            "" => "",
+            "AUDIO" => "Copy video · encode retained audio to AC-3.",
+            "VIDEO" => "Re-encode SDR video to H.264 and retained audio to AC-3.",
+            _ => state.Description
+        };
+        FixSummary.Visibility = FixSummary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal void UpdateAvailability(bool canPreview, bool canUsePresets, string? recommendation)

@@ -10,10 +10,10 @@
                 <ComboBoxItem Content="CQ 22 · Smaller" Tag="22" />
             </ComboBox>
             </DockPanel>
-            <CheckBox DockPanel.Dock="Right" x:Name="MoreFixes" Content="More" Margin="9,0,0,0" VerticalAlignment="Center"
+            <CheckBox DockPanel.Dock="Right" x:Name="MoreFixes" Content="More tools" Margin="9,0,0,0" VerticalAlignment="Center"
                       ToolTip="Show other compatible tools, including crop, chapters and two-pass audio" Click="More_Click" />
-            <TextBlock Text="Main fix" Width="98" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
-            <ComboBox x:Name="ActionCombo" AutomationProperties.Name="Conversion action" SelectedIndex="0" SelectionChanged="ActionChanged">
+            <TextBlock Text="Choose a fix" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" />
+            <ComboBox x:Name="ActionCombo" Visibility="Collapsed" AutomationProperties.Name="Conversion action" SelectedIndex="0" SelectionChanged="ActionChanged">
             <ComboBoxItem Content="Recommended fix" Tag="" />
             <ComboBoxItem Content="Convert audio to AC3 640k 5.1" Tag="AUDIO" />
             <ComboBoxItem Content="Re-encode video to H.264" Tag="VIDEO" />
@@ -28,6 +28,8 @@
             <ComboBoxItem Content="Keep streams · MKV" Tag="REMUX_CONTAINER" />
         </ComboBox>
         </DockPanel>
+        <StackPanel x:Name="FixChoices" Margin="0,6,0,0"/>
+        <TextBlock x:Name="FixSummary" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,4"/>
         <WrapPanel x:Name="ExtrasPanel" Margin="0,6,0,0">
             <CheckBox x:Name="Normalize" Content="Normalize audio" ToolTip="Apply dynamic EBU R128 normalization at −23 LUFS to each retained track and encode to AC-3." Margin="0,5,16,5" Click="Extra_Click" />
             <CheckBox x:Name="RemoveSubs" Content="Remove subtitles" Margin="0,5,0,5" Click="Extra_Click" />

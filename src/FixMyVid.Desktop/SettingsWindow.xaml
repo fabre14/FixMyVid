@@ -61,7 +61,7 @@
                             <TextBlock x:Name="CleanupStatus" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"
                                        Foreground="{StaticResource TextMuted}" />
                         </DockPanel>
-                        <TextBlock x:Name="VersionText" Foreground="{StaticResource TextMuted}" Margin="0,8,0,0" />
+                        <Button HorizontalAlignment="Left" Margin="0,8,0,0" Click="History_Click"><StackPanel Orientation="Horizontal"><TextBlock x:Name="VersionText"/><TextBlock Text=" · Updates and history"/></StackPanel></Button>
                     </StackPanel>
                 </Border>
             </StackPanel>

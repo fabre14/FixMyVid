@@ -30,6 +30,7 @@ public partial class SegmentEditor : UserControl
         _duration = duration;
         _syncRange = true;
         InSlider.Maximum = OutSlider.Maximum = duration;
+        Strip.Attach(InSlider, OutSlider, FrameRequested);
         InSlider.Value = 0;
         OutSlider.Value = duration;
         InTime.Text = FormatRange(0);

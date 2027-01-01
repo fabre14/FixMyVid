@@ -211,7 +211,8 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="SampleTitle" FontWeight="SemiBold" Text="Side-by-side preview" />
                             <TextBlock x:Name="SampleRange" Foreground="{StaticResource TextMuted}" FontSize="12" />
-                            <Slider x:Name="SampleSlider" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True"
+                            <fm:SceneTimeline xmlns:fm="clr-namespace:FixMyVid.Next" x:Name="Strip"/>
+            <Slider x:Name="SampleSlider" Style="{StaticResource StudioTimeline}" IsMoveToPointEnabled="True"
                                     AutomationProperties.Name="Preview start time" SmallChange="1" LargeChange="20"
                                     ValueChanged="PreviewPositionChanged" />
                         </StackPanel>

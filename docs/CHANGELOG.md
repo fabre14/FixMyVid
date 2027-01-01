@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.5.0 · 2027-01-01
+
+- Compare source and result before creating a copy. Smart Batch shows retained streams, processing and skipped files. Estimates use source bytes and stream bitrates. Variable-quality encodes and missing metadata are identified separately.
+
+- Check stable GitHub releases from the version button. Download and verify the Windows installer before confirming. The history is available offline.
+- Subtitle Station adds local English and Spanish OCR, a scene player, cue timing and MKV export.
+- Smart Batch saves language presets, filters forced and SDH tracks and sends reviewed jobs to the queue. Queued OCR text is stored in local job history.
+- Split, Web Export and Restore share a clickable scene strip. Drag the nearest boundary, Ctrl for In or Shift for Out.
+- Fixes are grouped by purpose. More tools reveals advanced compatible options.
+
 ## v1.4.0 · 2026-12-26
 
 ### Subtitle Studio
